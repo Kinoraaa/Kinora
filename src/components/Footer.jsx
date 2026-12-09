@@ -2,6 +2,7 @@ import { Check, Download, Heart, MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 import DiscordMark from './DiscordMark';
 import DonatePanel from './DonatePanel';
+import GithubMark from './GithubMark';
 import { openAppDownloads } from '../lib/appDownloads';
 import { openFeedback } from '../lib/announcements';
 import { useT } from '../i18n';
@@ -109,15 +110,28 @@ export default function Footer({ onHome, onList, onBrowse, onTv }) {
           </span>
           <div className="foot__end">
             <span className="foot__tagline">{t('footer.tagline')}</span>
-            <a
-              className="foot__discord"
-              href="https://discord.gg/VNFzkSNpP8"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Discord"
-            >
-              <DiscordMark size={20} />
-            </a>
+            <span className="foot__social">
+              <a
+                className="foot__icon"
+                href="https://discord.gg/VNFzkSNpP8"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Discord"
+                title="Discord"
+              >
+                <DiscordMark size={20} />
+              </a>
+              <a
+                className="foot__icon"
+                href="https://github.com/Kinoraaa/Kinora"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub"
+                title="GitHub"
+              >
+                <GithubMark size={20} />
+              </a>
+            </span>
           </div>
         </div>
       </div>
