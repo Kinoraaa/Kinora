@@ -56,7 +56,7 @@ async function call(path, body) {
 }
 
 // Sonido de mensaje nuevo: solo privados de amigos (el global sonaría sin parar).
-const SOUND_URL = '/assets/sounds/message.mp3';
+const SOUND_URL = '/assets/sounds/message.mp3?v=2';
 let sound = null;
 let soundAt = 0;
 
