@@ -38,7 +38,7 @@ _PUBLIC_FILES = frozenset({
     "/ads.txt", "/ba2d90b99a29b308083e.txt", "/flag.txt", "/humans.txt",
     "/llms.txt", "/robots.txt", "/security.txt", "/.well-known/security.txt", "/sitemap.xml",
 })
-_PUBLIC_ASSET_TYPES = frozenset({".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".woff", ".woff2"})
+_PUBLIC_ASSET_TYPES = frozenset({".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".woff", ".woff2", ".mp3"})
 _STATIC_PREFIXES = frozenset({"api", "assets", "achievements", "auth", "ws", "og"})
 # Algunos entornos exportan PORT=0 (puerto aleatorio) y el servidor quedaria
 # inalcanzable: solo se respeta un puerto explicito y valido.
