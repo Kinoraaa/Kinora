@@ -111,6 +111,8 @@ def _en_chain() -> List[str]:
         "castletv",
         "vidlink",
         "vidzee",
+        # VidNest (promox.vidnest.fun): varios backends EN en HLS, sin navegador.
+        "vidnest",
         # `videasy` y `aether` salen de la cadena (2026-12): Cloudflare/429 desde
         # la VM, solo gastaban tiempo. Siguen registrados por si vuelven.
         "vixsrc",
@@ -183,7 +185,7 @@ def _de_chain() -> List[str]:
 def _fr_chain() -> List[str]:
     # Fase 3: cobertura internacional vía family EN (links limpios).
     # Providers FR dedicados (Nuvio FR) se irán sumando después.
-    chain = ["wiflix", "frenchstream", "frembed", "yapgrid", "videoapi", "vidrift", "vidlink", "vidzee", "vidapi", "vidsrc", "twoembed"]
+    chain = ["wiflix", "frenchstream", "frembed", "yapgrid", "videoapi", "vidrift", "vidlink", "vidzee", "vidnest", "vidapi", "vidsrc", "twoembed"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
@@ -303,6 +305,7 @@ def _load_builtin() -> Dict[str, type]:
         "hexa": "streams.providers.hexa:HexaProvider",
         "castletv": "streams.providers.castletv:CastleTvProvider",
         "vidzee": "streams.providers.vidzee:VidZeeProvider",
+        "vidnest": "streams.providers.vidnest:VidNestProvider",
         "videasy": "streams.providers.videasy:VideasyProvider",
         "stremio": "streams.providers.stremio:StremioProvider",
         "vaplayer": "streams.providers.vaplayer:VaPlayerProvider",
@@ -407,6 +410,7 @@ def normalize_source(source: str) -> str:
         "vidapi": "vidapi", "vaplayer.ru": "vidapi", "brightpath": "vidapi",
         "vixsrc": "vixsrc", "vix": "vixsrc",
         "vidzee": "vidzee",
+        "vidnest": "vidnest", "vidnest.fun": "vidnest", "promox": "vidnest",
         "vidfast": "vidfast",
         "sololatino": "sololatino", "seriesmetro": "sololatino", "seriesgod": "seriesgod", "cinecalidad": "cinecalidad", "animeav1": "animeav1", "animeav": "animeav1", "monoschinos": "monoschinos", "monos": "monoschinos", "latanime": "latanime", "lata": "latanime", "henaojara": "henaojara", "henao": "henaojara", "doramasyt": "doramasyt", "doramas": "doramasyt",
         "pelisser": "pelisserieshoy", "pelismart": "smartpelis",
