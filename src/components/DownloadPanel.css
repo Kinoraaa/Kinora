@@ -1,0 +1,235 @@
+/* Mismo lenguaje visual que el panel de donaciones. */
+.getapp {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.getapp__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(2, 8, 24, 0.74);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  cursor: default;
+}
+
+.getapp__card {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 100%);
+  max-height: min(88vh, 760px);
+  overflow: auto;
+  padding: 24px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(24, 50, 122, 0.97) 0%, rgba(6, 14, 40, 0.98) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 190, 255, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 40px 90px -40px rgba(0, 0, 0, 0.9);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 190, 255, 0.4) transparent;
+  animation: getapp-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes getapp-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+.getapp__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.getapp__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #8fb6ff;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.getapp__head h2 {
+  margin: 7px 0 6px;
+  color: #fff;
+  font-size: clamp(1.35rem, 2.4vw, 1.7rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.getapp__head p {
+  margin: 0;
+  max-width: 560px;
+  color: #a9c0e8;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.getapp__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(120, 175, 255, 0.12);
+  color: #dce8ff;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.getapp__close:hover {
+  background: rgba(120, 175, 255, 0.24);
+}
+
+.getapp__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.getapp__item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px 14px 14px;
+  border-radius: 16px;
+  background: rgba(14, 32, 84, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.14);
+}
+
+.getapp__item[data-ready] {
+  background: rgba(22, 48, 116, 0.6);
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 190, 255, 0.22),
+    0 14px 30px -24px rgba(2, 8, 32, 0.9);
+}
+
+.getapp__icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(46, 104, 226, 0.62) 0%, rgba(19, 55, 158, 0.66) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(147, 197, 253, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: #eaf2ff;
+}
+
+.getapp__copy h3 {
+  margin: 0 0 4px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.getapp__copy p {
+  margin: 0;
+  color: #9db9e6;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.getapp__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-top: auto;
+  padding: 7px 12px;
+  border: 1px solid rgba(140, 190, 255, 0.24);
+  border-radius: 10px;
+  background: rgba(80, 130, 230, 0.22);
+  color: #dbe9ff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  text-decoration: none;
+  transition: background-color 160ms ease;
+}
+
+a.getapp__btn,
+button.getapp__btn {
+  cursor: pointer;
+}
+
+a.getapp__btn {
+  background: #bcd8ff;
+  color: #102c64;
+}
+
+a.getapp__btn:hover,
+button.getapp__btn:hover {
+  background: #d8e9ff;
+  color: #102c64;
+}
+
+.getapp__btn[aria-disabled='true'] {
+  background: rgba(120, 175, 255, 0.1);
+  color: #8fb6ff;
+  cursor: default;
+}
+
+.getapp__note {
+  margin: 16px 0 0;
+  color: #8fa8cc;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.getapp__note .getapp__btn {
+  margin-top: 8px;
+}
+
+@media (max-width: 620px) {
+  .getapp__card {
+    padding: 18px;
+  }
+
+  .getapp__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .getapp__item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 14px;
+  }
+
+  .getapp__btn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .getapp__card {
+    animation: none;
+  }
+
+  .getapp__close,
+  .getapp__btn {
+    transition: none;
+  }
+}

@@ -1,0 +1,492 @@
+{
+  "categories": [
+    {
+      "id": "deportes",
+      "label": "Deportes",
+      "channels": [
+        {
+          "id": "tvplus-liga-1",
+          "slug": "tvplus-liga-1",
+          "name": "Liga 1",
+          "logo": "https://www.tvplusgratis.org/imge/liga1.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-liga-1-max",
+          "slug": "tvplus-liga-1-max",
+          "name": "Liga 1 Max",
+          "logo": "https://www.tvplusgratis.org/imge/liga1max.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-tudn",
+          "slug": "tvplus-tudn",
+          "name": "TUDN",
+          "logo": "https://www.tvplusgratis.org/imge/tudn.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-sky-sports-la-liga",
+          "slug": "tvplus-sky-sports-la-liga",
+          "name": "Sky Sports La Liga",
+          "logo": "https://www.tvplusgratis.org/imge/skysportslaliga.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports-premium",
+          "slug": "tvplus-fox-sports-premium",
+          "name": "Fox Sports Premium",
+          "logo": "https://www.tvplusgratis.org/imge/foxsportspremium.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-tyc-sports",
+          "slug": "tvplus-tyc-sports",
+          "name": "TyC Sports",
+          "logo": "https://www.tvplusgratis.org/imge/tycsports.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-movistar-la-liga",
+          "slug": "tvplus-movistar-la-liga",
+          "name": "Movistar La Liga",
+          "logo": "https://www.tvplusgratis.org/imge/movistarlaliga.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-movistar-liga-campeones",
+          "slug": "tvplus-movistar-liga-campeones",
+          "name": "Movistar Liga de Campeones",
+          "logo": "https://www.tvplusgratis.org/imge/movistarligadecampeones.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-directv-sports",
+          "slug": "tvplus-directv-sports",
+          "name": "Directv Sports",
+          "logo": "https://www.tvplusgratis.org/imge/directvsports.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-directv-sports-2",
+          "slug": "tvplus-directv-sports-2",
+          "name": "Directv Sports 2",
+          "logo": "https://www.tvplusgratis.org/imge/directvsports2.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-directv-sports-plus",
+          "slug": "tvplus-directv-sports-plus",
+          "name": "Directv Sports Plus",
+          "logo": "https://www.tvplusgratis.org/imge/directvsportsplus.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-premium",
+          "slug": "tvplus-espn-premium",
+          "name": "ESPN Premium",
+          "logo": "https://www.tvplusgratis.org/imge/espnpremium.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn",
+          "slug": "tvplus-espn",
+          "name": "ESPN",
+          "logo": "https://www.tvplusgratis.org/imge/espn.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-2",
+          "slug": "tvplus-espn-2",
+          "name": "ESPN 2",
+          "logo": "https://www.tvplusgratis.org/imge/espn2.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-3",
+          "slug": "tvplus-espn-3",
+          "name": "ESPN 3",
+          "logo": "https://www.tvplusgratis.org/imge/espn3.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-4",
+          "slug": "tvplus-espn-4",
+          "name": "ESPN 4",
+          "logo": "https://www.tvplusgratis.org/imge/espn4.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-5",
+          "slug": "tvplus-espn-5",
+          "name": "ESPN 5",
+          "logo": "https://www.tvplusgratis.org/imge/espn5.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-6",
+          "slug": "tvplus-espn-6",
+          "name": "ESPN 6",
+          "logo": "https://www.tvplusgratis.org/imge/espn6.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-7",
+          "slug": "tvplus-espn-7",
+          "name": "ESPN 7",
+          "logo": "https://www.tvplusgratis.org/imge/espn7.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-mexico",
+          "slug": "tvplus-espn-mexico",
+          "name": "ESPN Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/espnmexico.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-2-mexico",
+          "slug": "tvplus-espn-2-mexico",
+          "name": "ESPN 2 Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/espn2mexico.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-3-mexico",
+          "slug": "tvplus-espn-3-mexico",
+          "name": "ESPN 3 Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/espn3mexico.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-espn-4-mexico",
+          "slug": "tvplus-espn-4-mexico",
+          "name": "ESPN 4 Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/espn4mexico.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports",
+          "slug": "tvplus-fox-sports",
+          "name": "Fox Sports",
+          "logo": "https://www.tvplusgratis.org/imge/foxsports.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports-2",
+          "slug": "tvplus-fox-sports-2",
+          "name": "Fox Sports 2",
+          "logo": "https://www.tvplusgratis.org/imge/foxsports2.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports-3",
+          "slug": "tvplus-fox-sports-3",
+          "name": "Fox Sports 3",
+          "logo": "https://www.tvplusgratis.org/imge/foxsports3.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports-mexico",
+          "slug": "tvplus-fox-sports-mexico",
+          "name": "Fox Sports Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/foxsportsmx.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports-2-mexico",
+          "slug": "tvplus-fox-sports-2-mexico",
+          "name": "Fox Sports 2 Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/foxsports2mx.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fox-sports-3-mexico",
+          "slug": "tvplus-fox-sports-3-mexico",
+          "name": "Fox Sports 3 Mexico",
+          "logo": "https://www.tvplusgratis.org/imge/foxsports3mexico.webp",
+          "language": "es"
+        }
+      ]
+    },
+    {
+      "id": "regionales",
+      "label": "Regionales",
+      "channels": [
+        {
+          "id": "tvplus-telefe",
+          "slug": "tvplus-telefe",
+          "name": "Telefe",
+          "logo": "https://www.tvplusgratis.org/imge/telefe.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-el-trece",
+          "slug": "tvplus-el-trece",
+          "name": "El Trece",
+          "logo": "https://www.tvplusgratis.org/imge/eltrece.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-telemundo-51",
+          "slug": "tvplus-telemundo-51",
+          "name": "Telemundo 51",
+          "logo": "https://www.tvplusgratis.org/imge/telemundo51.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-univision",
+          "slug": "tvplus-univision",
+          "name": "Univision",
+          "logo": "https://www.tvplusgratis.org/imge/univision.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-pasiones",
+          "slug": "tvplus-pasiones",
+          "name": "Pasiones",
+          "logo": "https://www.tvplusgratis.org/imge/pasiones.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-tlnovelas",
+          "slug": "tvplus-tlnovelas",
+          "name": "Tlnovelas",
+          "logo": "https://www.tvplusgratis.org/imge/tlnovelas.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-las-estrellas",
+          "slug": "tvplus-las-estrellas",
+          "name": "Las Estrellas",
+          "logo": "https://www.tvplusgratis.org/imge/lasestrellas.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-caracol",
+          "slug": "tvplus-caracol",
+          "name": "Caracol",
+          "logo": "https://www.tvplusgratis.org/imge/caracol.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-rcn",
+          "slug": "tvplus-rcn",
+          "name": "RCN",
+          "logo": "https://www.tvplusgratis.org/imge/rcn.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-latina",
+          "slug": "tvplus-latina",
+          "name": "Latina",
+          "logo": "https://www.tvplusgratis.org/imge/latina.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-america-tv",
+          "slug": "tvplus-america-tv",
+          "name": "América TV",
+          "logo": "https://www.tvplusgratis.org/imge/americatv.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-unicable",
+          "slug": "tvplus-unicable",
+          "name": "Unicable",
+          "logo": "https://www.tvplusgratis.org/imge/unicable.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-azteca-7",
+          "slug": "tvplus-azteca-7",
+          "name": "Azteca 7",
+          "logo": "https://www.tvplusgratis.org/imge/azteca7.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-azteca-uno",
+          "slug": "tvplus-azteca-uno",
+          "name": "Azteca Uno",
+          "logo": "https://www.tvplusgratis.org/imge/aztecauno.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-canal-5",
+          "slug": "tvplus-canal-5",
+          "name": "Canal 5",
+          "logo": "https://www.tvplusgratis.org/imge/canal5.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-disney-channel",
+          "slug": "tvplus-disney-channel",
+          "name": "Disney Channel",
+          "logo": "https://www.tvplusgratis.org/imge/disneychannel.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-cartoon-network",
+          "slug": "tvplus-cartoon-network",
+          "name": "Cartoon Network",
+          "logo": "https://www.tvplusgratis.org/imge/cartoonnetwork.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-tooncast",
+          "slug": "tvplus-tooncast",
+          "name": "Tooncast",
+          "logo": "https://www.tvplusgratis.org/imge/tooncast.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-discovery-channel",
+          "slug": "tvplus-discovery-channel",
+          "name": "Discovery Channel",
+          "logo": "https://www.tvplusgratis.org/imge/discoverychannel.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-history",
+          "slug": "tvplus-history",
+          "name": "History",
+          "logo": "https://www.tvplusgratis.org/imge/history.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-history-2",
+          "slug": "tvplus-history-2",
+          "name": "History 2",
+          "logo": "https://www.tvplusgratis.org/imge/history2.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-nat-geo",
+          "slug": "tvplus-nat-geo",
+          "name": "Nat Geo",
+          "logo": "https://www.tvplusgratis.org/imge/natgeo.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-universal-channel",
+          "slug": "tvplus-universal-channel",
+          "name": "Universal Channel",
+          "logo": "https://www.tvplusgratis.org/imge/universalchannel.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-tnt",
+          "slug": "tvplus-tnt",
+          "name": "TNT",
+          "logo": "https://www.tvplusgratis.org/imge/tnt.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-tnt-series",
+          "slug": "tvplus-tnt-series",
+          "name": "TNT Series",
+          "logo": "https://www.tvplusgratis.org/imge/tntseries.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-star-channel",
+          "slug": "tvplus-star-channel",
+          "name": "Star Channel",
+          "logo": "https://www.tvplusgratis.org/imge/starchannel.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-cinemax",
+          "slug": "tvplus-cinemax",
+          "name": "Cinemax",
+          "logo": "https://www.tvplusgratis.org/imge/cinemax.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-space",
+          "slug": "tvplus-space",
+          "name": "Space",
+          "logo": "https://www.tvplusgratis.org/imge/space.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-warner-channel",
+          "slug": "tvplus-warner-channel",
+          "name": "Warner Channel",
+          "logo": "https://www.tvplusgratis.org/imge/warnerbrostv.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-cinecanal",
+          "slug": "tvplus-cinecanal",
+          "name": "Cinecanal",
+          "logo": "https://www.tvplusgratis.org/imge/cinecanal.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-fx",
+          "slug": "tvplus-fx",
+          "name": "FX",
+          "logo": "https://www.tvplusgratis.org/imge/fx.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-axn",
+          "slug": "tvplus-axn",
+          "name": "AXN",
+          "logo": "https://www.tvplusgratis.org/imge/axn.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-amc",
+          "slug": "tvplus-amc",
+          "name": "AMC",
+          "logo": "https://www.tvplusgratis.org/imge/amc.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-studio-universal",
+          "slug": "tvplus-studio-universal",
+          "name": "Studio Universal",
+          "logo": "https://www.tvplusgratis.org/imge/studiouniversal.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-multipremier",
+          "slug": "tvplus-multipremier",
+          "name": "Multipremier",
+          "logo": "https://www.tvplusgratis.org/imge/multipremier.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-golden",
+          "slug": "tvplus-golden",
+          "name": "Golden",
+          "logo": "https://www.tvplusgratis.org/imge/golden.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-golden-edge",
+          "slug": "tvplus-golden-edge",
+          "name": "Golden Edge",
+          "logo": "https://www.tvplusgratis.org/imge/goldenedge.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-canal-sony",
+          "slug": "tvplus-canal-sony",
+          "name": "Canal Sony",
+          "logo": "https://www.tvplusgratis.org/imge/canalsony.webp",
+          "language": "es"
+        },
+        {
+          "id": "tvplus-distrito-comedia",
+          "slug": "tvplus-distrito-comedia",
+          "name": "Distrito Comedia",
+          "logo": "https://www.tvplusgratis.org/imge/distritocomedia.webp",
+          "language": "es"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,719 @@
+/* Sección Eventos: lista/permisos y sala con hasta 4 pantallas + chat. */
+
+.events {
+  padding: 92px 0 64px;
+}
+
+.events__shell {
+  display: grid;
+  gap: 22px;
+  max-width: 1120px;
+}
+
+.events__shell--wide {
+  max-width: 1720px;
+}
+
+/* La sala aprovecha el ancho: menos margen lateral = pantallas más grandes. */
+.events--room {
+  /* La sala vive pegada al buscador: fuera el aire de la cabecera. */
+  padding-top: 20px;
+}
+
+.events--room .events__shell {
+  gap: 12px;
+  padding-right: clamp(16px, 1.8vw, 28px);
+  padding-left: clamp(16px, 1.8vw, 28px);
+}
+
+.events__gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.events__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.events__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  color: #8ab8ff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.events__head h1 {
+  margin: 0;
+  font-size: clamp(26px, 3.4vw, 40px);
+  letter-spacing: -0.02em;
+}
+
+.events__lead {
+  max-width: 62ch;
+  margin: 6px 0 0;
+  color: #b7c9e8;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.events__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(90, 160, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.3);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.events__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.events__card {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(8, 22, 74, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(120, 170, 255, 0.18);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.events__card h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.events__gate {
+  max-width: 560px;
+  justify-items: start;
+  margin: 40px auto;
+  text-align: left;
+}
+
+.events__gate h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.events__gate p {
+  margin: 0;
+  color: #b7c9e8;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.events__form {
+  display: grid;
+  gap: 12px;
+}
+
+.events__form label,
+.eventroom__modrow label {
+  display: grid;
+  gap: 5px;
+  color: #a9c0e8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.events__form input,
+.events__form textarea,
+.events__form select,
+.events__access input,
+.eventroom__modrow select,
+.eventroom__search input,
+.evscreen__editor input {
+  width: 100%;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(4, 14, 48, 0.75);
+  box-shadow: inset 0 0 0 1px rgba(120, 170, 255, 0.22);
+  color: #eaf2ff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.events__form input:focus,
+.events__form textarea:focus,
+.events__access input:focus {
+  box-shadow: inset 0 0 0 1px rgba(140, 200, 255, 0.6);
+  outline: none;
+}
+
+.events__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px;
+  gap: 12px;
+}
+
+.events__row--access {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+
+.events__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events__list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(10, 26, 82, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(120, 170, 255, 0.12);
+}
+
+.events__list strong {
+  display: block;
+  font-size: 13px;
+}
+
+.events__meta {
+  display: block;
+  color: #93a9cd;
+  font-size: 11px;
+}
+
+.events__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.events__hint {
+  margin: 0;
+  color: #93a9cd;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.events__error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(220, 70, 90, 0.14);
+  color: #ffc3cc;
+  font-size: 12.5px;
+}
+
+.events__loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: center;
+  color: #a9c0e8;
+  font-size: 13px;
+}
+
+/* ── botones ─────────────────────────────────────────────────────── */
+
+.evbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(120, 175, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.24);
+  color: #e6efff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.18s ease;
+}
+
+.evbtn:hover:not(:disabled) {
+  background: rgba(120, 175, 255, 0.22);
+}
+
+.evbtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.evbtn--primary {
+  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+  box-shadow: 0 10px 26px rgba(20, 60, 180, 0.35);
+  color: #fff;
+}
+
+.evbtn--primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #4f92ff, #2557e0);
+}
+
+.evbtn--small {
+  min-height: 28px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+}
+
+.evbtn--danger {
+  background: rgba(230, 70, 95, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 140, 0.35);
+  color: #ffc9d2;
+}
+
+.evbtn--danger:hover:not(:disabled) {
+  background: rgba(230, 70, 95, 0.26);
+}
+
+.evbtn.is-active {
+  background: rgba(120, 190, 255, 0.32);
+  box-shadow: inset 0 0 0 1px rgba(180, 225, 255, 0.6);
+}
+
+/* ── sala del evento ─────────────────────────────────────────────── */
+
+.eventroom__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 0;
+}
+
+.eventroom__titles h1,
+.eventroom__titles .events__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventroom__titles {
+  min-width: 0;
+  flex: 1;
+}
+
+.eventroom__titles h1 {
+  margin: 0;
+  font-size: clamp(19px, 2vw, 26px);
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventroom__body {
+  display: grid;
+  /* El escenario se queda con todo el ancho que suelta el chat. */
+  grid-template-columns: minmax(0, 1fr) clamp(280px, 19vw, 320px);
+  gap: 12px;
+  align-items: start;
+}
+
+.eventroom__stage {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.eventroom__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-top: -2px;
+}
+
+.eventroom__toolbar-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  color: #a9c0e8;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.eventroom__toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.eventroom__screens {
+  display: grid;
+  gap: 10px;
+  min-height: 240px;
+}
+
+.eventroom__screens.is-1 {
+  grid-template-columns: 1fr;
+}
+
+.eventroom__screens.is-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.eventroom__screens.is-3,
+.eventroom__screens.is-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* La tarjeta es el vídeo + su barra de enlace: el vídeo ya no lleva el campo
+   encima, así se ve entero y los textos no se pisan. */
+.evscreen {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.evscreen__media {
+  position: relative;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #04102e;
+  box-shadow: inset 0 0 0 1px rgba(120, 170, 255, 0.2);
+  aspect-ratio: 16 / 9;
+}
+
+.eventroom__screens.is-3 .evscreen:first-child {
+  grid-column: 1 / -1;
+}
+
+.eventroom__screens.is-3 .evscreen:first-child .evscreen__media {
+  aspect-ratio: 21 / 9;
+}
+
+.evscreen__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #000;
+}
+
+/* Twitch crea su propio iframe dentro de este contenedor. */
+.evscreen__frame--twitch {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.evscreen__frame--twitch iframe {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border: 0;
+}
+
+.evscreen--empty .evscreen__media {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(120% 120% at 50% 0%, rgba(60, 120, 255, 0.22), transparent 65%),
+    rgba(4, 16, 46, 0.85);
+}
+
+.evscreen__placeholder {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: #9db4dc;
+  font-size: 12px;
+  text-align: center;
+}
+
+.evscreen__placeholder small {
+  color: #6f86ad;
+  font-size: 10.5px;
+}
+
+.evscreen__tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(2, 10, 32, 0.72);
+  color: #cfe0ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* Botón de audio por pantalla: todas arrancan silenciadas. */
+.evscreen__audio {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(2, 10, 32, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.35);
+  color: #dce8ff;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.evscreen__audio:hover {
+  background: rgba(12, 34, 92, 0.92);
+}
+
+.evscreen__audio.is-on {
+  background: rgba(46, 204, 113, 0.9);
+  box-shadow: inset 0 0 0 1px rgba(190, 255, 220, 0.6);
+  color: #04120a;
+}
+
+.evscreen__editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+
+.eventroom__modpanel {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: rgba(8, 22, 74, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(120, 170, 255, 0.18);
+}
+
+.eventroom__modpanel summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #dce8ff;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.eventroom__modrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.eventroom__modrow label {
+  min-width: 120px;
+}
+
+.eventroom__members,
+.eventroom__results {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.eventroom__members li,
+.eventroom__results li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: rgba(10, 26, 82, 0.5);
+  font-size: 12px;
+}
+
+.eventroom__member-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eventroom__member-actions {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.eventroom__mods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.eventroom__mod-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(230, 70, 95, 0.16);
+  color: #ffc9d2;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.eventroom__mod-x {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: inherit;
+  cursor: pointer;
+}
+
+.eventroom__search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) auto;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.eventroom__results {
+  margin-top: 8px;
+  max-height: 220px;
+}
+
+.eventroom__results li {
+  display: grid;
+  gap: 2px;
+}
+
+.eventroom__results strong {
+  font-size: 11px;
+  color: #9db4dc;
+}
+
+.eventroom__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eventroom__chat {
+  position: sticky;
+  top: 86px;
+  /* Alto de la ventana menos la cabecera: el compositor queda a la vista y el
+     chat deja de encogerse al tamaño de sus mensajes. */
+  display: flex;
+  flex-direction: column;
+  height: clamp(420px, calc(100vh - 340px), 920px);
+  overflow: hidden;
+  border-radius: 14px;
+}
+
+.eventroom__chat > * {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+}
+
+/* El panel del chat reparte su alto: cabecera, mensajes y compositor. */
+.eventroom__chat .chatpanel {
+  height: 100%;
+  min-height: 0;
+}
+
+.spin {
+  animation: events-spin 1s linear infinite;
+}
+
+@keyframes events-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 1080px) {
+  .eventroom__body {
+    grid-template-columns: 1fr;
+  }
+
+  .eventroom__chat {
+    position: static;
+    max-height: none;
+  }
+
+  .events__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .events {
+    padding-top: 80px;
+  }
+
+  .events--room {
+    padding-top: 14px;
+  }
+
+  .eventroom__screens.is-2,
+  .eventroom__screens.is-3,
+  .eventroom__screens.is-4 {
+    grid-template-columns: 1fr;
+  }
+
+  .eventroom__head {
+    flex-wrap: wrap;
+  }
+
+  .events__list li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

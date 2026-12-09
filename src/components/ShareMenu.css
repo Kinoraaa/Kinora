@@ -1,0 +1,131 @@
+/* Panel de compartir: mismo cristal azulado que las fichas y la barra. */
+.share {
+  position: relative;
+  display: inline-flex;
+}
+
+.share__panel {
+  position: fixed;
+  z-index: 90;
+  padding: 14px;
+  border-radius: 16px;
+  /* Azul de la casa: el vidrio toma el tono del hero, no negro. */
+  background:
+    linear-gradient(165deg, rgba(38, 74, 152, 0.52) 0%, rgba(14, 34, 84, 0.66) 58%, rgba(9, 22, 58, 0.74) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(160, 205, 255, 0.26),
+    inset 0 1px 0 rgba(215, 235, 255, 0.16),
+    0 24px 54px -22px rgba(2, 8, 32, 0.85);
+  backdrop-filter: blur(24px) saturate(1.55);
+  -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  animation: share-in 160ms ease-out;
+}
+
+@keyframes share-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.share__grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.share__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 4px 8px;
+  border-radius: 12px;
+  color: #d3e4ff;
+  text-decoration: none;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.share__item:hover,
+.share__item:focus-visible {
+  background: rgba(140, 190, 255, 0.16);
+  color: #fff;
+  outline: none;
+}
+
+.share__ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: rgba(130, 180, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(170, 210, 255, 0.24);
+}
+
+.share__name {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  opacity: 0.88;
+}
+
+.share__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 7px 7px 7px 10px;
+  border-radius: 11px;
+  background: rgba(200, 225, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(160, 205, 255, 0.2);
+}
+
+.share__link-ico {
+  flex: none;
+  color: rgba(200, 225, 255, 0.7);
+}
+
+.share__url {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(224, 238, 255, 0.85);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.share__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 27px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: linear-gradient(120deg, #3f7bff, #63a2ff);
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 140ms ease;
+}
+
+.share__copy:hover {
+  filter: brightness(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .share__panel {
+    animation: none;
+  }
+}

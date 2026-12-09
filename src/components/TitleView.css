@@ -1,0 +1,617 @@
+.titleview {
+  padding-bottom: 96px;
+}
+
+.titleview__hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 34px 0 46px;
+}
+
+.titleview__bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-position: center 24%;
+  background-size: cover;
+  transform: scale(1.03);
+  /* La foto se disuelve al final del hero para no cortar contra la pagina. */
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 58%, rgba(0, 0, 0, 0.55) 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 58%, rgba(0, 0, 0, 0.55) 84%, transparent 100%);
+  animation: title-bg 900ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.titleview__veil {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, rgba(4, 10, 42, 0.96) 0%, rgba(4, 10, 42, 0.72) 44%, rgba(4, 10, 42, 0.32) 100%),
+    linear-gradient(0deg, rgba(9, 24, 96, 0) 0%, rgba(9, 24, 96, 0.42) 20%, transparent 58%),
+    linear-gradient(180deg, rgba(3, 10, 40, 0.6) 0%, transparent 34%);
+  /* Mismo desvanecido vertical: el cambio a la ficha fluye sin costura. */
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0, 0, 0, 0.4) 88%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 70%, rgba(0, 0, 0, 0.4) 88%, transparent 100%);
+}
+
+.titleview__inner {
+  animation: title-rise 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.titleview__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 30px;
+  margin-top: 22px;
+}
+
+.titleview__poster {
+  flex: none;
+  width: clamp(168px, 17vw, 236px);
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #123a9a, #071650);
+  box-shadow:
+    inset 0 0 0 1px rgba(180, 215, 255, 0.22),
+    0 30px 60px -22px rgba(2, 8, 32, 0.9);
+  animation: title-rise 620ms cubic-bezier(0.23, 1, 0.32, 1) 60ms both;
+}
+
+.titleview__poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.titleview__poster span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: rgba(220, 235, 255, 0.7);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.titleview__lead {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 860px;
+  padding-top: 8px;
+}
+
+.titleview__title {
+  margin: 10px 0 14px;
+  color: #fff;
+  font-size: clamp(34px, 5.2vw, 68px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-shadow: 0 8px 40px rgba(0, 20, 120, 0.55);
+}
+
+.titleview__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  color: #cfdcf7;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.titleview__score {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.titleview__score strong {
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.titleview__score em {
+  color: #9cb6dc;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.titleview__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 16px;
+}
+
+.tag.titleview__advisory {
+  max-width: 100%;
+  min-height: 22px;
+  height: auto;
+  padding-block: 3px;
+  white-space: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.35;
+}
+
+.titleview__tagline {
+  margin: 16px 0 0;
+  color: rgba(220, 235, 255, 0.78);
+  font-size: 13.5px;
+  font-style: italic;
+  line-height: 1.6;
+}
+
+.titleview__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.titleview__actions .btn {
+  padding: 12px 20px;
+  font-size: 14px;
+}
+
+.titleview__notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(140, 190, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.24);
+  color: #cfe0ff;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.titleview__notice--release {
+  width: fit-content;
+  max-width: 100%;
+  background: rgba(255, 196, 105, 0.11);
+  box-shadow: inset 0 0 0 1px rgba(255, 196, 105, 0.3);
+  color: #ffe2ae;
+}
+
+.titleview__notice--release svg {
+  flex: none;
+}
+
+.titleview__error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 86, 86, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 120, 0.26);
+  color: #ffd0d0;
+  font-size: 13px;
+}
+
+.titleview__error button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 140, 140, 0.18);
+  color: #ffe6e6;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.titleview__content {
+  display: block;
+  margin-top: 8px;
+}
+
+.titleview__main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+/* La fila Sinopsis | Temporadas / Anuncio se define al final del archivo. */
+
+.titleview__block {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(32, 62, 148, 0.46) 0%, rgba(8, 22, 72, 0.72) 100%);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 190, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 26px 50px -30px rgba(2, 8, 32, 0.9);
+}
+
+.titleview__block h2 {
+  margin: 0 0 12px;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.titleview__block p {
+  margin: 0;
+  color: rgba(234, 242, 255, 0.88);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.titleview__block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.titleview__block-head h2 {
+  margin: 0;
+}
+
+.titleview__block-head span {
+  color: #9cb6dc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.titleview__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.titleview__lines span {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(100deg, rgba(120, 170, 255, 0.12) 20%, rgba(170, 210, 255, 0.24) 42%, rgba(120, 170, 255, 0.12) 64%);
+  background-size: 220% 100%;
+  animation: title-shimmer 1.4s ease-in-out infinite;
+}
+
+.titleview__lines span:nth-child(2) {
+  width: 92%;
+}
+
+.titleview__lines span:nth-child(3) {
+  width: 64%;
+}
+
+.titleview__review {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: rgba(20, 48, 126, 0.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 190, 255, 0.14),
+    inset 3px 0 0 rgba(120, 175, 255, 0.55);
+  color: rgba(234, 242, 255, 0.84);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.titleview__review-head {
+  color: #9cb6dc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.titleview__seasons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+
+
+.titleview__season {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 13px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(90, 150, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.18);
+  color: #eaf2ff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.titleview__season:not(:disabled):hover {
+  background: rgba(90, 150, 255, 0.24);
+  box-shadow:
+    inset 0 0 0 1px rgba(170, 210, 255, 0.36),
+    0 10px 24px -16px rgba(2, 8, 32, 0.9);
+}
+
+.titleview__season:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.titleview__season-num {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.titleview__season-count {
+  color: #a9c0e8;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.titleview__season-play {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: rgba(160, 205, 255, 0.18);
+  color: #dce8ff;
+}
+
+.titleview__related {
+  margin-top: 12px;
+}
+
+@keyframes title-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes title-bg {
+  from {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes title-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .titleview__head {
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .titleview__poster {
+    width: 150px;
+  }
+
+  .titleview__lead {
+    padding-top: 0;
+  }
+
+  .titleview__block {
+    padding: 18px 18px;
+    border-radius: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .titleview__bg,
+  .titleview__inner,
+  .titleview__poster,
+  .titleview__lines span {
+    animation: none;
+  }
+}
+
+.titleview__shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-bottom: 2.5rem;
+}
+.titleview__related + .titleview__shelves {
+  margin-top: 0.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Fila Sinopsis | Temporadas (series) o Anuncio (películas)
+
+   Los dos paneles miden SIEMPRE lo mismo: la altura de la fila es fija
+   (--tv-row-h) y no depende del contenido. Una sinopsis larga o muchas
+   temporadas se desplazan dentro de su panel en vez de estirarlo, y una
+   sinopsis corta o una sola temporada no lo encogen. La sinopsis es la columna
+   estrecha; temporadas y anuncio se llevan el peso visual.
+--------------------------------------------------------------------------- */
+.titleview__main.titleview__main--row {
+  /* Altura compartida: el contenido largo se desplaza dentro del panel. */
+  --tv-row-h: 190px;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-auto-rows: var(--tv-row-h);
+  gap: 16px;
+  align-items: stretch;
+}
+
+/* Sin segundo panel (anuncio sin fill, serie sin temporadas): la sinopsis ocupa
+   todo el ancho manteniendo la altura acotada. */
+.titleview__main--row > .titleview__block--synopsis:only-child {
+  grid-column: 1 / -1;
+}
+
+.titleview__main--row:has(> .titleview__block--synopsis:only-child) {
+  grid-auto-rows: var(--tv-row-h);
+}
+
+/* Sinopsis ---------------------------------------------------------------- */
+.titleview__block--synopsis {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 20px 22px;
+}
+
+.titleview__block--synopsis h2 {
+  flex: none;
+  margin-bottom: 10px;
+}
+
+.titleview__block--synopsis > p,
+.titleview__block--synopsis > .titleview__lines {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 8px;
+}
+
+.titleview__block--synopsis > p {
+  font-size: 13.5px;
+  line-height: 1.65;
+  /* Scroll visible sin ocultar el final del texto. */
+  padding-bottom: 16px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Temporadas -------------------------------------------------------------- */
+.titleview__block--seasons {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.titleview__block--seasons .titleview__block-head {
+  flex: none;
+}
+
+.titleview__block--seasons .titleview__seasons {
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  /* Con pocas temporadas las tarjetas no se estiran hasta llenar el panel. */
+  align-content: start;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 6px;
+}
+
+/* Anuncio (solo películas): ocupa la misma celda que las temporadas ---------- */
+.titleview__promo {
+  width: 100%;
+  max-width: none;
+  min-height: 0;
+  justify-self: stretch;
+  align-self: stretch;
+  padding: 12px 14px 14px;
+}
+
+/* La creatividad se centra en el espacio que deja la cabecera. */
+.titleview__promo .adunit {
+  margin-block: auto;
+}
+
+/* Barras de desplazamiento discretas, iguales en sinopsis y temporadas */
+.titleview__block--synopsis > p,
+.titleview__block--seasons .titleview__seasons {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(140, 190, 255, 0.45) transparent;
+}
+
+.titleview__block--synopsis > p::-webkit-scrollbar,
+.titleview__block--seasons .titleview__seasons::-webkit-scrollbar {
+  width: 6px;
+}
+
+.titleview__block--synopsis > p::-webkit-scrollbar-thumb,
+.titleview__block--seasons .titleview__seasons::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(140, 190, 255, 0.4);
+}
+
+/* Apilado (móvil / tablet estrecha): ya no hay nada que alinear en horizontal,
+   pero una sinopsis larga no debe empujar todo 1000px hacia abajo. */
+@media (max-width: 900px) {
+  .titleview__main.titleview__main--row {
+    grid-template-columns: 1fr;
+    grid-auto-rows: var(--tv-row-h);
+  }
+
+  .titleview__block--synopsis > p,
+  .titleview__block--synopsis > .titleview__lines {
+    max-height: 200px;
+  }
+
+  .titleview__block--seasons {
+    max-height: min(320px, 55vh);
+  }
+}
+
+.titleview__block--synopsis > p,
+.titleview__seasons { overscroll-behavior: contain; scrollbar-gutter: stable; }
+
+.titleview__block--synopsis > p,
+.titleview__seasons {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 0px), #000 calc(100% - var(--fade-bottom, 0px)), transparent);
+}
+.titleview__block--synopsis:focus-within,
+.titleview__block--seasons:focus-within {
+  outline: 2px solid #a7ceff;
+  outline-offset: 3px;
+}
+.titleview__seasons { scroll-padding-block: 22px; }

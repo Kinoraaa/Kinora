@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Kinora · Discord</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #050f33;
+        color: #eaf2ff;
+        font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      }
+
+      body {
+        display: grid;
+        place-items: center;
+        text-align: center;
+      }
+
+      main {
+        padding: 24px;
+      }
+
+      .ring {
+        width: 34px;
+        height: 34px;
+        margin: 0 auto 16px;
+        border: 3px solid rgba(140, 190, 255, 0.22);
+        border-top-color: #7cc4ff;
+        border-radius: 50%;
+        animation: spin 700ms linear infinite;
+      }
+
+      p {
+        margin: 0;
+        color: #c6d8f6;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="ring" aria-hidden="true"></div>
+      <p id="status">Conectando con Discord…</p>
+    </main>
+    <script>
+      (function () {
+        // Flujo con código + PKCE: el código llega en la query y solo sirve
+        // junto al verificador que guarda la ventana que abrió el login.
+        var params = new URLSearchParams(window.location.search);
+        var payload = {
+          type: 'kinora:discord-oauth',
+          code: params.get('code') || '',
+          state: params.get('state') || '',
+          iss: params.get('iss') || '',
+          error: params.get('error') || '',
+          errorDescription: params.get('error_description') || ''
+        };
+
+        // El código nunca se queda en el historial de esta ventana.
+        try {
+          window.history.replaceState(null, '', window.location.pathname);
+        } catch (error) {
+          /* historial bloqueado */
+        }
+
+        var status = document.getElementById('status');
+        var fail = function (text) {
+          status.textContent = text;
+          var back = document.createElement('a');
+          back.href = '/';
+          back.textContent = 'Volver a Kinora';
+          back.className = 'back';
+          back.style.cssText = 'display:inline-block;margin-top:14px;color:#7cc4ff;font-size:14px;';
+          status.parentNode.appendChild(back);
+        };
+
+        if (window.opener && window.opener !== window) {
+          try {
+            window.opener.postMessage(payload, window.location.origin);
+          } catch (error) {
+            /* sin acceso al opener: se sigue por el camino de abajo */
+          }
+          window.setTimeout(function () {
+            window.close();
+          }, 120);
+          // Si el navegador ignora window.close(), al menos no deja un
+          // "Conectando" eterno: el opener ya tiene el código.
+          window.setTimeout(function () {
+            if (!window.closed) status.textContent = 'Inicio de sesión completado. Ya puedes volver a Kinora.';
+          }, 700);
+          return;
+        }
+
+        complete(payload);
+
+        /**
+         * Sin `window.opener` (Opera móvil, ventana emergente convertida en
+         * pestaña, o login en la misma pestaña) la página termina el flujo
+         * ella misma: canjea el código con el verificador PKCE que la app
+         * dejó en localStorage y vuelve al enlace de invitación original.
+         */
+        function complete(data) {
+          if (data.error || !data.code || !data.state) {
+            fail(
+              data.error
+                ? 'No se pudo completar el inicio de sesión. Vuelve a Kinora e inténtalo de nuevo.'
+                : 'El inicio de sesión llegó incompleto. Vuelve a Kinora e inténtalo otra vez.'
+            );
+            return;
+          }
+
+          var verifier = '';
+          var back = '/';
+          try {
+            verifier = window.localStorage.getItem('kinora:discord-pkce:' + data.state) || '';
+            var raw = JSON.parse(window.localStorage.getItem('kinora:return-to') || 'null');
+            if (raw && typeof raw.p === 'string' && raw.p.charAt(0) === '/' && raw.p.charAt(1) !== '/') back = raw.p;
+          } catch (error) {
+            verifier = '';
+          }
+
+          if (!verifier) {
+            fail('El inicio de sesión se abrió en otra pestaña. Vuelve a Kinora y entra desde ahí.');
+            return;
+          }
+
+          status.textContent = 'Terminando el inicio de sesión…';
+          window
+            .fetch('/api/session', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                provider: 'discord',
+                code: data.code,
+                verifier: verifier,
+                redirect_uri: window.location.origin + '/auth/discord-callback.html'
+              })
+            })
+            .then(function (response) {
+              if (!response.ok) throw new Error('session');
+              return response.json();
+            })
+            .then(function (body) {
+              if (!body || !body.ok) throw new Error('session');
+              try {
+                window.localStorage.removeItem('kinora:discord-pkce:' + data.state);
+                window.localStorage.removeItem('kinora:return-to');
+              } catch (error) {
+                /* ignore */
+              }
+              window.location.replace(back);
+            })
+            .catch(function () {
+              fail('No se pudo completar el inicio de sesión. Vuelve a Kinora e inténtalo de nuevo.');
+            });
+        }
+      })();
+    </script>
+  </body>
+</html>

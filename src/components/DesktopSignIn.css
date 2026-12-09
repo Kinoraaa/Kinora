@@ -1,0 +1,35 @@
+.desktop-link {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.desktop-link__account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-block: 18px;
+}
+
+.desktop-link__form {
+  display: grid;
+  gap: 8px;
+}
+
+.desktop-link__form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #80a7e4;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: #0b1e4e;
+  letter-spacing: 0.18em;
+}
+
+.desktop-link__form button {
+  min-height: 48px;
+}

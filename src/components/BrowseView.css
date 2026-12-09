@@ -1,0 +1,404 @@
+.browse {
+  min-height: calc(100vh - 90px);
+  padding: 46px 0 96px;
+}
+
+.browse__head {
+  max-width: 820px;
+  margin-bottom: 30px;
+  animation: browse-rise 560ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.browse__title {
+  margin: 12px 0 10px;
+  color: #fff;
+  font-size: clamp(32px, 4.4vw, 56px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+  text-shadow: 0 8px 40px rgba(0, 20, 120, 0.5);
+}
+
+.browse__desc {
+  max-width: 640px;
+  margin: 0;
+  color: #bcd2f2;
+  font-size: 14.5px;
+  line-height: 1.65;
+}
+
+.browse__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.browse__count {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(120, 175, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.2);
+  color: #cfe0ff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ── Filtros de Películas / Series ─────────────────────────────── */
+.browse__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  /* Cristal azulado (tono del hero), no gris/negro. */
+  background: linear-gradient(
+    158deg,
+    rgba(38, 74, 152, 0.42) 0%,
+    rgba(16, 38, 96, 0.52) 52%,
+    rgba(10, 24, 64, 0.58) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(150, 195, 255, 0.22),
+    inset 0 1px 0 rgba(215, 235, 255, 0.14),
+    0 20px 44px -30px rgba(2, 8, 32, 0.75);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
+}
+
+/* backdrop-filter crea contexto de apilado: sin esto los menús caían
+   detrás de las fichas de la rejilla. */
+.browse__filters {
+  position: relative;
+  z-index: 5;
+}
+
+.browse__filters-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.browse__filters-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Botón que abre los filtros avanzados: mismo cristal que las píldoras. */
+.browse__adv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(120, 175, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.18);
+  color: #cfe0ff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.browse__adv:hover {
+  background: rgba(120, 175, 255, 0.18);
+  color: #fff;
+}
+
+.browse__adv.is-open {
+  background: rgba(120, 175, 255, 0.22);
+  box-shadow: inset 0 0 0 1px rgba(150, 200, 255, 0.36);
+  color: #fff;
+}
+
+.browse__adv-caret {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.browse__adv.is-open .browse__adv-caret {
+  transform: rotate(180deg);
+}
+
+.browse__adv-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(120deg, rgba(90, 160, 255, 0.95), rgba(120, 200, 255, 0.88));
+  color: #051225;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.browse__filters-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(120, 175, 255, 0.12);
+  color: #cfe0ff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.browse__filters-clear:hover {
+  background: rgba(120, 175, 255, 0.22);
+  color: #fff;
+}
+
+.browse__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.browse__chip {
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.14);
+  color: #bcd2f2;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.browse__chip:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.browse__chip.is-active {
+  background: linear-gradient(120deg, rgba(90, 160, 255, 0.92), rgba(120, 200, 255, 0.86));
+  box-shadow: 0 6px 20px rgba(70, 140, 240, 0.35);
+  color: #051225;
+}
+
+.browse__filters-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 10px;
+  padding-top: 2px;
+  animation: browse-rise 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(160, 205, 255, 0.42) transparent;
+  overscroll-behavior: contain;
+}
+
+.browse__filters-row::-webkit-scrollbar {
+  width: 7px;
+}
+
+.browse__filters-row::-webkit-scrollbar-track {
+  margin: 4px 0;
+  background: transparent;
+}
+
+.browse__filters-row::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(175, 215, 255, 0.55), rgba(110, 165, 255, 0.3));
+  box-shadow: inset 0 0 0 1px rgba(215, 235, 255, 0.22);
+}
+
+.browse__grid {
+  animation: browse-rise 620ms cubic-bezier(0.23, 1, 0.32, 1) 80ms both;
+}
+
+.browse__notice {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(255, 86, 86, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(255, 120, 120, 0.26);
+  color: #ffd0d0;
+  font-size: 13.5px;
+}
+
+.browse__notice strong {
+  color: #ffe6e6;
+}
+
+/* La rejilla ya no vive dentro de un panel: solo tarjetas, sin cristal extra
+   que se repinte en cada scroll. */
+.browse__skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 8px;
+}
+
+.browse__skeleton span {
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 16px;
+  background: linear-gradient(100deg, rgba(90, 140, 230, 0.12) 20%, rgba(140, 190, 255, 0.22) 42%, rgba(90, 140, 230, 0.12) 64%);
+  background-size: 220% 100%;
+  animation: browse-shimmer 1.4s ease-in-out infinite;
+}
+
+.browse__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 520px;
+  margin: 40px auto;
+  padding: 38px 28px;
+  border-radius: 22px;
+  background: rgba(16, 40, 110, 0.42);
+  box-shadow:
+    inset 0 0 0 1px rgba(140, 190, 255, 0.16),
+    0 30px 60px -30px rgba(2, 8, 32, 0.8);
+  text-align: center;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.browse__empty-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(120, 175, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(150, 200, 255, 0.24);
+  color: #bcd6ff;
+}
+
+.browse__empty h2 {
+  margin: 14px 0 6px;
+  color: #fff;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.browse__empty p {
+  max-width: 42ch;
+  margin: 0;
+  color: #a9c0e8;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.browse__suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.browse__suggestions button {
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(90, 150, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(150, 200, 255, 0.24);
+  color: #dce8ff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+
+.browse__suggestions button:hover {
+  background: rgba(90, 150, 255, 0.32);
+}
+
+.browse__more {
+  display: flex;
+  justify-content: center;
+  margin-top: 34px;
+}
+
+.spin {
+  animation: browse-spin 900ms linear infinite;
+}
+
+@keyframes browse-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes browse-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes browse-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .browse {
+    padding: 30px 0 72px;
+  }
+
+  .browse__head {
+    margin-bottom: 22px;
+  }
+
+  .browse__empty {
+    padding: 30px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .browse__head,
+  .browse__grid {
+    animation: none;
+  }
+
+  .browse__skeleton span,
+  .spin {
+    animation: none;
+  }
+}
+
+/* Las fichas llenan su columna: antes se topaban a 220 px y el hueco lateral
+   entre tarjetas quedaba mucho mayor que el vertical. */
+.browse__grid .chroma-card {
+  width: 100%;
+}
+
+.browse__grid .chroma-media {
+  aspect-ratio: 2 / 3 !important;
+}

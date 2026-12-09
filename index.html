@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kinora — Películas, series y anime online</title>
+    <meta name="description" content="Kinora: mira películas, series y anime online en español latino e inglés. Catálogo actualizado, subtítulos y reproducción rápida." />
+    <meta name="keywords" content="películas online, series online, anime, subtítulos, streaming, Kinora, español latino" />
+    <meta name="author" content="Kinora" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="theme-color" content="#0a1628" />
+    <meta name="google-adsense-account" content="ca-pub-2230462511026010" />
+    <meta name="referrer" content="same-origin" />
+    <link rel="canonical" href="https://kinora.com.co/" />
+    <script>
+      window.kinoraOriginReady = (async () => {
+        const official = 'https://kinora.com.co';
+        if (location.origin === official) return true;
+
+        if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2000);
+          try {
+            const response = await fetch('/_kinora/local-preview', { cache: 'no-store', signal: controller.signal });
+            if (response.ok && (await response.json()).local_preview === true) return true;
+          } catch {
+            /* Una copia estática sigue a su ficha original. */
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+
+        const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href');
+        const path = location.pathname;
+        const savedFile = location.protocol === 'file:' || /\.html?$/i.test(path);
+        const target = new URL(official);
+        if (savedFile && canonical) {
+          const savedRoute = new URL(canonical, official);
+          if (savedRoute.origin === official) target.pathname = savedRoute.pathname;
+        } else if (path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')) {
+          target.pathname = path;
+        }
+        const query = new URLSearchParams(location.search).get('q');
+        if (target.pathname === '/buscar' && query) target.searchParams.set('q', query.slice(0, 160));
+        location.replace(target.href);
+        return false;
+      })();
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/assets/kinora-logo.svg" />
+    <link rel="apple-touch-icon" href="/assets/kinora-logo.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Kinora" />
+    <meta property="og:locale" content="es_LA" />
+    <meta property="og:title" content="Kinora — Películas, series y anime online" />
+    <meta property="og:description" content="Mira películas, series y anime online en español latino e inglés. Subtítulos y catálogo actualizado." />
+    <meta property="og:url" content="https://kinora.com.co/" />
+    <meta property="og:image" content="https://kinora.com.co/assets/og-kinora.jpg?v=1" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Kinora — Películas, series y anime" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Kinora — Películas, series y anime online" />
+    <meta name="twitter:description" content="Películas, series y anime online en español latino e inglés." />
+    <meta name="twitter:image" content="https://kinora.com.co/assets/og-kinora.jpg?v=1" />
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "name": "Kinora",
+      "url": "https://kinora.com.co/",
+      "description": "Películas, series y anime online en español latino e inglés.",
+      "inLanguage": ["es", "en"],
+      "potentialAction": {
+        "@type": "SearchAction",
+        "target": "https://kinora.com.co/?q={search_term_string}",
+        "query-input": "required name=search_term_string"
+      }
+    }
+    </script>
+</head>
+  <body>
+    <div id="root"></div>
+    <!-- Disuasor de DevTools (cosmético; la protección real es server-side) -->
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

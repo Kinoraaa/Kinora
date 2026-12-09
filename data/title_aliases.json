@@ -1,0 +1,6 @@
+{
+  "_ayuda": "Alias manuales de título por id de TMDB, para casos que TMDB no conoce. Se suman a los títulos alternativos/traducciones que ya trae TMDB, así que casi nunca hace falta. Clave '<id>' vale para película y serie; 'movie:<id>' o 'tv:<id>' limita el tipo. Se recarga sola al guardar el archivo.",
+  "_ejemplo": {
+    "movie:123456": ["titulo como lo llama el catalogo", "otra variante"]
+  }
+}

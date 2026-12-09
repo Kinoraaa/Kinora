@@ -1,0 +1,50 @@
+.playback-verification {
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  overflow: auto;
+  margin: auto;
+  padding: 22px;
+  border: 1px solid #40558b;
+  border-radius: 16px;
+  background: #121e40;
+  color: #f2f6ff;
+}
+
+.playback-verification:modal {
+  overscroll-behavior: contain;
+}
+
+.playback-verification::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(4 9 24 / 76%);
+}
+
+.playback-verification h1 {
+  margin: 0 0 16px;
+  font-size: 1.15rem;
+}
+
+.playback-verification__note {
+  margin: -5px 0 15px;
+  color: #bdc9e8;
+  font-size: .82rem;
+  line-height: 1.45;
+}
+
+.playback-verification form {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.playback-verification button {
+  padding: 8px 14px;
+  border: 1px solid #40558b;
+  border-radius: 9px;
+  background: #203366;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

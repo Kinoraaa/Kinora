@@ -1,0 +1,2403 @@
+{
+  "_nota": "Señales internacionales verificadas en el reproductor de Kinora. Fuente: https://gist.github.com/Sk2025365/8b033bb176e1a0ef88c0397620228a6d Incluye señales verificadas de kinora_tv_mi_lista.html.",
+  "updated": "2026-11-30",
+  "categories": [
+    {
+      "id": "noticias",
+      "label": "Noticias",
+      "channels": [
+        {
+          "id": "intl-bfm-2",
+          "name": "BFM 2",
+          "logo": "https://i.ibb.co/2MhqYgg/bfm2.png",
+          "url": "https://live-cdn-bfm2-euw1.bfmtv.bct.nextradiotv.com/m5/media.m3u8?bpkio_serviceid=7de32147a4f1055b8812bbac92a24d2e",
+          "tags": [
+            "Gist M3U",
+            "Francia"
+          ],
+          "type": "hls",
+          "country": "FX"
+        },
+        {
+          "id": "intl-bfm-tv",
+          "name": "BFM TV",
+          "logo": "https://github.com/iprtl/tv-logos/raw/main/countries/france/bfm-tv-fr.png",
+          "url": "https://live-cdn-stream-euw1.bfmtv.bct.nextradiotv.com/master.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Francia"
+          ],
+          "type": "hls",
+          "country": "FX"
+        },
+        {
+          "id": "intl-sic-noticias",
+          "name": "SIC Notícias",
+          "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/portugal/sic-noticias-pt.png",
+          "url": "https://cdnapisec.kaltura.com/p/4526593/sp/4526593/playManifest/entryId/1_j8ztwihx/deliveryProfileId/672/protocol/https/format/applehttp/a.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Portugal"
+          ],
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-br-stz-tv",
+          "name": "STZ TV",
+          "url": "https://cdn.live.br1.jmvstream.com/webtv/AVJ-12952/playlist/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-zoom",
+          "name": "TV Zoom",
+          "url": "https://cdn.jmvstream.com/w/LVW-9730/LVW9730_LmUwslM8jt/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-aratu-on",
+          "name": "Aratu On",
+          "url": "https://cdn.live.br1.jmvstream.com/w/LVW-9359/LVW9359_XSyReL0QVf/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-canal-38",
+          "name": "Canal 38",
+          "url": "https://cdn.jmvstream.com/w/LVW-8503/LVW8503_d0V5oduFlK/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-canal-metropolitano-de-noticias",
+          "name": "Canal Metropolitano de Noticias",
+          "url": "https://stmv5.samcast.com.br/claudio8701/claudio8701/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-j3news-tv",
+          "name": "J3NEWS TV",
+          "url": "https://video01.brascast.com/d92ebb4f/d92ebb4f/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-plena-tv",
+          "name": "Plena TV",
+          "url": "https://cdn.jmvstream.com/w/LVW-9591/LVW9591_PmXtgATnaS/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tcm-10-hd",
+          "name": "TCM 10 HD",
+          "url": "https://live.tcm10.com.br/tcm10hd/stream.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-times-brasil",
+          "name": "Times Brasil",
+          "url": "https://ssai2-ads.api.leiniao.com/global-adinsertion-api/hls/live/v2/21fdb6dd7491406bba86497a24390a25/playlist.m3u8",
+          "type": "hls",
+          "country": "BR",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bc/Times_Brasil_CNBC_logo_2025.svg/960px-Times_Brasil_CNBC_logo_2025.svg.png"
+        },
+        {
+          "id": "intl-m3u-br-tv-sim-cachoeiro",
+          "name": "TV Sim Cachoeiro",
+          "url": "https://5cf4a2c2512a2.streamlock.net/8104/8104/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tvideonews",
+          "name": "TVideoNews",
+          "url": "https://video01.logicahost.com.br/tvideonews/tvideonews/playlist.m3u8",
+          "type": "hls",
+          "country": "BR",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-br-veja-tv",
+          "name": "VEJA+ TV",
+          "url": "https://gpa-vja.otteravision.com/gpa/vja/vja.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-fr-africa-24-sport",
+          "name": "Africa 24 Sport",
+          "url": "https://africa24.vedge.infomaniak.com/livecast/ik:africa24sport/manifest.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-us-news-of-the-world-arabic",
+          "name": "News of the World Arabic",
+          "url": "https://live.nowtelly.com/now_arabic/live/playlist.m3u8",
+          "type": "hls",
+          "country": "US"
+        },
+        {
+          "id": "intl-m3u-xx-rt-news",
+          "name": "RT News",
+          "url": "https://rt-glb.rttv.com/live/rtnews/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-pt-cnn-portugal",
+          "name": "CNN Portugal",
+          "url": "https://raw.githubusercontent.com/thomraider12/canaistvpt/main/m3u8s/cnnpt.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-rtp-noticias",
+          "name": "RTP Noticias",
+          "url": "https://streaming-live.rtp.pt/livetvhlsDVR/rtpnHDdvr.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ],
+          "alternates": [
+            "https://streaming-live.rtp.pt/livetvhlsDVR/rtpndvr.smil/playlist.m3u8"
+          ]
+        },
+        {
+          "id": "intl-m3u-xx-225-eeuu-fox-news",
+          "name": "225 EEUU (Fox News)",
+          "url": "https://247preview.foxnews.com/hls/live/2020027/fncv3preview/primary.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-132-eeuu-estrella-news",
+          "name": "132 EEUU (Estrella News)",
+          "url": "https://estrellanews-roku.amagi.tv/playlist.m3u8",
+          "type": "hls"
+        }
+      ]
+    },
+    {
+      "id": "cine",
+      "label": "Cine",
+      "channels": [
+        {
+          "id": "intl-adoro-cinema",
+          "name": "Adoro Cinema",
+          "logo": "https://imgur.com/xZA1lJh.png",
+          "url": "https://1e876365f9bb431e8eb8e87808b6f245.mediatailor.us-east-1.amazonaws.com/v1/master/28cabd810dcffe6911c4fb534c3616fcb64e6894/Adoro_Cinema/index.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-classique-tv",
+          "name": "Classique TV",
+          "url": "https://stmv1.srvif.com/classique/classique/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-mytime-movie-network-brazil",
+          "name": "MyTime Movie Network (Brazil)",
+          "url": "https://appletree-mytime-samsungbrazil.amagi.tv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-xx-501-runtime-tv",
+          "name": "501 Runtime TV",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=2154",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-502-runtime-romance",
+          "name": "502 Runtime Romance",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=6119",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-503-runtime-accion",
+          "name": "503 Runtime Acción",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=2550",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-504-runtime-crimen",
+          "name": "504 Runtime Crimen",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=6129",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-505-runtime-cinespanto",
+          "name": "505 Runtime Cinespanto",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=6126",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-541-pluto-tv-cine-clasico",
+          "name": "541 Pluto TV Cine Clásico",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/609059dc63be6e0007b4eca6/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-542-pluto-tv-nuestro-cine",
+          "name": "542 Pluto TV Nuestro Cine",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5defde6d6c07b50009cf0757/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-543-pluto-tv-cine-estelar",
+          "name": "543 Pluto TV Cine Estelar",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dcde437229eff00091b6c30/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-544-pluto-tv-cine-accion",
+          "name": "544 Pluto TV Cine Acción",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dcb62e63d4d8f0009f36881/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-545-estrellas-de-accion",
+          "name": "545 Estrellas de Acción",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5e972a21ad709d00074195ba/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-546-pluto-tv-cine-terror",
+          "name": "546 Pluto TV Cine Terror",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dcddf1ed95e740009fef7ab/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-547-pluto-tv-sci-fi",
+          "name": "547 Pluto TV Sci-Fi",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5f2817d3d7573a00080f9175/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-548-pluto-tv-cine-suspenso",
+          "name": "548 Pluto TV Cine Suspenso",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5ddc4e8bcbb9010009b4e84f/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-549-pluto-tv-cine-crimen",
+          "name": "549 Pluto TV Cine Crimen",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/624af40c004f8000079b784d/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-550-pluto-tv-cine-drama",
+          "name": "550 Pluto TV Cine Drama",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dcddfcb229eff00091b6bdf/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-pt-kuriakos-cine",
+          "name": "Kuriakos Cine",
+          "url": "https://w2.manasat.com/kcine/smil:kcine.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        }
+      ]
+    },
+    {
+      "id": "musica",
+      "label": "Música",
+      "channels": [
+        {
+          "id": "intl-kiss-tv",
+          "name": "Kiss tv",
+          "logo": "https://i.imgur.com/NKfVymH.png",
+          "url": "https://tv.broadcasting.ro/kisstv/a629c031-2170-4ee9-a36d-87a891aa3131.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Rumanía"
+          ],
+          "type": "hls",
+          "country": "RO"
+        },
+        {
+          "id": "intl-magic-tv",
+          "name": "Magic TV",
+          "logo": "https://raw.githubusercontent.com/iprtl/p1/master/logo/magivTV.webp",
+          "url": "https://tv.broadcasting.ro/magictv/925f90db-5c88-4190-a53d-5163cdffe6f4.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Rumanía"
+          ],
+          "type": "hls",
+          "country": "RO"
+        },
+        {
+          "id": "intl-musix-box-classic",
+          "name": "Musix Box Classic",
+          "logo": "https://musicboxclassic.com/music_box_classic_logo.png",
+          "url": "https://dash3.antik.sk/live/mb_classic/index.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-muzangala-tv",
+          "name": "Muzangala TV",
+          "logo": "https://i.imgur.com/fBeaJoS.png",
+          "url": "https://5cf4a2c2512a2.streamlock.net/tvmuzangala/tvmuzangala/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Angola"
+          ],
+          "type": "hls",
+          "country": "AO"
+        },
+        {
+          "id": "intl-rebel",
+          "name": "Rebel",
+          "logo": "https://github.com/iprtl/p1/raw/master/logo/RebelRock.webp?raw=true",
+          "url": "https://dash3.antik.sk/live/test_rebel/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Chequia"
+          ],
+          "type": "hls",
+          "country": "CZ"
+        },
+        {
+          "id": "intl-rock-tv",
+          "name": "Rock TV",
+          "logo": "https://tvpnlogopeu.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/ITBC1100011RK_20230208T013201SQUARE.png_20230208013201.png",
+          "url": "https://3ff10b5c36cb4729a63d9a2eb5e629f7.mediatailor.us-east-1.amazonaws.com/v1/master/0fb304b2320b25f067414d481a779b77db81760d/Samsung-it_RockTV/playlist.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-total-music",
+          "name": "Total Music",
+          "logo": "https://static.wikitide.net/indietvwiki/e/e1/Totalmusic_Main_Logo.png",
+          "url": "https://cdn.global.elektamedia.com/live/c7eds/Totalmusic/SA_LIVE_hls_enc/master.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-total-music-2000s",
+          "name": "Total Music 2000S",
+          "logo": "https://static.elektamedia.com/ch/tmc_00s.png",
+          "url": "https://cdn.global.elektamedia.com/live/c7eds/Totalmusic_00s/SA_LIVE_hls_enc/master.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-total-music-80s",
+          "name": "Total Music 80S",
+          "logo": "https://static.elektamedia.com/ch/tmc_80s.png",
+          "url": "https://cdn.global.elektamedia.com/live/c7eds/Totalmusic_80s/SA_LIVE_hls_enc/master.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-br-lamore-rock-show-webtv",
+          "name": "Lamore Rock Show WebTV",
+          "url": "https://a.cdni.live/rodrigo2364/rodrigo2364/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-fr-trace-brazuca-hd",
+          "name": "Trace Brazuca HD",
+          "url": "https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01131-tracetv-tracebrazuca-samsungbr/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-nl-xite-just-chill",
+          "name": "XITE Just Chill",
+          "url": "https://dvnftgdlbnemm.cloudfront.net/XITE_Just_Chill.m3u8",
+          "type": "hls",
+          "country": "NL"
+        },
+        {
+          "id": "intl-m3u-nl-xite-rock-x-metal",
+          "name": "XITE Rock x Metal",
+          "url": "https://d198ro05q94rc4.cloudfront.net/XITE_Rock_On.m3u8",
+          "type": "hls",
+          "country": "NL"
+        },
+        {
+          "id": "intl-m3u-xx-410-mtv-classic",
+          "name": "410 MTV Classic",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/66a11a21a79dea0008aa90ca/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-411-mtv-rocks",
+          "name": "411 MTV Rocks",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/66a01b52a4ee27000808ea36/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-412-mtv-spankin-new",
+          "name": "412 MTV Spankin' New",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5d14fdb8ca91eedee1633117/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-413-mtv-biggest-pop",
+          "name": "413 MTV Biggest Pop",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5d14fd1a252d35decbc4080c/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-414-vevo-pop",
+          "name": "414 Vevo Pop",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5d93b635b43dd1a399b39eee/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-415-vevo-2k",
+          "name": "415 Vevo 2K",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5fd7bca3e0a4ee0007a38e8c/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-416-vevo-90s",
+          "name": "416 Vevo '90s",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5fd7bb1f86d94a000796e2c2/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-417-vevo-80s",
+          "name": "417 Vevo '80s",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5fd7b8bf927e090007685853/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-418-vevo-70s",
+          "name": "418 Vevo '70s",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5f32f26bcd8aea00071240e5/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-419-vevo-retro-rock",
+          "name": "419 Vevo Retro Rock",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/61d4b38226b8a50007fe03a6/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-420-xite-rock",
+          "name": "420 XITE Rock",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/623a1b5188ecdc0007c9ef5a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-421-xite-classic-country",
+          "name": "421 XITE Classic Country",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/623b92a2ccefed0007b1db48/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-422-volksmusik-tv",
+          "name": "422 Volksmusik TV",
+          "url": "https://muc.iptv-playoutcenter.de/volksmusik/volksmusik.stream_1/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-440-trt-muzik",
+          "name": "440 TRT Muzik",
+          "url": "https://tv-trtmuzik.medya.trt.com.tr/master.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-442-persiana-nostalgia",
+          "name": "442 Persiana Nostalgia",
+          "url": "https://noshls.persiana.live/hls/stream.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-443-persiana-sonnati",
+          "name": "443 Persiana Sonnati",
+          "url": "https://sonhls.persiana.live/hls/stream.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-471-stingray-zenlife",
+          "name": "471 Stingray Zenlife",
+          "url": "https://lotus.stingray.com/manifest/zenlife-zen001-montreal/samsungbr/master.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-pt-on-fm",
+          "name": "ON FM",
+          "url": "https://5ce9406b73c33.streamlock.net/ONFM/livestream/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        }
+      ]
+    },
+    {
+      "id": "entretenimiento",
+      "label": "Entretenimiento",
+      "channels": [
+        {
+          "id": "intl-assim-e-portugal",
+          "name": "Assim é Portugal",
+          "logo": "https://assimeportugal.com/wp-content/uploads/2020/10/lg-assim.png",
+          "url": "https://video04.logicahost.com.br/assimeportugal/assimeportugal/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Portugal"
+          ],
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-band",
+          "name": "Band",
+          "logo": "https://i.imgur.com/nCJNjyN.png",
+          "url": "https://cdn.jmvstream.com/w/LVW-15748/LVW15748_Yed7yzLuRC/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "alternates": [
+            "https://5b7f3c45ab7c2.streamlock.net/arapuan/ngrp:arapuan_all/playlist.m3u8"
+          ],
+          "country": "BR"
+        },
+        {
+          "id": "intl-bem-melhor",
+          "name": "Bem Melhor",
+          "logo": "https://imgur.com/JA9LFW6.png",
+          "url": "https://video01.logicahost.com.br/bemmelhor/bemmelhor/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-brazitv",
+          "name": "BraziTV",
+          "logo": "https://brazitv.com/wp-content/themes/brazitv-theme-v2.1.2/assets/img/brazitv-logo-1080.png",
+          "url": "https://cbtvnow.com:5866/hls/livest2024.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-canal-educacao",
+          "name": "Canal Educação",
+          "logo": "https://i.imgur.com/LMeLMRn.png",
+          "url": "https://canaleducacao-stream.ebc.com.br/index.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-ent-comedy",
+          "name": "ENT Comedy",
+          "logo": "https://static.elektamedia.com/ch/tmc_dance.png",
+          "url": "https://cdn.global.elektamedia.com/live/c7eds/Totalmusic_Dance/SA_LIVE_hls_enc/master.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-ent-extreme",
+          "name": "ENT Extreme",
+          "logo": "https://static.elektamedia.com/ch/tmc_concerts.png",
+          "url": "https://cdn.global.elektamedia.com/live/c7eds/Totalmusic_Concerts/SA_LIVE_hls_enc/master.m3u8",
+          "tags": [
+            "Gist M3U"
+          ],
+          "type": "hls"
+        },
+        {
+          "id": "intl-history-tv18-hd",
+          "name": "History TV18 HD",
+          "logo": "https://dtil.tmsimg.com/assets/s143133_ld_h15_aa.png",
+          "url": "https://raw.githubusercontent.com/amazeyourself/adaptive-streams/refs/heads/main/streams/in/HistoryTV18HD.m3u8",
+          "tags": [
+            "Gist M3U",
+            "India"
+          ],
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-ia-channel",
+          "name": "IA Channel",
+          "logo": "https://imgur.com/adfaOrm.png",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=17027",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-italian-fishing-tv",
+          "name": "Italian Fishing TV",
+          "logo": "https://logo.m3uassets.com/italianfishingtv.png",
+          "url": "https://d2n1ucuifwse4q.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-5nki8b8udz6dm/index.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Italia"
+          ],
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-record-sao-paulo",
+          "name": "Record São Paulo",
+          "logo": "https://logo.m3uassets.com/record.png",
+          "url": "https://cdn.live.br1.jmvstream.com/w/LVW-10841/LVW10841_mT77z9o2cP/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "alternates": [
+            "https://cdn.live.br1.jmvstream.com/w/LVW-10842/LVW10842_513N26MDBL/playlist.m3u8"
+          ],
+          "country": "BR"
+        },
+        {
+          "id": "intl-redetv-parana",
+          "name": "RedeTV! Paraná",
+          "logo": "https://imgur.com/zgorH51.png",
+          "url": "https://tv02.zas.media:1936/redetvparana/redetvparana/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-rfptv",
+          "name": "RFPtv",
+          "logo": "https://www.rfptv.pt/storage/479/config/MYvhCGImba3MPCwmRu2pZgGkFhy2L6tkTLsSO3LN.png",
+          "url": "https://video03.logicahost.com.br/rfptv/rfptv/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Portugal"
+          ],
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-space-today",
+          "name": "Space Today",
+          "logo": "https://imgur.com/EgHTGvn.png",
+          "url": "https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eHbBxDyYany25g-L4QOVH5_l5daXY9tfEZPDJS0YHgpW/a_50acwl5q0f0g.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-travel",
+          "name": "Travel+",
+          "logo": "https://www.travelplustv.tv/wp-content/themes/travelplustv/img/TravelPlus_head.png",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=16313&avod=1&coppa=0&td=6&is_lat=[LMT]&dnt=[DNS]&us_privacy=[US_PRIVACY]&did=[DEVICE_ID]&ip=[IP]&ua=[UA]&ifa_type=[IFA_TYPE]&app_bundle=[APP_BUNDLE]&app_store_url=[APP_STOREURL]&app_name=[APP_NAME]&custom_targeting=html5&custom_4=lg_channels_br&player_height=720&player_width=1280&content_channel=lg_channels&content_dist_name=lg_channels&device_make=[DEVICE_MAKE]&device_model=[DEVICE_MODEL]&device_os=html5&consent=[GDPR_CONSENT]&gdpr=[GDPR]&gender=not_specified&yob=0&livestream=1&custom_param_0=[DEVICE_MODEL]&custom_param_1=tv&custom_param_2=[DEVICE_MAKE]&custom_param_3=[DEVICE_ID]&custom_param_4=lg_channels&custom_param_5=html5&fck=[FCK]&viewsize=[VIEWSIZE]&nonce=[NONCE]",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-tv-brasil",
+          "name": "TV Brasil",
+          "logo": "https://i.imgur.com/9dGaIdY.png",
+          "url": "https://tv02.zas.media:1936/rbatv/rbatv/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "alternates": [
+            "https://tvbrasil-stream.ebc.com.br/index.m3u8",
+            "https://video05.logicahost.com.br/guiatvpombal/guiatvpombal/playlist.m3u8"
+          ],
+          "country": "BR"
+        },
+        {
+          "id": "intl-tv-cultura",
+          "name": "TV Cultura",
+          "logo": "https://i.imgur.com/xL9QvHp.png",
+          "url": "https://player-tvcultura.stream.uol.com.br/live/tvcultura.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-tv-zimbo",
+          "name": "TV Zimbo",
+          "logo": "https://i.imgur.com/SFD8CBh.png",
+          "url": "https://sgn-cdn-video.vods2africa.com/Tv-Zimbo/index.fmp4.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Angola"
+          ],
+          "type": "hls",
+          "country": "AO"
+        },
+        {
+          "id": "intl-veja",
+          "name": "Veja+",
+          "logo": "https://is.gd/1fFtHR",
+          "url": "https://ssai2-ads.api.leiniao.com/global-adinsertion-api/hls/live/v2/e0df8853124a4c109bf239f7981210fc/playlist.m3u8",
+          "tags": [
+            "Gist M3U",
+            "Brasil"
+          ],
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-xx-mx-azteca-internacional",
+          "name": "MX: AZTECA INTERNACIONAL",
+          "url": "https://azt-mun.otteravision.com/azt/mun/mun.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-mx-n-gdl",
+          "name": "MX: N+ GDL",
+          "url": "https://channel08-onlymex.akamaized.net/hls/live/2037034/event01/index.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-br-retro-cartoon",
+          "name": "Retro Cartoon",
+          "url": "https://stmv1.video.brstream.com.br/retrotv/retrotv/chunklist_w1069200121.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-comedy-central-brasil",
+          "name": "Comedy Central Brasil",
+          "url": "https://stmv2.srvif.com/gafeab/gafeab/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-chroma-tv",
+          "name": "Chroma TV",
+          "url": "https://5c483b9d1019c.streamlock.net/8054/8054/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-conecta-mais-tv",
+          "name": "Conecta Mais TV",
+          "url": "https://adylnet.streampool.net/10324/live/hls/Conecta/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-elytv",
+          "name": "ElyTV",
+          "url": "https://stmv1.srvsite.com/ely/ely/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-loading",
+          "name": "Loading",
+          "url": "https://stmv1.srvif.com/loadingtv/loadingtv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-petlovers-tv",
+          "name": "Petlovers TV",
+          "url": "https://video04.logicahost.com.br/petloverstv/petloverstv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rede-ngt",
+          "name": "Rede NGT",
+          "url": "https://isaocorp.cloudecast.com/ngt/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-curuca",
+          "name": "TV Curuca",
+          "url": "https://stmv1.srvif.com/tvcurucasp/tvcurucasp/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-pet",
+          "name": "TV+Pet",
+          "url": "https://stmv5.samcast.com.br/tvmaispet6354/tvmaispet6354/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-uma-tv",
+          "name": "UMA TV",
+          "url": "https://umatv.nuvemplay.live/hls/stream.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-ntv-brazil",
+          "name": "NTV (Brazil)",
+          "url": "https://cdn.livespanel.com/nossatv/nossatv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-adesso-tv",
+          "name": "Adesso TV",
+          "url": "https://cdn.jmvstream.com/w/LVW-9715/LVW9715_12B26T62tm/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-araruna-tv",
+          "name": "Araruna TV",
+          "url": "https://video05.logicahost.com.br/ararunatv/ararunatv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-canal-uol",
+          "name": "Canal UOL",
+          "url": "https://video24.mais.uol.com.br/live/6146.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-conectv-brasil",
+          "name": "ConecTV Brasil",
+          "url": "https://stream01.msolutionbrasil.com.br/hls/conectv/live.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-conexao-tv",
+          "name": "Conexao TV",
+          "url": "https://5a57bda70564a.streamlock.net/conexaotv/conexaotv.sdp/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-eutv",
+          "name": "EUTV",
+          "url": "https://cdn.jmvstream.com/w/LVW-8719/LVW8719_AcLVAxWy5J/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-fala-litoral",
+          "name": "Fala Litoral",
+          "url": "https://5c483b9d1019c.streamlock.net/falalitoraltv/falalitoraltv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-o-dia-tv",
+          "name": "O Dia TV",
+          "url": "https://6836041ea1117.streamlock.net/tvodia/tvodia/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rbatv",
+          "name": "RBATV",
+          "url": "https://cdn.live.br1.jmvstream.com/w/LVW-15748/LVW15748_Yed7yzLuRC/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rede-brasil",
+          "name": "Rede Brasil",
+          "url": "https://redebrasil.nuvemplay.live/hls/stream.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rede-sptv",
+          "name": "Rede SPTV",
+          "url": "https://video01.logicahost.com.br/websptv/websptv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rede-tv-mais",
+          "name": "Rede TV! Mais",
+          "url": "https://cdn.live.br1.jmvstream.com/webtv/AVJ-15235/playlist/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-sou-tv",
+          "name": "SOU TV",
+          "url": "https://video10.logicahost.com.br/soutv/soutv/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-aldeia",
+          "name": "TV Aldeia",
+          "url": "https://stmv1.samcast.com.br/giovane7843/giovane7843/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-alianca-catarinense",
+          "name": "TV Alianca Catarinense",
+          "url": "https://video01.logicahost.com.br/tvalianca/tvalianca/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-alternativa",
+          "name": "TV Alternativa",
+          "url": "https://stmv5.samcast.com.br/wagner7919/wagner7919/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-brics-portuguese",
+          "name": "TV BRICS Portuguese",
+          "url": "https://porbrics.mediacdn.ru/cdn/brics/portuguese/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-comunitaria",
+          "name": "TV Comunitaria",
+          "url": "https://5b7f3c45ab7c2.streamlock.net/8008/smil:8008.smil/playlist.m3u8?DVR=",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-difusao",
+          "name": "TV Difusao",
+          "url": "https://tvdsoultv.acessaradios.com.br/tvdsoultv/tvdsoultv.stream/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-guarapari",
+          "name": "TV Guarapari",
+          "url": "https://video.welltecnologia.com.br/tvguarapari/tvguarapari/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-litoral-rn",
+          "name": "TV Litoral RN",
+          "url": "https://5ad482a77183d.streamlock.net/tvnordesteegmail.com/tvnordesteegmail.com/playlist.m3u8",
+          "type": "hls",
+          "country": "BR",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/3/3e/TV_LITORAL_RN.jpg"
+        },
+        {
+          "id": "intl-m3u-br-tv-mais-marica",
+          "name": "TV Mais Marica",
+          "url": "https://5cf4a2c2512a2.streamlock.net/tvmaismarica/tvmaismarica/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-passo-fundo",
+          "name": "TV Passo Fundo",
+          "url": "https://5a57bda70564a.streamlock.net/tvpasso/tvpasso.sdp/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-petropolis",
+          "name": "TV Petropolis",
+          "url": "https://video02.logicahost.com.br/tvpetropolis/tvpetropolis/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-sao-raimundo",
+          "name": "TV Sao Raimundo",
+          "url": "https://stmv1.voxtvhd.com.br/9030/9030/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tvcom-maceio",
+          "name": "TVCOM Maceio",
+          "url": "https://srv5.zcast.com.br/tvcommaceio/tvcommaceio/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tvitape",
+          "name": "TVitape",
+          "url": "https://stream01.msolutionbrasil.com.br/hls/tvitape/live.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tvlatinasat",
+          "name": "TVLatinaSat",
+          "url": "https://www.latinasat.com.br/hls/live/stream/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tvnbn",
+          "name": "TVNBN",
+          "url": "https://cdn.jmvstream.com/w/LVW-8410/LVW8410_uiZOVm6vz1/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-amazon-sat",
+          "name": "Amazon Sat",
+          "url": "https://amazonsat.brasilstream.com.br/hls/amazonsat/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rede-meio-norte",
+          "name": "Rede Meio Norte",
+          "url": "https://maystreaming.cloudecast.com/redemeio/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-sic-tv",
+          "name": "SIC TV",
+          "url": "https://parecisfmlive.brasilstream.com.br/hls/parecisfmlive/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-a-critica",
+          "name": "TV A Critica",
+          "url": "https://cdn.live.br1.jmvstream.com/w/LVW-20715/LVW20715_50E3x2MCm2/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-cidade-verde-cuiaba",
+          "name": "TV Cidade Verde Cuiaba",
+          "url": "https://televisaocidadeverde.brasilstream.com.br/hls/televisaocidadeverde/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-clube",
+          "name": "TV Clube",
+          "url": "https://5c483b9d1019c.streamlock.net/8186/8186/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-guara",
+          "name": "TV Guara",
+          "url": "https://video02.logicahost.com.br/tvguara23/tvguara23/playlist.m3u8",
+          "type": "hls",
+          "country": "BR",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-br-tv-vila-real",
+          "name": "TV Vila Real",
+          "url": "https://cdn.jmvstream.com/w/LVW-10841/LVW10841_mT77z9o2cP/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-series",
+          "name": "TV Series",
+          "url": "https://stmv1.srvif.com/tvserie/tvserie/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-xx-tv-marti-cu",
+          "name": "TV Marti (CU)",
+          "url": "https://ocb-ingest.akamaized.net/hls/live/2037032/tvmc01/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-br-tv-show-fortaleza",
+          "name": "TV Show Fortaleza",
+          "url": "https://stmv8.samcast.com.br/raimundoanselmolimamororo1908/raimundoanselmolimamororo1908/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-at-swamiji-tv-american",
+          "name": "Swamiji TV American",
+          "url": "https://stream.swamiji.tv/YogaIPTV/smil:YogaStreamUS.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "AT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-gr-star-channel-international",
+          "name": "Star Channel International",
+          "url": "https://livestar.siliconweb.com/starvod/star_int/star_int.m3u8",
+          "type": "hls",
+          "country": "GR"
+        },
+        {
+          "id": "intl-m3u-am-armenia-1-america",
+          "name": "Armenia 1 America",
+          "url": "https://amtvusdvr.tulix.tv/am4abr/index.m3u8",
+          "type": "hls",
+          "country": "AM"
+        },
+        {
+          "id": "intl-m3u-it-mediaset-italia-usa",
+          "name": "Mediaset Italia USA",
+          "url": "https://d3k8wzt41aflvx.cloudfront.net/MediasetUSA/Live.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-it-rai-world-premium",
+          "name": "Rai World Premium",
+          "url": "https://d3k8wzt41aflvx.cloudfront.net/RAIP/Live.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-us-sony-kal-hindi",
+          "name": "Sony KAL Hindi",
+          "url": "https://wurlsonypicturestv.global.transmit.live/hls/68deeb1c0238cda82df543dd/v1/spt_sonykal_1/lg_us/latest/main/hls/playlist.m3u8",
+          "type": "hls",
+          "country": "US"
+        },
+        {
+          "id": "intl-m3u-xx-aljazeera-arabic",
+          "name": "Aljazeera Arabic",
+          "url": "https://live-hls-web-aja.getaj.net/AJA/index.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-palestine-tv",
+          "name": "Palestine TV",
+          "url": "https://pbc.furrera.ps/palestinehd/index.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-rt-doc",
+          "name": "RT Doc",
+          "url": "https://rt-rtd.rttv.com/live/rtdoc/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-pt-porto-canal",
+          "name": "Porto Canal",
+          "url": "https://pull-live-156-1.global.ssl.fastly.net/pc5865dc25400thmb-ea6bf03b14fa318f7133/smil:pc1-jhrgyuoqe5865db-68tkgb14fa318f7133f03.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-rtp-1",
+          "name": "RTP 1",
+          "url": "https://streaming-live.rtp.pt/liverepeater/rtp1HD.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-rtp-acores",
+          "name": "RTP Acores",
+          "url": "https://streaming-live.rtp.pt/liverepeater/smil:rtpacoresHD.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ],
+          "alternates": [
+            "https://streaming-live.rtp.pt/liverepeater/smil:rtpacores.smil/playlist.m3u8"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-rtp-madeira-sd",
+          "name": "RTP Madeira SD",
+          "url": "https://streaming-live.rtp.pt/liverepeater/smil:rtpmadeira.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-xx-holvoet-tv",
+          "name": "Holvoet tv",
+          "url": "https://unlimited1-cl-isp.dps.live/holvoettv/holvoettv.smil/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-200-brasil-canalgov",
+          "name": "200 Brasil (CanalGov)",
+          "url": "https://canalgov-stream.ebc.com.br/index.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-251-turquia-trt",
+          "name": "251 Turquía (TRT)",
+          "url": "https://tv-trtworld.medya.trt.com.tr/master_360.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-252-r-saharaui-rasd-tv",
+          "name": "252 R. Saharaui (RASD TV)",
+          "url": "https://stream-us-east-1.getpublica.com/playlist.m3u8?cb=[CACHEBUSTER]&network_id=12830&live=1&avod=1&hls_marker=1&pod_duration=[POD_DURATION]&min_ad_duration=6&max_ad_duration=120&site_page=[SITE_PAGE]&site_name=",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-260-india-india-today",
+          "name": "260 India (India Today)",
+          "url": "https://indiatodaylive.akamaized.net/hls/live/2014320/indiatoday/indiatodaylive/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-270-tailandia-gbn",
+          "name": "270 Tailandia (GBN)",
+          "url": "https://us.gbnus.com/live/dhamma_low/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-280-singapur-cna",
+          "name": "280 Singapur (CNA)",
+          "url": "https://d2e1asnsl7br7b.cloudfront.net/7782e205e72f43aeb4a48ec97f66ebbe/index.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-125-espana-estutele",
+          "name": "125 España (EsTuTele)",
+          "url": "https://stream-us-east-1.getpublica.com/playlist.m3u8?cb=[CACHEBUSTER]&network_id=12680&live=1&avod=1&hls_marker=1&pod_duration=[POD_DURATION]&min_ad_duration=6&max_ad_duration=120&site_page=[SITE_PAGE]&site_name=",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-126-espana-andalucia",
+          "name": "126 España (Andalucía)",
+          "url": "https://stream-us-east-1.getpublica.com/playlist.m3u8?cb=[CACHEBUSTER]&network_id=12685&live=1&avod=1&hls_marker=1&pod_duration=[POD_DURATION]&min_ad_duration=6&max_ad_duration=120&site_page=[SITE_PAGE]&site_name=",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-128-eeuu-t-al-dia",
+          "name": "128 EEUU (T al día)",
+          "url": "https://dmfxzlz63pfyh.cloudfront.net/10508/88886036/hls/master.m3u8?ads.xumo_channelId=88886036&declaredCC1Language=es&ads.caid=telemundoaldia_linear&ads.csid=samsungtvplus_us_telemundoaldia_ssai_%7BAPP_NAME%7D_cro&ads.asnw=169843&ads.afid=137391198&ads.sfid=16772609&ads.xumo_platform=samsung&ads._fw_is_lat=%7BTARGETOPT%7D&ads._fw_us_privacy=1YNY&ads._fw_coppa=0&ads._fw_did=%7BPSID%7D&ads._fw_content_category=IAB12&ads._fw_content_genre=News&ads._fw_content_language=es&ads._fw_content_rating=tv-g&ads._fw_deviceMake=samsung&ads._fw_gdpr=0&ads._fw_gdpr_consent=&ads._fw_h_x_country=US&ads.appVersion=&ads.appName=%7BAPP_NAME%7D&ads.xumo_contentId=2561&ads.xumo_contentName=telemundoaldia&ads.xumo_providerId=2561&ads.xumo_providerName=telemundoaldia&ads.xumo_adsystem=mediatailor&ads.xumo_channelName=telemundoaldia&ads.tpcl=MIDROLL&ads._fw_app_store_url=%7BAPP_DOMAIN%7D",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-138-alemania-dw-30min",
+          "name": "138 Alemania (DW -30min)",
+          "url": "https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/stream04/streamPlaylist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-140-rusia-rt",
+          "name": "140 Rusia (RT)",
+          "url": "https://rt-esp.rttv.com/live/rtesp/playlist_1600Kb.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-302-pluto-tv-ciencia",
+          "name": "302 Pluto TV Ciencia",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dd8364ea1d6780009929902/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-303-smithsonian-channel",
+          "name": "303 Smithsonian Channel",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/63a084934734f30007457b2c/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-305-mundo-geek",
+          "name": "305 Mundo geek",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/6051201a0aa8a70007c24a2a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-310-mundo-viajero",
+          "name": "310 Mundo viajero",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/60511efd71ec430007f50d97/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-315-pluto-tv-historia",
+          "name": "315 Pluto TV Historia",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5de5758e1a30dc00094fcd6c/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-320-misterios-medicos",
+          "name": "320 Misterios Médicos",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5f230e416b68ff00075b0139/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-331-pluto-tv-naturaleza",
+          "name": "331 Pluto TV Naturaleza",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dd85eac039bba0009e86d1d/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-332-pluto-tv-animales",
+          "name": "332 Pluto TV Animales",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dd834c66fe2ca0009303b8d/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-335-encantador-de-perros",
+          "name": "335 Encantador de Perros",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/61099f2b40d0640007fc5aa2/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-340-pluto-tv-diseno",
+          "name": "340 Pluto TV Diseño",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/64db2e0835425100080f2f5a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-350-pluto-tv-recetas",
+          "name": "350 Pluto TV Recetas",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/609062295c2b8f0007199e7a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-351-tastemade",
+          "name": "351 Tastemade",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5f998c1fc54853000797bacd/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-361-ideas-en-5-minutos",
+          "name": "361 Ideas en 5 Minutos",
+          "url": "https://d1vhgfbxsl1eqy.cloudfront.net/playlist/amg02051-admecyltd-5minutecraftsspanish-samsunges/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-371-mi-coche-clasico",
+          "name": "371 Mi Coche Clásico",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/656e2536fbc15b00084ae29d/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-391-sangre-fria",
+          "name": "391 Sangre fría",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=6130",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-392-pluto-tv-investiga",
+          "name": "392 Pluto TV Investiga",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5dcde27ffae9520009c0c75a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-393-cazador-de-homicidas",
+          "name": "393 Cazador de Homicidas",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/6109a9f5531b840007a4a187/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-394-los-archivos-del-fbi",
+          "name": "394 Los archivos del FBI",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5e67d41b93312100076f3fca/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-395-archivos-forenses",
+          "name": "395 Archivos Forenses",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5efb8c19b2678b000780d032/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-396-the-new-detectives",
+          "name": "396 The New Detectives",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5ea71d48af1d0b0007d837f4/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-397-misterios-sin-resolver",
+          "name": "397 Misterios sin Resolver",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5f610042272f68000867685b/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        }
+      ]
+    },
+    {
+      "id": "caricaturas",
+      "label": "Caricaturas",
+      "channels": [
+        {
+          "id": "intl-m3u-br-nickonline-hd",
+          "name": "NickOnline HD",
+          "url": "https://x1colegal.com/hls/stream.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-pt-kuriakos-kids",
+          "name": "Kuriakos Kids",
+          "url": "https://w2.manasat.com/kkids/smil:kkids.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-br-nickelodeon-brazil",
+          "name": "Nickelodeon (Brazil)",
+          "url": "https://stmv2.srvif.com/nicktoons/nicktoons/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        }
+      ]
+    },
+    {
+      "id": "cultura",
+      "label": "Cultura y educación",
+      "channels": [
+        {
+          "id": "intl-m3u-br-tv-life-america",
+          "name": "TV Life America",
+          "url": "https://streaming.cloudecast.com/hls/tvlifeamerica/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-bem-mais-tv",
+          "name": "Bem Mais TV",
+          "url": "https://video09.logicahost.com.br/bemmaistv01/bemmaistv01/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tve-rs",
+          "name": "TVE RS",
+          "url": "https://streaming.procergs.com.br:8443/tve/stve/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-unisul-tv",
+          "name": "Unisul TV",
+          "url": "https://sitetv.brasilstream.com.br/hls/sitetv/index.m3u8?token=",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-ufop",
+          "name": "TV UFOP",
+          "url": "https://app.tvufop.com.br/hls/tvufop.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-istv-brazil",
+          "name": "ISTV (Brazil)",
+          "url": "https://stmv1.srvstm.com/sistema7933/sistema7933/playlist.m3u8",
+          "type": "hls",
+          "country": "BR",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-br-rede-minas",
+          "name": "Rede Minas",
+          "url": "https://8hzcavccys.zoeweb.tv/redeminas/ngrp:redeminas_all/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-canal-fdr",
+          "name": "Canal FDR",
+          "url": "https://v-us-01.wisestream.io/memfs/e4ade538-7924-4359-81ef-b9d4dd229e91.m3u8",
+          "type": "hls",
+          "country": "BR"
+        }
+      ]
+    },
+    {
+      "id": "deportes",
+      "label": "Deportes",
+      "channels": [
+        {
+          "id": "intl-m3u-xx-lmb-aym-sports",
+          "name": "LMB: AYM SPORTS",
+          "url": "https://aym-as.otteravision.com/aym/as/as.m3u8",
+          "type": "hls",
+          "alternates": [
+            "https://aym-as.otteravision.com/aym/as/as_1080p.m3u8",
+            "https://aym-as.otteravision.com/aym/as/as_720p_high.m3u8"
+          ]
+        },
+        {
+          "id": "intl-m3u-xx-lmb-internetv-deportes",
+          "name": "LMB: INTERNETV DEPORTES",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=5999",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-gb-fifa-portuguese",
+          "name": "FIFA+ Portuguese",
+          "url": "https://e3be9ac5.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctYnJfRklGQVBsdXNQb3J0dWd1ZXNlX0hMUw/playlist.m3u8",
+          "type": "hls",
+          "country": "GB",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png"
+        },
+        {
+          "id": "intl-m3u-xx-805-bein-sports-xtra-n",
+          "name": "805 beIN Sports Xtra Ñ",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/60492fdd9989d30007ccd30a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-807-aym-sports",
+          "name": "807 AYM Sports",
+          "url": "https://stream.ads.ottera.tv/playlist.m3u8?network_id=5106",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-808-azteca-deportes",
+          "name": "808 Azteca Deportes",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/65cf60d166eec80008724e6flivestitch/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-822-real-madrid-tv",
+          "name": "822 Real Madrid TV",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/65f96cd34e01740008ef1c97/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-823-top-barca",
+          "name": "823 Top Barça",
+          "url": "https://amg17560-fcb-amg17560c2-rakuten-es-4889.playouts.now.amagi.tv/playlist/amg17560-fcbarcelona-topbarcaspanish-rakutenes/playlist.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-860-pluto-tv-peleas",
+          "name": "860 Pluto TV Peleas",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5e98b0447665f200078caded/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-862-pfl",
+          "name": "862 PFL",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/64f6163a30ab3300083d870e/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-865-dazn-ringside",
+          "name": "865 DAZN Ringside",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/649b6898f2ec0000081a9460/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-866-dazn-combat",
+          "name": "866 DAZN Combat",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/64df7a9a44fe100009b6ac5a/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-867-lucha-libre-aaa",
+          "name": "867 Lucha Libre AAA",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5f99a772c54853000797bf18/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-868-combatv",
+          "name": "868 CombaTV",
+          "url": "https://aym-cbtv.otteravision.com/aym/cbtv/cbtv.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-890-pluto-tv-e-sports",
+          "name": "890 Pluto TV E-sports",
+          "url": "https://service-stitcher.clusters.pluto.tv/v1/stitch/embed/hls/channel/5ff3934600d4c7000733ff49/master.m3u8?advertisingId=channel&appName=rokuchannel&appVersion=1.0&bmodel=bm1&channel_id=channel&content=channel&content_rating=ROKU_ADS_CONTENT_RATING&content_type=livefeed&coppa=false&deviceDNT=1&deviceId=channel&deviceMake=rokuChannel&deviceModel=web&deviceType=rokuChannel&deviceVersion=1.0&embedPartner=rokuChannel&genre=ROKU_ADS_CONTENT_GENRE&is_lat=1&platform=web&rdid=channel&studio_id=viacom&tags=ROKU_CONTENT_TAGS",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-deportes-itv-mx",
+          "name": "Deportes ITV (MX)",
+          "url": "https://thm-it-roku.otteravision.com/thm/it/it_720p_high.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-xx-futbol-network-tv-mx",
+          "name": "Futbol Network TV (MX)",
+          "url": "https://59d39900ebfb8.streamlock.net/8312/8312/.m3u8",
+          "type": "hls"
+        },
+        {
+          "id": "intl-m3u-at-red-bull-tv-de",
+          "name": "Red Bull TV DE",
+          "url": "https://46cfeb23c7f74853bba7a256655a3119.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-582-WORBDACHDEFAST-WHALETVPLUS/582/whaletvplus/hls/master/playlist.m3u8",
+          "type": "hls",
+          "country": "AT"
+        },
+        {
+          "id": "intl-m3u-il-5gold",
+          "name": "5Gold",
+          "url": "https://r.il.cdn-redge.media/livehls/oil/freetv/live/sport_5_gold/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "IL"
+        },
+        {
+          "id": "intl-m3u-il-5live",
+          "name": "5Live",
+          "url": "https://r.il.cdn-redge.media/livehls/oil/freetv/live/sport_5_live/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "IL"
+        },
+        {
+          "id": "intl-m3u-il-5sport",
+          "name": "5Sport",
+          "url": "https://r.il.cdn-redge.media/livehls/oil/freetv/live/sport_5/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "IL"
+        },
+        {
+          "id": "intl-m3u-il-5sport-4k",
+          "name": "5Sport 4K",
+          "url": "https://r.il.cdn-redge.media/livehls/oil/freetv/live/sport_5_4k_avc/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "IL"
+        },
+        {
+          "id": "intl-m3u-tr-a-spor-sd",
+          "name": "A Spor SD",
+          "url": "https://rnttwmjcin.turknet.ercdn.net/lcpmvefbyo/aspor/aspor.m3u8",
+          "type": "hls",
+          "country": "TR"
+        },
+        {
+          "id": "intl-m3u-it-aci-sport-tv-sd",
+          "name": "ACI Sport TV SD",
+          "url": "https://webstream.multistream.it/memfs/e2cb3629-c1a2-495b-b43a-9eb386f04ed8.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-iq-al-iraqia-sport",
+          "name": "Al Iraqia Sport",
+          "url": "https://imn-live.esite-lab.com/hls/iraqia-sports-1.m3u8",
+          "type": "hls",
+          "country": "IQ"
+        },
+        {
+          "id": "intl-m3u-ro-antenaplay-events",
+          "name": "AntenaPlay Events",
+          "url": "https://live77cdn2.antenaplay.ro/live2_sdi03/live2_sdi03_3000k.m3u8",
+          "type": "hls",
+          "country": "RO",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-ru-astrahan-ru-sport",
+          "name": "Astrahan.Ru Sport",
+          "url": "https://streaming.astrakhan.ru/astrakhanrusporthd/playlist.m3u8",
+          "type": "hls",
+          "country": "RU"
+        },
+        {
+          "id": "intl-m3u-se-atg-live",
+          "name": "ATG Live",
+          "url": "https://kanal75xto-llhls.akamaized.net/live/Data/atg-kanal-15-02a-rr/HLS-Legacy-HL/atg-kanal-15-02a-rr.m3u8",
+          "type": "hls",
+          "country": "SE"
+        },
+        {
+          "id": "intl-m3u-bh-bahrain-sports-1",
+          "name": "Bahrain Sports 1",
+          "url": "https://5c7b683162943.streamlock.net/live/ngrp:sportsone_all/playlist.m3u8",
+          "type": "hls",
+          "country": "BH",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-bh-bahrain-sports-2",
+          "name": "Bahrain Sports 2",
+          "url": "https://5c7b683162943.streamlock.net/live/ngrp:bahrainsportstwo_all/playlist.m3u8",
+          "type": "hls",
+          "country": "BH",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-by-belarus-5",
+          "name": "Belarus-5",
+          "url": "https://ngtrk.dc.beltelecom.by/ngtrk/smil:belarus5.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "BY",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-in-dd-sports",
+          "name": "DD Sports",
+          "url": "https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/b17adfe543354fdd8d189b110617cddd/index.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-fr-eurosport-1",
+          "name": "Eurosport 1",
+          "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/eurosport_1/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-fr-eurosport-1-italy",
+          "name": "Eurosport 1 Italy",
+          "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/eurosport_1_it/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-fr-eurosport-1-russia",
+          "name": "Eurosport 1 Russia",
+          "url": "https://s7.iptv-24.net/1439/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-fr-eurosport-2",
+          "name": "Eurosport 2",
+          "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/eurosport_2/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-fr-eurosport-2-italy",
+          "name": "Eurosport 2 Italy",
+          "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/eurosport_2_it/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-fr-eurosport-2-russia",
+          "name": "Eurosport 2 Russia",
+          "url": "https://s7.iptv-24.net/1452/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-tr-fb-tv",
+          "name": "FB TV",
+          "url": "https://1hskrdto.rocketcdn.com/fenerbahcetv.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "TR"
+        },
+        {
+          "id": "intl-m3u-gb-fifa-french",
+          "name": "FIFA+ French",
+          "url": "https://37b4c228.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWZyX0ZJRkFQbHVzRnJlbmNoX0hMUw/playlist.m3u8",
+          "type": "hls",
+          "country": "GB",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png"
+        },
+        {
+          "id": "intl-m3u-gb-fifa-german",
+          "name": "FIFA+ German",
+          "url": "https://4397879b.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWRlX0ZJRkFQbHVzR2VybWFuX0hMUw/playlist.m3u8",
+          "type": "hls",
+          "country": "GB",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/FIFA%2B_(2025).svg/960px-FIFA%2B_(2025).svg.png"
+        },
+        {
+          "id": "intl-m3u-ru-fon-tv",
+          "name": "FON TV",
+          "url": "https://fonstreams.mediacdn.ru/stream/fontvclear/playlist.m3u8",
+          "type": "hls",
+          "country": "RU"
+        },
+        {
+          "id": "intl-m3u-uz-futbol-tv",
+          "name": "Futbol TV",
+          "url": "https://stream3.cinerama.uz/1010/tracks-v1a1/mono.m3u8",
+          "type": "hls",
+          "country": "UZ"
+        },
+        {
+          "id": "intl-m3u-cz-golf-channel-czech-republic",
+          "name": "Golf Channel (Czech Republic)",
+          "url": "https://dash4.antik.sk/live/test_golf_channel/playlist.m3u8",
+          "type": "hls",
+          "country": "CZ"
+        },
+        {
+          "id": "intl-m3u-it-horse-tv",
+          "name": "Horse TV",
+          "url": "https://a-cdn.klowdtv.com/live2/horsetv_720p/playlist.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-tr-htspor-tv",
+          "name": "HTSpor TV",
+          "url": "https://ciner.daioncdn.net/ht-spor/ht-spor.m3u8?app=web",
+          "type": "hls",
+          "country": "TR"
+        },
+        {
+          "id": "intl-m3u-it-inter-tv-italy",
+          "name": "Inter TV (Italy)",
+          "url": "https://d3k8wzt41aflvx.cloudfront.net/INTERTV/Live.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-ir-irib-3",
+          "name": "IRIB 3",
+          "url": "https://ncdn.telewebion.ir/tv3/live/playlist.m3u8",
+          "type": "hls",
+          "country": "IR",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/IRIB_TV3_LOGO.svg/960px-IRIB_TV3_LOGO.svg.png"
+        },
+        {
+          "id": "intl-m3u-in-kabaddi-24x7",
+          "name": "Kabaddi 24x7",
+          "url": "https://samitaorigin.tangotv.in/KABADDI24X7/SAMITAORIGIN/index.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-kw-ktv-sport-plus",
+          "name": "KTV Sport Plus",
+          "url": "https://kwtsplta.cdn.mangomolo.com/spl/smil:spl.stream.smil/chunklist.m3u8",
+          "type": "hls",
+          "country": "KW"
+        },
+        {
+          "id": "intl-m3u-fr-lequipe",
+          "name": "L'Equipe",
+          "url": "https://dq37unyetkpcz.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-m04j89j7k5gtp/LEquipe_FR.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-pk-m-sports",
+          "name": "M Sports",
+          "url": "https://cdn.rabta.stream/M-Sports/index.m3u8",
+          "type": "hls",
+          "country": "PK"
+        },
+        {
+          "id": "intl-m3u-it-madeinbo-tv",
+          "name": "MadeinBO TV",
+          "url": "https://srvx1.selftv.video/dmchannel/live/playlist.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-ru-mma-tv-com",
+          "name": "MMA-TV.com",
+          "url": "https://streams2.sofast.tv/vglive-sk-462904/playlist.m3u8",
+          "type": "hls",
+          "country": "RU"
+        },
+        {
+          "id": "intl-m3u-mn-mnb-sport",
+          "name": "MNB Sport",
+          "url": "https://live.mnb.mn/hls/mnb_sport.stream.m3u8",
+          "type": "hls",
+          "country": "MN"
+        },
+        {
+          "id": "intl-m3u-de-more-than-sports-tv",
+          "name": "More Than Sports TV",
+          "url": "https://mts1.iptv-playoutcenter.de/mts/mts-web/playlist.m3u8",
+          "type": "hls",
+          "country": "DE"
+        },
+        {
+          "id": "intl-m3u-mm-mrtv-sports",
+          "name": "MRTV Sports",
+          "url": "https://mrtvott.com/cache/MRTV-SPORT/master.m3u8",
+          "type": "hls",
+          "country": "MM",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-om-oman-sports-tv",
+          "name": "Oman Sports TV",
+          "url": "https://partneta.cdn.mgmlcdn.com/omsport/smil:omsport.stream.smil/chunklist.m3u8",
+          "type": "hls",
+          "country": "OM",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-at-orf-sport",
+          "name": "ORF Sport+",
+          "url": "https://test02.mdn.ors.at/orf/orfs/qxa/manifest.m3u8",
+          "type": "hls",
+          "country": "AT",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/ORF_Sport%2B.svg/960px-ORF_Sport%2B.svg.png"
+        },
+        {
+          "id": "intl-m3u-fr-persiana-fight",
+          "name": "Persiana Fight",
+          "url": "https://fighthls.persiana.live/hls/stream.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-ro-realitatea-sportiva",
+          "name": "Realitatea Sportiva",
+          "url": "https://stream.realitatea.net/realitatea/sportiva_md/ts:playlist.m3u8",
+          "type": "hls",
+          "country": "RO"
+        },
+        {
+          "id": "intl-m3u-in-sony-sports-ten-3-hindi",
+          "name": "Sony Sports Ten 3 Hindi",
+          "url": "https://r2.amml.in/sony-ten-3-hd/live.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-ro-sport-total-fm-576i",
+          "name": "Sport Total FM (576i)",
+          "url": "https://livesptfm.com/SPTFM/Live/playlist.m3u8",
+          "type": "hls",
+          "country": "RO"
+        },
+        {
+          "id": "intl-m3u-uz-sport-uzbekistan",
+          "name": "Sport (Uzbekistan)",
+          "url": "https://stream8.cinerama.uz/1004/tracks-v1a1/mono.m3u8",
+          "type": "hls",
+          "country": "UZ"
+        },
+        {
+          "id": "intl-m3u-de-sport1-germany",
+          "name": "Sport1 (Germany)",
+          "url": "https://r.eu.cdn-redge.media/livehls/oeu/mt/live/sport1/live.livx/playlist.m3u8",
+          "type": "hls",
+          "country": "DE"
+        },
+        {
+          "id": "intl-m3u-ru-sportivnyy",
+          "name": "Sportivnyy",
+          "url": "https://live-3.otcnet.ru/sportivny/index.m3u8",
+          "type": "hls",
+          "country": "RU"
+        },
+        {
+          "id": "intl-m3u-th-t-sports-7",
+          "name": "T Sports 7",
+          "url": "https://live-us1.thaimomo.com/live-as/chtsport-1/playlist.m3u8",
+          "type": "hls",
+          "country": "TH"
+        },
+        {
+          "id": "intl-m3u-tr-tjk-tv",
+          "name": "TJK TV",
+          "url": "https://tjktv-live.tjk.org/tjktv.m3u8",
+          "type": "hls",
+          "country": "TR"
+        },
+        {
+          "id": "intl-m3u-it-tr-sport",
+          "name": "TR Sport",
+          "url": "https://livetr.teleromagna.it/mia/live/playlist.m3u8",
+          "type": "hls",
+          "country": "IT"
+        },
+        {
+          "id": "intl-m3u-fr-trace-sport-stars",
+          "name": "Trace Sport Stars",
+          "url": "https://lightning-tracesport-samsungau.amagi.tv/playlist.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-fr-trace-sport-stars-russia",
+          "name": "Trace Sport Stars Russia",
+          "url": "https://stream8.cinerama.uz/1274/tracks-v1a1/mono.m3u8",
+          "type": "hls",
+          "country": "FR"
+        },
+        {
+          "id": "intl-m3u-tm-turkmenistan-sport",
+          "name": "Turkmenistan Sport",
+          "url": "https://alpha.tv.online.tm/hls/ch004.m3u8",
+          "type": "hls",
+          "country": "TM",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-ir-varzesh-tv",
+          "name": "Varzesh TV",
+          "url": "https://ncdn.telewebion.ir/varzesh/live/playlist.m3u8",
+          "type": "hls",
+          "country": "IR",
+          "logo": "https://upload.wikimedia.org/wikipedia/fa/thumb/f/f5/Iribvarzesh2022.png/960px-Iribvarzesh2022.png"
+        },
+        {
+          "id": "intl-m3u-ru-volleyball",
+          "name": "Volleyball",
+          "url": "https://fonbet.mediacdn.ru/live/volleyball/playlist.m3u8",
+          "type": "hls",
+          "country": "RU"
+        },
+        {
+          "id": "intl-m3u-de-world-of-freesports",
+          "name": "World of Freesports",
+          "url": "https://mainstreammedia-worldoffreesportsintl-rakuten.amagi.tv/playlist.m3u8",
+          "type": "hls",
+          "country": "DE"
+        },
+        {
+          "id": "intl-m3u-vn-dong-nai-tv-2",
+          "name": "Dong Nai TV 2",
+          "url": "https://freem3u.xyz/api/live/play.m3u8?vid=255",
+          "type": "hls",
+          "country": "VN"
+        },
+        {
+          "id": "intl-m3u-sy-prime-syria",
+          "name": "Prime (Syria)",
+          "url": "https://cdn.bestream.io/prime/prime.m3u8",
+          "type": "hls",
+          "country": "SY"
+        },
+        {
+          "id": "intl-m3u-ro-tvr-sport",
+          "name": "TVR Sport",
+          "url": "https://tvr-sport.lg.mncdn.com/tvrsport/smil:tvrsport.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "RO",
+          "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/TVR_Sport_Logo_2023.svg/960px-TVR_Sport_Logo_2023.svg.png"
+        },
+        {
+          "id": "intl-m3u-at-red-bull-tv-es",
+          "name": "Red Bull TV ES",
+          "url": "https://886bd3fbc782459f8de7555d32d7e9ce.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-957-WORBLATAMESFAST-WHALETVPLUS/957/whaletvplus/hls/master/playlist.m3u8",
+          "type": "hls",
+          "country": "AT"
+        }
+      ]
+    },
+    {
+      "id": "regionales",
+      "label": "Regionales y públicos",
+      "channels": [
+        {
+          "id": "intl-m3u-br-tv-camara-brazil",
+          "name": "TV Camara (Brazil)",
+          "url": "https://stream3.camara.gov.br/tv1/manifest.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-pt-artv",
+          "name": "ARTV",
+          "url": "https://playout172.livextend.cloud/liveiframe/_definst_/liveartvabr/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "religion",
+      "label": "Religión",
+      "channels": [
+        {
+          "id": "intl-m3u-in-angel-tv-portuguese",
+          "name": "Angel TV Portuguese",
+          "url": "https://janya-digimix.akamaized.net/vglive-sk-382409/portuese/ngrp:angelportuguese_all/playlist.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-br-despertar-tv",
+          "name": "Despertar TV",
+          "url": "https://br.conectmy.com.br/DespertarTV/index.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-fonte-tv",
+          "name": "Fonte TV",
+          "url": "https://59fb88a1b1108.streamlock.net/fonte/_definst_/fontetv/chunklist_w1224511652.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-gospel-cartoon",
+          "name": "Gospel Cartoon",
+          "url": "https://stmv1.srvif.com/gospelcartoon/gospelcartoon/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-gospel-movie-tv",
+          "name": "Gospel Movie TV",
+          "url": "https://stmv1.srvif.com/gospelf/gospelf/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-plenitude-tv",
+          "name": "Plenitude TV",
+          "url": "https://strv.painelvox.top/plenitude/plenitude/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-rede-gospel",
+          "name": "Rede Gospel",
+          "url": "https://cdn.live.br1.jmvstream.com/w/LVW-8719/LVW8719_AcLVAxWy5J/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-pt-tv-mana-brasil",
+          "name": "TV Mana Brasil",
+          "url": "https://w1.manasat.com/tvmana-brasil/smil:tvmana-brasil.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-br-tv-padre-cicero",
+          "name": "TV Padre Cicero",
+          "url": "https://video01.logicahost.com.br/tvpadrecicero/tvpadrecicero/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-terceiro-anjo",
+          "name": "TV Terceiro Anjo",
+          "url": "https://streamer1.streamhost.org/salive/GMI3anjoh/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-br-tv-universal",
+          "name": "TV Universal",
+          "url": "https://644398c.ha.azioncdn.net/primary/tvuniversal_480p.sdp/playlist.m3u8",
+          "type": "hls",
+          "country": "BR"
+        },
+        {
+          "id": "intl-m3u-in-angel-tv-spanish",
+          "name": "Angel TV Spanish",
+          "url": "https://janya-digimix.akamaized.net/vglive-sk-351398/spanish/ngrp:angelspanish_all/playlist.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-us-3abn-french",
+          "name": "3ABN French",
+          "url": "https://3abn.bozztv.com/3abn2/Fre_live/smil:Fre_live.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "US"
+        },
+        {
+          "id": "intl-m3u-in-aastha-international",
+          "name": "Aastha International",
+          "url": "https://aasthaott.akamaized.net/110923/smil:aasthausa.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "IN",
+          "logo": "https://upload.wikimedia.org/wikipedia/en/thumb/8/86/Aastha_international.png/960px-Aastha_international.png"
+        },
+        {
+          "id": "intl-m3u-in-harvest-usa",
+          "name": "Harvest USA",
+          "url": "https://7mbd4ogkr3gx-hls-live.wmncdn.net/harvestusa/d57ffba6564caea2fee3f4085f19a098.sdp/playlist.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-us-llbn-tv-arabic",
+          "name": "LLBN TV Arabic",
+          "url": "https://brightstar-arabic-pull-secure.akamaized.net/brightstararabic/stream.m3u8",
+          "type": "hls",
+          "country": "US"
+        },
+        {
+          "id": "intl-m3u-us-llbn-tv-korean",
+          "name": "LLBN TV Korean",
+          "url": "https://brightstar-korean-pull-secure.akamaized.net/brightstarkorean/stream.m3u8",
+          "type": "hls",
+          "country": "US"
+        },
+        {
+          "id": "intl-m3u-in-sanskar-usa",
+          "name": "Sanskar USA",
+          "url": "https://d2netiedy8cz3x.cloudfront.net/out/v1/9bf6fa4ac8d6432cb98da13b121ba3c2/index.m3u8",
+          "type": "hls",
+          "country": "IN"
+        },
+        {
+          "id": "intl-m3u-pt-adb-tv",
+          "name": "ADB TV",
+          "url": "https://live-tv.waytv.pt/adbtv/adbtv/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-kuriakos-tv",
+          "name": "Kuriakos TV",
+          "url": "https://w1.manasat.com/ktv/smil:ktv.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-mana-church-online",
+          "name": "Mana Church Online",
+          "url": "https://w2.manasat.com/church-online/smil:church-online.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-mana-cirkev-online",
+          "name": "Mana Cirkev Online",
+          "url": "https://w2.manasat.com/cirkev-online/smil:cirkev-online.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-mana-eglise-online",
+          "name": "Mana Eglise Online",
+          "url": "https://w2.manasat.com/eglise-online/smil:eglise-online.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-mana-iglesia-online",
+          "name": "Mana Iglesia Online",
+          "url": "https://w2.manasat.com/iglesia-online/smil:iglesia-online.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-mana-igreja-online",
+          "name": "Mana Igreja Online",
+          "url": "https://w1.manasat.com/igrejaonline/smil:igrejaonline.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-mana-tserkov-onlayn",
+          "name": "Mana Tserkov' Onlayn",
+          "url": "https://w2.manasat.com/tserkov-online/smil:tserkov-online.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT",
+          "tags": [
+            "Horario variable"
+          ]
+        },
+        {
+          "id": "intl-m3u-pt-tv-mana-1",
+          "name": "TV Mana 1",
+          "url": "https://w1.manasat.com/tvmana-1/smil:tvmana-1.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-tv-mana-2",
+          "name": "TV Mana 2",
+          "url": "https://w1.manasat.com/tvmana-2/smil:tvmana-2.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-tv-mana-espanhol",
+          "name": "TV Mana Espanhol",
+          "url": "https://w1.manasat.com/tvmana-espanol/smil:tvmana-espanol.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        },
+        {
+          "id": "intl-m3u-pt-tv-mana-russkiy",
+          "name": "TV Mana Russkiy",
+          "url": "https://w1.manasat.com/tvmana-leste/smil:tvmana-leste.smil/playlist.m3u8",
+          "type": "hls",
+          "country": "PT"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2159 @@
+/**
+ * Player HLS/MP4 con hls.js + controles glass propios.
+ * (Video.js VHS marcaba VOD como LIVE y no pedía segmentos.)
+ */
+'use client';
+
+import { useEffect, useId, useRef, useState, useCallback } from 'react';
+import { reportDirectRoute } from '../lib/media';
+import {
+  Captions,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
+  LockOpen,
+  Maximize,
+  Minimize,
+  Pause,
+  Play,
+  RotateCcw,
+  RotateCw,
+  Languages,
+  Settings,
+  RefreshCw,
+  Monitor,
+  Volume2,
+  VolumeX
+} from 'lucide-react';
+import './StreamPlayer.css';
+import { randomVerse } from '../lib/verses';
+import Psalm91 from './Psalm91';
+import { getCachedSub, setCachedSub } from '../lib/subCache';
+import { canShowPersonalizedAds } from '../lib/cookies.js';
+import { PREROLL_VAST, fireAdPixel, loadVastPreroll } from '../lib/ads';
+import { useT } from '../i18n';
+import { AUDIO_LANGS as DEFAULT_AUDIO_LANGS, labelForLang } from '../lib/audioLangs';
+import { useTvMode } from '../lib/tvMode';
+import { prepareHlsPlayback } from '../lib/hlsStartup';
+import { continuityLoader } from '../lib/fmp4Continuity';
+import {
+  bufferedAhead, bufferedTrack, needsVodBufferReserve, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
+} from '../lib/playbackBuffer';
+
+const SOURCE_TIMEOUT = 18_000;
+const HLS_VOD_STARTUP_TIMEOUT = 75_000;
+const HLS_VOD_RETRY = { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1_000 };
+const STALL_WINDOW = 60_000;
+const STALL_MIN_DURATION = 2_000;
+const REPEATED_STALL_TIMEOUT = 5_000;
+// Corte de red a mitad de la película (wifi, DNS caído): se espera a que vuelva
+// reintentando cada pocos segundos en vez de descartar la fuente al instante.
+const NETWORK_WAIT_MS = 60_000;
+const NETWORK_RETRY_MS = 3_000;
+const MAX_VOLUME = 2;
+// Pre-carga hls.js inmediatamente al importar el módulo (sin esperar al click de play)
+let hlsPromise = null;
+if (typeof window !== 'undefined') {
+  // Lanzar la carga en background para que esté lista cuando el usuario pulse Play
+  setTimeout(() => loadHls().catch(() => {}), 0);
+}
+
+function loadHls() {
+  if (hlsPromise) return hlsPromise;
+  // hls.js va en el bundle propio (chunk aparte): sin CDN externo ni script sin SRI.
+  hlsPromise = import('hls.js').then(mod => {
+    const Hls = mod.default || mod;
+    if (!Hls) throw new Error('Hls load fail');
+    return Hls;
+  }).catch(error => {
+    hlsPromise = null;
+    throw error;
+  });
+  return hlsPromise;
+}
+
+function isHls(url, type) {
+  const t = (type || '').toLowerCase();
+  if (t === 'mp4' || t === 'video/mp4') return false;
+  const low = (url || '').toLowerCase().split('?')[0];
+  if (low.includes('.mp4')) return false;
+  if (low.includes('.m3u8')) return true;
+  // proxy_url relativo sin extensión: confiar en type (default hls)
+  return t === 'hls' || t === '' || t === 'application/x-mpegurl';
+}
+
+function streamsKey(streams) {
+  if (!streams?.length) return '';
+  return streams.map(s => `${s.proxy_url || ''}|${s.url || ''}`).join(';;');
+}
+
+function fmt(s) {
+  if (!Number.isFinite(s) || s < 0) s = 0;
+  const total = Math.floor(s);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = total % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  return `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+const isTyping = target => {
+  if (!target) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+};
+
+function isLocalMedia(src) {
+  try {
+    return Boolean(src) && new URL(src, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
+export default function StreamPlayer({
+  streams = [],
+  poster = '',
+  /** Canal en vivo: sin línea de tiempo ni saltos, con distintivo EN VIVO */
+  live = false,
+  autoPlay = false,
+  emptyText = '',
+  loading = false,
+  loadingText = '',
+  tmdbId = null,
+  imdbId = null,
+  mediaType = 'movie',
+  season = null,
+  episode = null,
+  audioLang = 'es-MX',
+  availableLangs = null,
+  onAudioLangChange = null,
+  onRequestStreams = null,
+  // Arranca sin la portada de «Reproducir» (TV en vivo tras el primer canal).
+  startImmediately = false,
+  /** Callback opcional: () => Promise|void — re-pide /api/stream sin recargar la página */
+  onReResolve = null,
+  /**
+   * "Cambiar de proveedor": busca otro servidor para el mismo título e idioma.
+   * Debe resolver a true si hay stream nuevo y a false si no quedan proveedores
+   * (en ese caso el vídeo actual sigue reproduciéndose sin tocar nada).
+   */
+  onSwitchProvider = null,
+  /** Proveedores ya cargados: [{ id, label }] para el panel desplegable. */
+  providers = [],
+  /** id del proveedor que se está viendo ahora mismo */
+  activeProvider = null,
+  /** id → vuelve a ese proveedor sin perder la posición */
+  onSelectProvider = null,
+  /** Segundos guardados (historial) para retomar */
+  initialTime = 0,
+  /** (currentTime, duration) — solo con sesión */
+  onProgress = null
+}) {
+  const t = useT();
+  const { active: tvMode } = useTvMode();
+  const panelId = useId();
+
+
+  const videoRef = useRef(null);
+  const reResolve = useRef(onReResolve);
+  useEffect(() => { reResolve.current = onReResolve; }, [onReResolve]);
+  const [mediaRevision, setMediaRevision] = useState(0);
+  const pendingNativeRef = useRef(null);
+  const audioGraphRef = useRef(null);
+  const volumeRef = useRef(1);
+  const onProgressRef = useRef(onProgress);
+  const initialTimeRef = useRef(Number(initialTime) || 0);
+  const lastSavedRef = useRef(0);
+  const appliedInitialRef = useRef(false);
+
+  const rootRef = useRef(null);
+  const hlsRef = useRef(null);
+  const startupRef = useRef(null);
+  const barRef = useRef(null);
+  const attemptRef = useRef({ index: 0, fallback: false });
+  const dragRef = useRef(false);
+  const subUrlRef = useRef(null);
+  const key = streamsKey(streams);
+
+  const [failedSource, setFailedSource] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [bufferTrack, setBufferTrack] = useState('none');
+  const syncBufferTrack = useCallback((video, position = video.currentTime) => {
+    if (live || dragRef.current) return;
+    setBufferTrack(bufferedTrack(video.buffered, video.duration, position));
+  }, [live]);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [panel, setPanel] = useState(null);
+  const [locked, setLocked] = useState(false);
+  const settingsRef = useRef(null);
+  const mobileVolumeRef = useRef(null);
+  const panelRef = useRef(null);
+  const lockRef = useRef(null);
+  const unlockRef = useRef(null);
+  const [full, setFull] = useState(false);
+  const [ui, setUi] = useState(true);
+  const hideTimer = useRef(0);
+  const playingRef = useRef(false);
+
+  // Subtítulos (OpenSubtitles vía backend)
+  const [subLoading, setSubLoading] = useState(false);
+  const [subList, setSubList] = useState([]);
+  const [subError, setSubError] = useState('');
+  const [activeSub, setActiveSub] = useState(null); // { file_id, label, language }
+  const canSubs = Boolean(tmdbId || imdbId);
+  const [userStarted, setUserStarted] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const pauseAtRef = useRef(0);
+  const resumePosRef = useRef(0);
+  const seekTargetRef = useRef(null);
+  const seekTo = useCallback(position => {
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(position)) return;
+    seekTargetRef.current = position;
+    resumePosRef.current = position;
+    appliedInitialRef.current = true;
+    video.currentTime = position;
+    setCurrent(position);
+    syncBufferTrack(video, position);
+  }, [syncBufferTrack]);
+  const recoverTriesRef = useRef(0);
+  const hadPlaybackRef = useRef(false); // llegó a reproducir de verdad
+  const reResolveTriesRef = useRef(0);
+  const reResolvingRef = useRef(false);
+  const userStartedRef = useRef(false);
+  const [verse] = useState(() => randomVerse());
+  // null | 'ad' — anuncio antes de reproducir (Google AdSense slot)
+  const [adPhase, setAdPhase] = useState(null);
+  // Aviso rojo discreto sobre el proveedor ("no hay más", fallo de red…)
+  const [providerNote, setProviderNote] = useState('');
+  const [switchingProvider, setSwitchingProvider] = useState(false);
+  const providerNoteTimer = useRef(0);
+  const [adLeft, setAdLeft] = useState(7);
+  const adTimerRef = useRef(0);
+  // Creatividad del preroll (VAST). null = cargando / sin relleno.
+  const [preroll, setPreroll] = useState(null);
+  const [adStatus, setAdStatus] = useState('idle');
+  const adVideoRef = useRef(null);
+
+  // Etiqueta de audio del enlace en reproducción (FR: vf / vostfr).
+  const [audioTag, setAudioTag] = useState('');
+
+  // Calidad adaptativa (niveles de hls.js)
+  const [levels, setLevels] = useState([]);
+  const [quality, setQuality] = useState(-1);
+
+  // Doble toque para saltar ±10 s
+  const tapRef = useRef({ time: 0, x: 0 });
+  const singleTapRef = useRef(0);
+  const flashTimerRef = useRef(0);
+  const [flash, setFlash] = useState(null);
+  const hoveringRef = useRef(false);
+  // Ref de buffering para usarlo dentro de closures sin capturar state stale.
+  const bufferingRef = useRef(false);
+  // Estado de los controles en el instante del toque: decide si el toque
+  // reproduce/pausa o solo los muestra (móvil).
+  const uiRef = useRef(ui);
+  const surfaceVisibleRef = useRef(true);
+
+  playingRef.current = playing;
+  uiRef.current = ui;
+
+  useEffect(() => {
+    onProgressRef.current = onProgress;
+  }, [onProgress]);
+
+  useEffect(() => {
+    initialTimeRef.current = Number(initialTime) || 0;
+  }, [initialTime]);
+
+  // Historial: retomar posición + guardar progreso (throttle ~5 s)
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+
+    const report = (force = false) => {
+      if (seekTargetRef.current !== null || video.seeking) return;
+      const cur = video.currentTime || 0;
+      const dur = video.duration || 0;
+      if (!Number.isFinite(cur) || cur < 5) return;
+      if (!force && Math.abs(cur - lastSavedRef.current) < 5) return;
+      lastSavedRef.current = cur;
+      try {
+        onProgressRef.current?.(cur, Number.isFinite(dur) ? dur : 0);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    const onTime = () => {
+      report(false);
+    };
+
+    const applyInitial = () => {
+      if (appliedInitialRef.current) return;
+      const want = initialTimeRef.current;
+      const dur = video.duration || 0;
+      if (!Number.isFinite(dur) || dur <= 0) return;
+      if (want >= 15 && Number.isFinite(dur) && dur > 60 && want < dur * 0.92) {
+        try {
+          video.currentTime = want;
+          setCurrent(want);
+          resumePosRef.current = want;
+          syncBufferTrack(video, want);
+        } catch {
+          /* ignore */
+        }
+      }
+      appliedInitialRef.current = true;
+    };
+
+    const onMeta = () => applyInitial();
+    const onPause = () => report(true);
+    const onEnded = () => report(true);
+
+    video.addEventListener('timeupdate', onTime);
+    video.addEventListener('loadedmetadata', onMeta);
+    video.addEventListener('durationchange', onMeta);
+    video.addEventListener('pause', onPause);
+    video.addEventListener('ended', onEnded);
+    window.addEventListener('beforeunload', onPause);
+
+    return () => {
+      report(true);
+      video.removeEventListener('timeupdate', onTime);
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('durationchange', onMeta);
+      video.removeEventListener('pause', onPause);
+      video.removeEventListener('ended', onEnded);
+      window.removeEventListener('beforeunload', onPause);
+    };
+  }, [streams, key, mediaRevision, syncBufferTrack]);
+
+
+  const destroyHls = () => {
+    if (hlsRef.current) {
+      try {
+        hlsRef.current.destroy();
+      } catch {
+        /* ignore */
+      }
+      hlsRef.current = null;
+    }
+  };
+
+  const pickSrc = useCallback(list => {
+    const { index, fallback } = attemptRef.current;
+    if (index >= list.length) return null;
+    const entry = list[index];
+    // Worker resolve: el player pide JSON y luego usa la URL limpia
+    if (entry.resolve_url && !entry.url && !entry.proxy_url) {
+      return { src: entry.resolve_url, type: 'resolve', entry };
+    }
+    const directUrl = entry.direct === false ? null : entry.url;
+    const preferDirect = entry.direct === true && directUrl;
+    const primaryUrl = preferDirect ? directUrl : (entry.proxy_url || directUrl);
+    const fallbackUrl = preferDirect ? entry.proxy_url : (entry.proxy_url && directUrl);
+    const src = fallback ? fallbackUrl : primaryUrl;
+    if (!src) return null;
+    return { src, type: entry.type, entry };
+  }, []);
+
+  const advance = useCallback(list => {
+    const { index, fallback } = attemptRef.current;
+    const entry = list[index];
+    if (!fallback && entry?.proxy_url && entry.direct !== false && entry.url && entry.url !== entry.proxy_url) {
+      attemptRef.current = { index, fallback: true };
+    } else {
+      attemptRef.current = { index: index + 1, fallback: false };
+    }
+  }, []);
+
+  useEffect(() => {
+    reResolveTriesRef.current = 0;
+    hadPlaybackRef.current = false;
+    resumePosRef.current = 0;
+    seekTargetRef.current = null;
+    appliedInitialRef.current = false;
+  }, [tmdbId, mediaType, season, episode, audioLang]);
+
+  useEffect(() => {
+    const pendingNative = !loading && pendingNativeRef.current?.key === key ? pendingNativeRef.current : null;
+    pendingNativeRef.current = null;
+    if (!pendingNative) attemptRef.current = { index: 0, fallback: false };
+    setFailedSource(null);
+    setReady(false);
+    setPlaying(false);
+    setBuffering(false);
+    recoverTriesRef.current = 0;
+    setCurrent(0);
+    setDuration(0);
+    setBufferTrack('none');
+    setLevels([]);
+    setQuality(-1);
+    setAudioTag('');
+    destroyHls();
+
+    const video = videoRef.current;
+    if (video) {
+      video.removeAttribute('src');
+      video.load();
+    }
+
+    if (!streams?.length || loading || !video) return undefined;
+
+    let cancelled = false;
+    const list = pendingNative?.list || [...streams];
+    let disposeSource = () => {};
+
+    const tryLoad = async native => {
+      if (cancelled) return;
+      disposeSource();
+      const chosen = native?.chosen || pickSrc(list);
+      if (!chosen) {
+        const midPlay =
+          hadPlaybackRef.current &&
+          (resumePosRef.current > 15 || video.currentTime > 15);
+        if (typeof reResolve.current === 'function' && reResolveTriesRef.current < (midPlay ? 2 : 1) && !reResolvingRef.current) {
+          reResolveTriesRef.current += 1;
+          reResolvingRef.current = true;
+          resumePosRef.current = seekTargetRef.current ?? (video.currentTime || resumePosRef.current);
+          setBuffering(true);
+          Promise.resolve()
+            .then(() => reResolve.current?.({ position: resumePosRef.current, reason: midPlay ? 'mid_play_exhaust' : 'startup_exhaust' }))
+            .then(ok => {
+              if (!ok && !cancelled) {
+                setBuffering(false);
+                setFailedSource(key);
+              }
+            })
+            .catch(() => {
+              if (!cancelled) {
+                setBuffering(false);
+                setFailedSource(key);
+              }
+            })
+            .finally(() => {
+              reResolvingRef.current = false;
+            });
+          return;
+        }
+        setBuffering(false);
+        setFailedSource(key);
+        return;
+      }
+
+      setReady(false);
+      if (autoPlay || userStartedRef.current) setBuffering(true);
+      setAudioTag(chosen.entry?.audio || '');
+
+      let active = true;
+      let deadline;
+      let retryTimer;
+      let startup;
+      let playedSource = false;
+      let startedSource = false;
+      let updateVodBuffer;
+      let stalledAt = null;
+      let networkWaitStart = null;
+      let recentStalls = [];
+      let lastMediaTime = video.currentTime;
+      const controller = new AbortController();
+      const canContinue = () => active && !cancelled;
+      const clearDeadline = () => {
+        window.clearTimeout(deadline);
+        deadline = undefined;
+      };
+      let reported = false;
+      const report = played => {
+        if (reported || !chosen.entry?.feedback) return;
+        reported = true;
+        reportDirectRoute(chosen.entry.feedback, played);
+      };
+      const failSource = () => {
+        if (!canContinue()) return;
+        report(false);
+        resumePosRef.current = seekTargetRef.current ?? (video.currentTime || resumePosRef.current);
+        disposeSource();
+        destroyHls();
+        video.removeAttribute('src');
+        video.load();
+        advance(list);
+        tryLoad();
+      };
+      const armDeadline = (delay = SOURCE_TIMEOUT) => {
+        if (deadline === undefined) deadline = window.setTimeout(failSource, delay);
+      };
+      const onWaiting = () => {
+        if (!autoPlay && !userStartedRef.current) return;
+        updateVodBuffer?.(true);
+        // Esperando a que vuelva la red: el plazo de la fuente no corre.
+        if (networkWaitStart !== null) return;
+        if (!live && playedSource && !video.seeking && !video.paused && stalledAt === null) {
+          stalledAt = performance.now();
+          recentStalls = recentStalls.filter(at => stalledAt - at <= STALL_WINDOW);
+          if (recentStalls.length >= 2) {
+            clearDeadline();
+            armDeadline(REPEATED_STALL_TIMEOUT);
+            return;
+          }
+        }
+        armDeadline();
+      };
+      const onSourcePlaying = () => {
+        report(true);
+        clearDeadline();
+        const now = performance.now();
+        if (stalledAt !== null && now - stalledAt >= STALL_MIN_DURATION) recentStalls.push(now);
+        stalledAt = null;
+        playedSource = true;
+        startedSource = true;
+        updateVodBuffer?.(true);
+      };
+      const resetStalls = () => {
+        playedSource = false;
+        stalledAt = null;
+        recentStalls = [];
+      };
+      const onSourceSeek = () => {
+        // Hls.js mueve unas décimas el cabezal al rellenar un hueco.
+        // Solo un salto real de posición invalida el historial de cortes.
+        if (Math.abs(video.currentTime - lastMediaTime) <= 1) return;
+        resetStalls();
+        clearDeadline();
+        if (!video.paused && (autoPlay || userStartedRef.current)) armDeadline(30_000);
+      };
+      const onIdleReady = () => {
+        if (video.paused && !autoPlay && !userStartedRef.current) clearDeadline();
+      };
+      const onNativeError = () => {
+        if (!hlsRef.current) failSource();
+      };
+      const onSourceMeta = () => {
+        const position = seekTargetRef.current ?? resumePosRef.current;
+        if (position >= 0 && Number.isFinite(video.duration) && position < video.duration && Math.abs(video.currentTime - position) > 0.25) {
+          video.currentTime = position;
+        }
+        onIdleReady();
+      };
+      const listeners = {
+        loadedmetadata: onSourceMeta,
+        canplay: clearDeadline,
+        playing: onSourcePlaying,
+        waiting: onWaiting,
+        play: onWaiting,
+        timeupdate: () => {
+          updateVodBuffer?.();
+          if (video.seeking || video.readyState < 2) return;
+          lastMediaTime = video.currentTime;
+          if (seekTargetRef.current !== null && Math.abs(lastMediaTime - seekTargetRef.current) < 2) {
+            seekTargetRef.current = null;
+          }
+          if (seekTargetRef.current === null) resumePosRef.current = lastMediaTime;
+        },
+        seeking: onSourceSeek,
+        pause: () => {
+          resetStalls();
+          if (video.readyState >= 1) clearDeadline();
+        },
+        error: onNativeError
+      };
+      Object.entries(listeners).forEach(([event, listener]) => video.addEventListener(event, listener));
+      disposeSource = () => {
+        active = false;
+        startup?.dispose();
+        startupRef.current = null;
+        clearDeadline();
+        window.clearTimeout(retryTimer);
+        controller.abort();
+        Object.entries(listeners).forEach(([event, listener]) => video.removeEventListener(event, listener));
+      };
+      recoverTriesRef.current = 0;
+      armDeadline();
+
+      let playSrc = native?.src || chosen.src;
+      let playType = chosen.type;
+
+      // Worker solo resolvió: JSON con URL limpia → el browser baja el media
+      if (!native && (playType === 'resolve' || chosen.entry?.resolve_url)) {
+        try {
+          const res = await fetch(chosen.entry.resolve_url || playSrc, { signal: controller.signal });
+          const data = await res.json();
+          if (!canContinue()) return;
+          const first = data?.streams?.[0];
+          if (!data?.ok || !first?.url) {
+            console.warn('[resolve] fail', data);
+            failSource();
+            return;
+          }
+          playSrc = first.url;
+          playType = first.type || 'hls';
+          // Mantener host exacto del Worker; quitar r=e si parece modo referer
+          try {
+            const u = new URL(playSrc);
+            if (u.searchParams.get('r') === 'e') {
+              u.searchParams.delete('r');
+              playSrc = u.toString();
+            }
+          } catch {
+            /* keep original */
+          }
+          // Candidatos extra del worker como siguientes intentos
+          if (Array.isArray(data.streams) && data.streams.length > 1) {
+            for (let i = 1; i < data.streams.length; i++) {
+              const s = data.streams[i];
+              if (s?.url) list.push({ url: s.url, type: s.type || 'hls', direct: true, ref: s.ref || '' });
+            }
+          }
+        } catch (err) {
+          if (canContinue()) console.warn('[resolve] error', err);
+          failSource();
+          return;
+        }
+      }
+
+      const useNativeSource = () => {
+        if (audioGraphRef.current?.gain && !isLocalMedia(playSrc)) {
+          // Web Audio would mute a cross-origin native source on the old element.
+          pendingNativeRef.current = {
+            key, list, chosen, src: playSrc, track: video.querySelector('track[data-kinora]')
+          };
+          volumeRef.current = Math.min(volumeRef.current, 1);
+          setVolume(volumeRef.current);
+          setMediaRevision(value => value + 1);
+          return;
+        }
+        if (native?.track) {
+          video.append(native.track);
+          native.track.track.mode = 'showing';
+        }
+        video.src = playSrc;
+        video.load();
+        setReady(true);
+        if (autoPlay || userStartedRef.current) video.play().catch(() => {});
+      };
+
+      if (!native && isHls(playSrc, playType)) {
+        if (!live) {
+          clearDeadline();
+          armDeadline(HLS_VOD_STARTUP_TIMEOUT);
+        }
+        try {
+          const Hls = await loadHls().catch(() => null);
+          if (!canContinue()) return;
+
+          if (Hls?.isSupported()) {
+            destroyHls();
+            // URL exacta del Worker (no reescribir host). Referer vacío / vimeos.
+            const cleanSrc = playSrc; // p3.vimeos.zip tal cual
+            const hls = new Hls({
+              enableWorker: true,
+              lowLatencyMode: false,
+              startPosition: live ? -1 : (seekTargetRef.current ?? (resumePosRef.current || -1)),
+              maxBufferLength: live ? 40 : VOD_BUFFER_NORMAL,
+              maxMaxBufferLength: live ? 90 : 60,
+              // VOD targets seconds instead of the byte floor used by hls.js.
+              maxBufferSize: live ? 80 * 1000 * 1000 : 0,
+              maxBufferHole: 0.4,
+              backBufferLength: 30,          // libera RAM detrás del playhead
+              highBufferWatchdogPeriod: 2,
+              nudgeMaxRetry: 10,
+              maxStarvationDelay: 3,         // no esperar de más si el buffer se agota
+              maxLoadingDelay: 3,
+              // ── Carga de fragmentos ─────────────────────────────────────────────
+              maxFragLookUpTolerance: 0.4,
+              ...(live ? {
+                fragLoadingTimeOut: 15_000,
+                fragLoadingMaxRetry: 6,
+                fragLoadingRetryDelay: 400,
+                fragLoadingMaxRetryTimeout: 6_000,
+                levelLoadingTimeOut: 12_000,
+                levelLoadingMaxRetry: 3,
+              } : {
+                fLoader: continuityLoader(Hls.DefaultConfig.loader),
+                playlistLoadPolicy: {
+                  default: {
+                    maxTimeToFirstByteMs: 15_000,
+                    maxLoadTimeMs: 60_000,
+                    timeoutRetry: HLS_VOD_RETRY,
+                    errorRetry: HLS_VOD_RETRY,
+                  },
+                },
+                fragLoadPolicy: {
+                  default: {
+                    maxTimeToFirstByteMs: 15_000,
+                    maxLoadTimeMs: 45_000,
+                    timeoutRetry: HLS_VOD_RETRY,
+                    errorRetry: HLS_VOD_RETRY,
+                  },
+                },
+              }),
+              manifestLoadingTimeOut: 12_000,
+              manifestLoadingMaxRetry: 3,
+              // ── ABR: arranque conservador → sube calidad cuando el BW aguanta ───
+              startLevel: live ? -1 : 0,
+              abrEwmaDefaultEstimate: 800000, // ~0.8 Mbps inicial (evita arrancar en 1080p a ciegas)
+              abrEwmaFastVoD: 3.0,
+              abrEwmaSlowVoD: 9.0,
+              abrEwmaFastLive: 3.0,
+              abrEwmaSlowLive: 9.0,
+              abrBandWidthFactor: 0.85,
+              abrBandWidthUpFactor: 0.7,
+              startFragPrefetch: true,
+              testBandwidth: live,
+              // AES-128 necesita el segmento completo para descifrarlo sin corromper los bloques.
+              progressive: false,
+              fetchSetup: (context, initParams) => new Request(context.url, {
+                ...initParams,
+                credentials: 'same-origin',
+                referrerPolicy: 'same-origin'
+              }),
+              xhrSetup: xhr => {
+                try {
+                  xhr.withCredentials = false;
+                } catch {
+                  /* ignore */
+                }
+              }
+            });
+            hlsRef.current = hls;
+            if (!live) {
+              let recovering = false;
+              let lastCheck = -Infinity;
+              updateVodBuffer = (force = false) => {
+                const details = hls.levels?.[hls.loadLevel]?.details;
+                if (!startedSource || !details || details.live || video.paused || video.seeking
+                    || video.ended || !Number.isFinite(video.duration)) return;
+                const now = performance.now();
+                if (!force && now - lastCheck < 750) return;
+                lastCheck = now;
+                const next = needsVodBufferReserve({
+                  ahead: bufferedAhead(video.buffered, video.currentTime),
+                  remaining: video.duration - video.currentTime,
+                  fragment: details.targetduration || 4,
+                  rate: Math.abs(video.playbackRate) || 1,
+                  recovering,
+                  ceiling: hls.config.maxMaxBufferLength,
+                });
+                if (next === recovering) return;
+                recovering = next;
+                hls.config.maxBufferLength = next ? VOD_BUFFER_RESERVE : VOD_BUFFER_NORMAL;
+                // hls.js reads these factors for auto quality. Manual levels use neither.
+                hls.config.abrBandWidthFactor = next ? 0.72 : 0.85;
+                hls.config.abrBandWidthUpFactor = next ? 0.55 : 0.7;
+              };
+            }
+            if (!live && !hadPlaybackRef.current) {
+              startup = prepareHlsPlayback(hls, Hls.Events, video, setPreparing, () => {
+                startupRef.current = null;
+                video.play().catch(() => {});
+              });
+              startupRef.current = startup;
+            }
+            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+              if (!canContinue()) return;
+              setReady(true);
+              setBuffering(false);
+              recoverTriesRef.current = 0;
+              const byLabel = new Map();
+              (hls.levels || []).forEach((level, index) => {
+                const label = level.height ? `${level.height}p` : `${Math.round((level.bitrate || 0) / 1000)}k`;
+                const prev = byLabel.get(label);
+                if (!prev || (level.bitrate || 0) > (prev.bitrate || 0)) byLabel.set(label, { label, level: index, bitrate: level.bitrate });
+              });
+              const found = Array.from(byLabel.values())
+                .sort((a, b) => parseInt(b.label.replace(/\D/g, ''), 10) - parseInt(a.label.replace(/\D/g, ''), 10))
+                .map(({ label, level }) => ({ label, level }));
+              setLevels(found);
+              if (autoPlay || userStartedRef.current) {
+                if (startup) startup.start();
+                else video.play().catch(() => {});
+              }
+            });
+            hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
+              if (canContinue() && data?.details && !data.details.live) setReady(true);
+            });
+            hls.on(Hls.Events.BUFFER_FLUSHED, () => {
+              if (canContinue() && !live) syncBufferTrack(video);
+            });
+            hls.on(Hls.Events.FRAG_BUFFERED, () => {
+              if (!canContinue()) return;
+              if (!live) syncBufferTrack(video);
+              updateVodBuffer?.(true);
+              if (video.readyState >= 3) {
+                clearDeadline();
+                setBuffering(false);
+              }
+            });
+            // Volvió a llegar vídeo: termina la espera de red.
+            hls.on(Hls.Events.FRAG_LOADED, () => {
+              networkWaitStart = null;
+            });
+            hls.on(Hls.Events.ERROR, (_, data) => {
+              if (!canContinue() || !data) return;
+              if (!data.fatal) {
+                if (data.details === 'bufferStalledError') {
+                  onWaiting();
+                  setBuffering(true);
+                }
+                return;
+              }
+              setBuffering(true);
+              const network = data.type === Hls.ErrorTypes.NETWORK_ERROR;
+              const media = data.type === Hls.ErrorTypes.MEDIA_ERROR;
+              // Sin respuesta (status 0), 5xx o el navegador sin conexión: es la red,
+              // no la fuente. Un 403/404 (permiso caducado, enlace muerto) sigue el
+              // camino de siempre.
+              const status = Number(data.response?.code) || 0;
+              const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+              // startedSource (no playedSource): un salto en la película no debe
+              // quitar la espera si la red se cae justo después.
+              if (network && startedSource && !data.details?.startsWith('manifest')
+                  && (offline || status === 0 || status >= 500)) {
+                if (networkWaitStart === null) networkWaitStart = performance.now();
+                if (performance.now() - networkWaitStart < NETWORK_WAIT_MS) {
+                  clearDeadline();
+                  if (retryTimer !== undefined) return;
+                  retryTimer = window.setTimeout(() => {
+                    retryTimer = undefined;
+                    if (!canContinue() || hlsRef.current !== hls) return;
+                    try {
+                      hls.startLoad(seekTargetRef.current ?? video.currentTime);
+                    } catch {
+                      failSource();
+                    }
+                  }, NETWORK_RETRY_MS);
+                  return;
+                }
+              }
+              // startLoad no vuelve a pedir un manifiesto que nunca cargó.
+              if (data.details?.startsWith('manifest') || recoverTriesRef.current >= 2 || (!network && !media)) {
+                failSource();
+                return;
+              }
+              if (retryTimer !== undefined) return;
+              recoverTriesRef.current += 1;
+              armDeadline();
+              retryTimer = window.setTimeout(() => {
+                retryTimer = undefined;
+                if (!canContinue() || hlsRef.current !== hls) return;
+                try {
+                  if (media) hls.recoverMediaError();
+                  else hls.startLoad(seekTargetRef.current ?? video.currentTime);
+                } catch {
+                  failSource();
+                }
+              }, 400 * recoverTriesRef.current);
+            });
+            hls.loadSource(cleanSrc);
+            hls.attachMedia(video);
+            return;
+          }
+
+          // Safari nativo
+          if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            useNativeSource();
+            return;
+          }
+        } catch (err) {
+          console.warn('[hls] load', err);
+        }
+        failSource();
+        return;
+      }
+
+      useNativeSource();
+    };
+
+    tryLoad(pendingNative);
+
+    return () => {
+      cancelled = true;
+      disposeSource();
+      destroyHls();
+    };
+  }, [key, loading, autoPlay, live, pickSrc, advance, streams, mediaRevision, syncBufferTrack]);
+
+  useEffect(() => () => {
+    const graph = audioGraphRef.current;
+    audioGraphRef.current = null;
+    graph?.context.close().catch(() => {});
+  }, [mediaRevision]);
+
+  // Media events
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    const onTime = () => {
+      if (dragRef.current) return;
+      setCurrent(video.currentTime || 0);
+      syncBufferTrack(video);
+    };
+    const onMeta = () => {
+      setDuration(video.duration || 0);
+      if (!live) syncBufferTrack(video);
+    };
+    const onEmptied = () => setBufferTrack('none');
+    const onPlay = () => {
+      setPlaying(true);
+      setBuffering(false);
+      // Si estuvo pausado > 3 min, forzar reload del HLS (tokens CDN caducan)
+      const pausedFor = pauseAtRef.current ? (Date.now() - pauseAtRef.current) / 1000 : 0;
+      pauseAtRef.current = 0;
+      if (pausedFor > 180 && hlsRef.current) {
+        try {
+          resumePosRef.current = video.currentTime || 0;
+          recoverTriesRef.current = 0;
+          setBuffering(true);
+          hlsRef.current.startLoad();
+        } catch (err) {
+          console.warn('[hls] resume reload', err);
+        }
+      }
+    };
+    const onPause = () => {
+      setPlaying(false);
+      pauseAtRef.current = Date.now();
+    };
+    const onEnded = () => {
+      setPlaying(false);
+      setUi(true);
+      setBuffering(false);
+    };
+    const onVol = () => {
+      setMuted(video.muted);
+      if (!audioGraphRef.current && video.volume !== Math.min(volumeRef.current, 1)) {
+        volumeRef.current = video.volume;
+        setVolume(video.volume);
+      }
+    };
+    const onWaiting = () => { bufferingRef.current = true;  setBuffering(true); };
+    const onPlaying = () => {
+      hadPlaybackRef.current = true;
+      recoverTriesRef.current = 0;
+      bufferingRef.current = false;
+      setBuffering(false);
+      setPlaying(true);
+    };
+    const onCanPlay = () => { bufferingRef.current = false; setBuffering(false); };
+    const onCanPlayThrough = () => { bufferingRef.current = false; setBuffering(false); };
+    const onSeeking = () => {
+      syncBufferTrack(video);
+      bufferingRef.current = true;
+      setBuffering(true);
+    };
+    const onSeeked = () => {
+      if (!live) syncBufferTrack(video);
+      // tras seek agresivo, si el buffer está vacío hls rellenará
+      if (video.readyState >= 3) { bufferingRef.current = false; setBuffering(false); }
+    };
+    const onProgress = () => {
+      if (!live) syncBufferTrack(video);
+      // `progress` indica que el browser acaba de recibir datos: si estábamos
+      // en buffering y ya hay suficiente datos (readyState HAVE_FUTURE_DATA)
+      // quitamos el spinner sin esperar al evento `playing`.
+      // Leemos bufferingRef.current (no el state) para evitar closure stale.
+      if (bufferingRef.current && video.readyState >= 3) {
+        bufferingRef.current = false;
+        setBuffering(false);
+      }
+    };
+    const onErr = () => {
+      console.warn('[video] element error', video.error);
+      setBuffering(false);
+    };
+    video.addEventListener('timeupdate', onTime);
+    video.addEventListener('loadedmetadata', onMeta);
+    video.addEventListener('durationchange', onMeta);
+    video.addEventListener('play', onPlay);
+    video.addEventListener('pause', onPause);
+    video.addEventListener('ended', onEnded);
+    video.addEventListener('volumechange', onVol);
+    video.addEventListener('waiting', onWaiting);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('canplay', onCanPlay);
+    video.addEventListener('canplaythrough', onCanPlayThrough);
+    video.addEventListener('progress', onProgress);
+    video.addEventListener('emptied', onEmptied);
+    video.addEventListener('seeking', onSeeking);
+    video.addEventListener('seeked', onSeeked);
+    video.addEventListener('error', onErr);
+    return () => {
+      video.removeEventListener('timeupdate', onTime);
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('durationchange', onMeta);
+      video.removeEventListener('play', onPlay);
+      video.removeEventListener('pause', onPause);
+      video.removeEventListener('ended', onEnded);
+      video.removeEventListener('volumechange', onVol);
+      video.removeEventListener('waiting', onWaiting);
+      video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('canplay', onCanPlay);
+      video.removeEventListener('canplaythrough', onCanPlayThrough);
+      video.removeEventListener('progress', onProgress);
+      video.removeEventListener('emptied', onEmptied);
+      video.removeEventListener('seeking', onSeeking);
+      video.removeEventListener('seeked', onSeeked);
+      video.removeEventListener('error', onErr);
+    };
+  }, [live, mediaRevision, syncBufferTrack]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const gain = audioGraphRef.current?.gain;
+    v.volume = gain ? 1 : Math.min(volume, 1);
+    v.muted = muted;
+    if (gain) gain.gain.value = muted ? 0 : volume;
+  }, [volume, muted, mediaRevision]);
+
+  // Minutos de los comentarios (22:17): saltan sin recargar la página.
+  useEffect(() => {
+    const onSeek = event => {
+      const v = videoRef.current;
+      const want = Number(event.detail?.seconds);
+      if (!v || !Number.isFinite(want) || want < 0) return;
+      const max = Number.isFinite(v.duration) && v.duration > 0 ? Math.max(0, v.duration - 1) : want;
+      seekTo(Math.min(want, max));
+      v.play?.().catch(() => {});
+      rootRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      event.preventDefault();
+    };
+    window.addEventListener('kinora:seek', onSeek);
+    return () => window.removeEventListener('kinora:seek', onSeek);
+  }, [seekTo]);
+
+  // ── Visibilidad de controles ──────────────────────────────────────────
+  // El temporizador anterior se creaba con un `playing` viejo (antes de dar
+  // play), así que en pantalla completa nunca se ocultaban. Ahora el cierre
+  // depende del estado real y se reinicia con cada movimiento.
+  const clearHide = useCallback(() => {
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = 0;
+  }, []);
+
+  const armHide = useCallback(
+    (delay = 3200) => {
+      clearHide();
+      if (!playingRef.current) return;
+      if (panel || locked) return;
+      hideTimer.current = window.setTimeout(() => setUi(false), delay);
+    },
+    [clearHide, panel, locked]
+  );
+
+  const showUi = useCallback(() => {
+    setUi(true);
+    armHide();
+  }, [armHide]);
+
+  useEffect(() => {
+    if (!playing || panel || locked || adPhase === 'ad') {
+      clearHide();
+      setUi(true);
+      return undefined;
+    }
+    armHide();
+    return clearHide;
+  }, [playing, panel, locked, adPhase, armHide, clearHide]);
+
+  useEffect(() => () => {
+    clearHide();
+    window.clearTimeout(singleTapRef.current);
+    window.clearTimeout(flashTimerRef.current);
+  }, [clearHide]);
+
+  const toggle = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (!v.paused) v.pause();
+    else if (startupRef.current) {
+      if (userStartedRef.current) startupRef.current.start();
+    } else v.play().catch(() => {});
+  }, []);
+
+  const seekBy = useCallback(
+    delta => {
+      const v = videoRef.current;
+      if (!v) return;
+      const max = Number.isFinite(v.duration) ? v.duration : Infinity;
+      seekTo(Math.min(max, Math.max(0, (seekTargetRef.current ?? v.currentTime) + delta)));
+    },
+    [seekTo]
+  );
+
+  const flashVolume = useCallback((level, message) => {
+    setFlash({ volume: level, message });
+    window.clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = window.setTimeout(() => setFlash(null), message ? 2200 : 720);
+  }, []);
+
+  const changeVolume = useCallback((requested, showFlash = false) => {
+    const video = videoRef.current;
+    if (!video) return;
+    let next = Math.min(MAX_VOLUME, Math.max(0, requested));
+    let message;
+    const canBoost = () => isLocalMedia(video.getAttribute('src') || video.currentSrc);
+    if (next > 0 && !audioGraphRef.current) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (Audio && canBoost()) {
+        let context;
+        try {
+          context = new Audio();
+          const graph = { context, gain: null };
+          audioGraphRef.current = graph;
+          context.resume().then(() => {
+            if (audioGraphRef.current !== graph) return;
+            if (!canBoost()) throw new Error('Media source changed');
+            const gain = context.createGain();
+            gain.gain.value = video.muted ? 0 : volumeRef.current;
+            gain.connect(context.destination);
+            context.createMediaElementSource(video).connect(gain);
+            graph.gain = gain;
+            video.volume = 1;
+          }).catch(() => {
+            if (audioGraphRef.current !== graph) return;
+            audioGraphRef.current = null;
+            context.close().catch(() => {});
+            if (volumeRef.current > 1) {
+              volumeRef.current = 1;
+              setVolume(1);
+              flashVolume(1, t('player.boostUnavailable'));
+            }
+          });
+        } catch {
+          audioGraphRef.current = null;
+          context?.close().catch(() => {});
+        }
+      }
+      if (next > 1 && !audioGraphRef.current) {
+        next = 1;
+        message = t('player.boostUnavailable');
+      }
+    }
+    const graph = audioGraphRef.current;
+    if (graph?.gain && graph.context.state !== 'running') graph.context.resume().catch(() => {});
+    volumeRef.current = next;
+    setVolume(next);
+    setMuted(next === 0);
+    if (message || showFlash) flashVolume(next, message);
+  }, [flashVolume, t]);
+
+  const nudgeVolume = useCallback(delta => {
+    changeVolume((videoRef.current?.muted ? 0 : volumeRef.current) + delta, true);
+  }, [changeVolume]);
+
+  const barPosition = e => {
+    const bar = barRef.current;
+    const rect = bar.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * duration;
+  };
+  const onBarDown = e => {
+    if (!barRef.current || !duration) return;
+    dragRef.current = true;
+    setBufferTrack('none');
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setCurrent(barPosition(e));
+  };
+
+  const onBarMove = e => {
+    if (!dragRef.current) return;
+    setCurrent(barPosition(e));
+  };
+
+  const onBarUp = e => {
+    if (!dragRef.current) return;
+    dragRef.current = false;
+    seekTo(barPosition(e));
+    barRef.current?.releasePointerCapture?.(e.pointerId);
+  };
+
+  const toggleFull = async () => {
+    const root = rootRef.current;
+    const video = videoRef.current;
+    if (!root) return;
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) {
+        await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
+        setFull(false);
+      } else if (root.requestFullscreen) {
+        await root.requestFullscreen();
+        setFull(true);
+      } else if (tvMode && root.webkitRequestFullscreen) {
+        root.webkitRequestFullscreen();
+        setFull(true);
+      } else if (video?.webkitEnterFullscreen) {
+        video.webkitEnterFullscreen();
+        setFull(true);
+      }
+    } catch {
+      /* el navegador puede bloquear la petición */
+    }
+  };
+
+  useEffect(() => {
+    const onFs = () => setFull(Boolean(document.fullscreenElement || document.webkitFullscreenElement));
+    document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
+    };
+  }, []);
+
+  const applyQuality = level => {
+    const hls = hlsRef.current;
+    if (hls) hls.currentLevel = level;
+    setQuality(level);
+  };
+
+  const closePanel = useCallback((restoreFocus = false) => {
+    if (restoreFocus) (panel === 'volume' ? mobileVolumeRef : settingsRef).current?.focus();
+    setPanel(null);
+  }, [panel]);
+
+  // ── Teclado (solo con el reproductor activo o a pantalla completa) ──
+  useEffect(() => {
+    const onKey = event => {
+      if (event.defaultPrevented || locked) return;
+      const root = rootRef.current;
+      const inside = root && (root.contains(document.activeElement) || hoveringRef.current);
+      if (!inside && !document.fullscreenElement) return;
+      const video = videoRef.current;
+      if (!video) return;
+      const key = (event.key || '').toLowerCase();
+      if (panel && key === 'escape' && !tvMode) {
+        event.preventDefault();
+        closePanel(true);
+        return;
+      }
+      if (isTyping(event.target) || (key === ' ' && event.target.closest?.('button'))) return;
+      if (tvMode && (key.startsWith('arrow') || (event.keyCode >= 37 && event.keyCode <= 40))) return;
+
+      if (key === ' ' || key === 'k' || (tvMode && key === 'mediaplaypause')) {
+        event.preventDefault();
+        toggle();
+        showUi();
+      } else if (key === 'j') {
+        event.preventDefault();
+        seekBy(-5);
+        showUi();
+      } else if (key === 'l') {
+        event.preventDefault();
+        seekBy(5);
+        showUi();
+      } else if (key === 'arrowleft') {
+        event.preventDefault();
+        seekBy(-5);
+        showUi();
+      } else if (key === 'arrowright') {
+        event.preventDefault();
+        seekBy(5);
+        showUi();
+      } else if (key === 'arrowup') {
+        event.preventDefault();
+        nudgeVolume(0.05);
+        showUi();
+      } else if (key === 'arrowdown') {
+        event.preventDefault();
+        nudgeVolume(-0.05);
+        showUi();
+      } else if (key === 'm') {
+        event.preventDefault();
+        setMuted(value => !value);
+        showUi();
+      } else if (key === 'f') {
+        event.preventDefault();
+        toggleFull();
+      } else if (key === 'c' && canSubs) {
+        event.preventDefault();
+        setPanel(value => value === 'subtitles' ? null : 'subtitles');
+        showUi();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [canSubs, closePanel, locked, nudgeVolume, panel, seekBy, showUi, toggle, tvMode]);
+
+  // Toques en el vídeo:
+  //  · primero, con los controles ocultos → los muestra (no pausa).
+  //  · siguiente, ya visibles → reproduce/pausa.
+  //  · doble toque (< 330 ms) → ±10 s, sin revelar los controles.
+  // En escritorio el hover ya los muestra, así que el clic pausa como siempre.
+  const onSurfaceClick = event => {
+    if (locked || event.target.closest('button, input, a')) return;
+    if (panel) {
+      closePanel();
+      return;
+    }
+    if (showGate) {
+      startPlayback();
+      return;
+    }
+    const now = performance.now();
+    const last = tapRef.current;
+    const isDouble = now - last.time < 330 && Math.abs(event.clientX - last.x) < 80;
+
+    if (isDouble) {
+      window.clearTimeout(singleTapRef.current);
+      tapRef.current = { time: 0, x: 0 };
+      const rect = event.currentTarget.getBoundingClientRect();
+      const ratio = (event.clientX - rect.left) / rect.width;
+      if (duration) {
+        seekBy(ratio < 0.5 ? -10 : 10);
+        setUi(false);
+        clearHide();
+      }
+      return;
+    }
+
+    tapRef.current = { time: now, x: event.clientX };
+    window.clearTimeout(singleTapRef.current);
+    const wasVisible = surfaceVisibleRef.current;
+    singleTapRef.current = window.setTimeout(() => {
+      if (wasVisible) toggle();
+      else {
+        setUi(true);
+        armHide();
+      }
+    }, 220);
+  };
+
+  const onSurfaceDown = event => {
+    if (locked || panel || event.target.closest('button, input, a')) return;
+    const now = performance.now();
+    if (now - tapRef.current.time < 330) {
+      // Segundo toque del doble toque: el clic decide (saltar y ocultar).
+      return;
+    }
+    // Se guarda cómo estaban los controles ANTES de este toque. Si estaban
+    // ocultos no se muestran aún: así el primer toque de un doble toque no
+    // hace parpadear los botones. El clic los revela 220 ms después.
+    surfaceVisibleRef.current = uiRef.current;
+    if (surfaceVisibleRef.current) showUi();
+  };
+
+  const clearSubTrack = useCallback(() => {
+    const video = videoRef.current;
+    if (video) {
+      Array.from(video.querySelectorAll('track[data-kinora]')).forEach(el => el.remove());
+      Array.from(video.textTracks || []).forEach(tr => {
+        try {
+          tr.mode = 'disabled';
+        } catch {
+          /* */
+        }
+      });
+    }
+    if (subUrlRef.current) {
+      URL.revokeObjectURL(subUrlRef.current);
+      subUrlRef.current = null;
+    }
+  }, []);
+
+  const loadSubList = useCallback(async () => {
+    if (!canSubs) return;
+    setSubLoading(true);
+    setSubError('');
+    try {
+      const q = new URLSearchParams();
+      if (tmdbId) q.set('id', String(tmdbId));
+      if (imdbId) q.set('imdb', String(imdbId));
+      q.set('media', mediaType === 'tv' ? 'tv' : 'movie');
+      if (mediaType === 'tv') {
+        if (season != null) q.set('season', String(season));
+        if (episode != null) q.set('episode', String(episode));
+      }
+      // Preferir ES latino / ES / EN / PT
+      q.set('lang', 'es,es-MX,es-ES,en,pt-BR,pt-PT,fr,it,de,ja,ko');
+      const r = await fetch(`/api/subs?${q}`);
+      const data = await r.json();
+      if (!data?.ok) {
+        setSubError(data?.error || t('player.searchSubsError'));
+        setSubList([]);
+      } else {
+        setSubList(data.subs || []);
+        if (!(data.subs || []).length) setSubError(t('player.noSubs'));
+      }
+    } catch (err) {
+      setSubError(err?.message || t('player.searchSubsError'));
+      setSubList([]);
+    } finally {
+      setSubLoading(false);
+    }
+  }, [canSubs, tmdbId, imdbId, mediaType, season, episode, t]);
+
+  const attachVtt = useCallback(
+    (text, sub) => {
+      const video = videoRef.current;
+      if (!video) return;
+      clearSubTrack();
+      const blob = new Blob([text], { type: 'text/vtt' });
+      const url = URL.createObjectURL(blob);
+      subUrlRef.current = url;
+      const track = document.createElement('track');
+      track.kind = 'subtitles';
+      track.label = sub.label || sub.language || 'Subs';
+      track.srclang = (sub.language || 'es').slice(0, 8);
+      track.src = url;
+      track.default = true;
+      track.setAttribute('data-kinora', '1');
+      video.appendChild(track);
+      const enable = () => {
+        const tracks = video.textTracks;
+        for (let i = 0; i < tracks.length; i++) {
+          tracks[i].mode = i === tracks.length - 1 ? 'showing' : 'disabled';
+        }
+      };
+      track.addEventListener('load', enable);
+      setTimeout(enable, 200);
+      setActiveSub(sub);
+    },
+    [clearSubTrack]
+  );
+
+  const applySub = useCallback(
+    async sub => {
+      const video = videoRef.current;
+      if (!video || !sub?.file_id) return;
+      setSubLoading(true);
+      setSubError('');
+      try {
+        const cached = getCachedSub(sub.file_id);
+        if (cached?.vtt) {
+          attachVtt(cached.vtt, sub);
+          return;
+        }
+        const r = await fetch(`/api/subs/download?file_id=${sub.file_id}`);
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.error || `HTTP ${r.status}`);
+        }
+        const text = await r.text();
+        setCachedSub(sub.file_id, {
+          vtt: text,
+          label: sub.label,
+          language: sub.language
+        });
+        attachVtt(text, sub);
+      } catch (err) {
+        setSubError(err?.message || t('player.searchSubsError'));
+      } finally {
+        setSubLoading(false);
+      }
+    },
+    [attachVtt, t]
+  );
+
+  const disableSubs = useCallback(() => {
+    clearSubTrack();
+    setActiveSub(null);
+  }, [clearSubTrack]);
+
+  // Al cambiar de título / episodio, limpiar pista y estado de play/ad.
+  // NO depende de `key` (URLs del stream): si no, al resolver el HLS se resetea
+  // userStarted y desaparecen la barra y los controles.
+  useEffect(() => {
+    clearSubTrack();
+    setActiveSub(null);
+    setSubList([]);
+    setSubError('');
+    setPanel(null);
+    setLocked(false);
+    setUserStarted(false);
+    userStartedRef.current = false;
+    setAdPhase(null);
+    setAdLeft(7);
+    window.clearInterval(adTimerRef.current);
+  }, [tmdbId, imdbId, mediaType, season, episode, clearSubTrack]);
+
+  useEffect(() => {
+    if (panel === 'subtitles' && !subList.length && !subLoading && !subError) loadSubList();
+  }, [panel, subList.length, subLoading, subError, loadSubList]);
+
+  useEffect(() => {
+    if (!panel) return undefined;
+    panelRef.current?.querySelector('button:not(:disabled), input')?.focus({ preventScroll: true });
+    const onDown = event => {
+      if (event.target !== videoRef.current && !panelRef.current?.contains(event.target) && !settingsRef.current?.contains(event.target) &&
+          !mobileVolumeRef.current?.contains(event.target)) closePanel();
+    };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [panel, closePanel]);
+
+  const pct = duration > 0 ? (current / duration) * 100 : 0;
+  const showError = !loading && ((!streams?.length && !onRequestStreams) || failedSource === key);
+  const showGate = !userStarted && !showError && !loadingText && adPhase !== 'ad';
+  const showAd = adPhase === 'ad' && !userStarted && !showError;
+  const volumePct = muted ? 0 : Math.round(volume * 100 / MAX_VOLUME);
+  const qualityLabel = quality < 0 ? t('player.auto') : levels.find(entry => entry.level === quality)?.label || t('player.auto');
+  const settingsOpen = Boolean(panel && panel !== 'volume');
+  const languageOptions = (availableLangs?.length ? availableLangs : DEFAULT_AUDIO_LANGS).map(row => {
+    const code = row.code || row;
+    return { code, label: row.label_es || row.label_en || (row.labelKey ? t(row.labelKey) : labelForLang(code, t)) };
+  });
+  const settingsItems = [
+    { id: 'language', label: t('player.langAudio'), icon: Languages, available: Boolean(onAudioLangChange) },
+    { id: 'providers', label: t('player.providers'), icon: RefreshCw, available: Boolean(onSwitchProvider || providers.length) },
+    { id: 'subtitles', label: t('player.subtitles'), icon: Captions, available: canSubs },
+    { id: 'resolution', label: t('player.resolution'), icon: Monitor, available: true },
+  ];
+  const settingsTitle = settingsItems.find(item => item.id === panel)?.label;
+  const volumeIcon = muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />;
+  const volumeSlider = (
+    <input
+      className="stream-player__range"
+      type="range"
+      min={0}
+      max={MAX_VOLUME}
+      step={0.05}
+      value={muted ? 0 : volume}
+      style={{ '--sp-vol': `${volumePct}%` }}
+      onChange={event => changeVolume(Number(event.target.value))}
+      aria-label={t('player.volume')}
+    />
+  );
+
+  const toggleLock = () => {
+    window.clearTimeout(singleTapRef.current);
+    tapRef.current = { time: 0, x: 0 };
+    dragRef.current = false;
+    closePanel();
+    setLocked(!locked);
+    setUi(true);
+    requestAnimationFrame(() => (locked ? lockRef : unlockRef).current?.focus({ preventScroll: true }));
+  };
+
+  const finishAdAndPlay = () => {
+    if (tvMode && rootRef.current?.contains(document.activeElement)) {
+      rootRef.current.focus({ preventScroll: true });
+    }
+    window.clearInterval(adTimerRef.current);
+    if (adVideoRef.current) {
+      try {
+        adVideoRef.current.pause();
+      } catch {
+        /* el nodo puede estar ya desmontado */
+      }
+    }
+    setAdPhase(null);
+    userStartedRef.current = true;
+    setUserStarted(true);
+    if (onRequestStreams) onRequestStreams();
+    // Si la fuente todavía está pendiente, su carga usará userStartedRef.
+    if (startupRef.current) startupRef.current.start();
+    else if (!loading && streams?.length && videoRef.current?.getAttribute('src')) {
+      videoRef.current.play().catch(() => {});
+    }
+  };
+
+  const startPlayback = () => {
+    // Siempre se puede pulsar: anuncio 7s (saltar al final).
+    // Sin tag VAST configurado no hay anuncio que mostrar: arranca directo.
+    if (userStarted || adPhase === 'ad') return;
+    if (!PREROLL_VAST) {
+      finishAdAndPlay();
+      return;
+    }
+    if (tvMode && rootRef.current?.contains(document.activeElement)) {
+      rootRef.current.focus({ preventScroll: true });
+    }
+    setAdPhase('ad');
+    setAdLeft(7);
+    window.clearInterval(adTimerRef.current);
+    adTimerRef.current = window.setInterval(() => {
+      setAdLeft(n => {
+        if (n <= 1) {
+          window.clearInterval(adTimerRef.current);
+          return 0;
+        }
+        return n - 1;
+      });
+    }, 1000);
+  };
+
+  useEffect(() => () => window.clearInterval(adTimerRef.current), []);
+
+  useEffect(() => {
+    if (startImmediately) finishAdAndPlay();
+    // Solo al montar: cada canal monta su propio reproductor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Preroll: se pide el VAST mientras corre la cuenta de 7 s. Con
+  // consentimiento de publicidad (Política §8); sin él queda el marcador.
+  useEffect(() => {
+    if (adPhase !== 'ad') return undefined;
+    if (!PREROLL_VAST) {
+      setAdStatus('empty');
+      return undefined;
+    }
+    if (!canShowPersonalizedAds()) {
+      setAdStatus('empty');
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    let alive = true;
+    setAdStatus('loading');
+
+    loadVastPreroll({ signal: controller.signal, viewportWidth: window.innerWidth })
+      .then(ad => {
+        if (!alive) return;
+        setPreroll(ad);
+        setAdStatus('ready');
+        fireAdPixel(ad.impression);
+      })
+      .catch(error => {
+        if (!alive || error?.name === 'AbortError') return;
+        console.info('[ads] preroll sin relleno:', error?.message || error);
+        setPreroll(null);
+        setAdStatus('empty');
+      });
+
+    return () => {
+      alive = false;
+      controller.abort();
+    };
+  }, [adPhase]);
+
+  // El clic que abrió el anuncio cuenta como gesto: se intenta con sonido y,
+  // si el navegador lo bloquea, se cae a silenciado antes de darlo por perdido.
+  useEffect(() => {
+    if (!preroll?.mediaUrl) return undefined;
+    const video = adVideoRef.current;
+    if (!video) return undefined;
+    const attempt = video.play();
+    attempt?.catch?.(() => {
+      video.muted = true;
+      video.play().catch(() => {});
+    });
+    return undefined;
+  }, [preroll?.mediaUrl]);
+
+  // "Cambiar de proveedor": el backend busca otro servidor con el mismo idioma.
+  // Nunca se toca el vídeo en curso: si no hay reemplazo, la reproducción sigue
+  // y solo aparece un aviso discreto en rojo.
+  const switchProvider = useCallback(async (selection) => {
+    const selectSaved = typeof selection === 'function';
+    const change = selectSaved ? selection : onSwitchProvider;
+    if (typeof change !== 'function' || switchingProvider) return;
+    const video = videoRef.current;
+    const pos = video?.currentTime || 0;
+    if (pos > 1) resumePosRef.current = pos;
+    setSwitchingProvider(true);
+    window.clearTimeout(providerNoteTimer.current);
+    setProviderNote('');
+    let ok = false;
+    try {
+      ok = Boolean(await change());
+    } catch (error) {
+      console.warn('[player] cambiar proveedor falló', error);
+      ok = false;
+    } finally {
+      setSwitchingProvider(false);
+    }
+    if (!ok) {
+      setProviderNote(t(selectSaved ? 'player.sourcesUnplayable' : 'player.noMoreProviders'));
+      providerNoteTimer.current = window.setTimeout(() => setProviderNote(''), 6000);
+    }
+  }, [onSwitchProvider, switchingProvider, t]);
+
+  useEffect(() => () => window.clearTimeout(providerNoteTimer.current), []);
+
+  const surfaceHandlers = {
+    onPointerDown: onSurfaceDown,
+    onPointerMove: () => {
+      hoveringRef.current = true;
+      showUi();
+    },
+    onPointerLeave: () => {
+      hoveringRef.current = false;
+    },
+    onClick: onSurfaceClick
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      className={`stream-player ${ui || !playing || showGate || showAd ? 'stream-player--ui' : ''}${full ? ' is-full' : ''}${live ? ' stream-player--live' : ''}`}
+      onPointerEnter={() => {
+        hoveringRef.current = true;
+      }}
+      onPointerMove={() => {
+        hoveringRef.current = true;
+        showUi();
+      }}
+      onPointerLeave={() => {
+        hoveringRef.current = false;
+      }}
+      tabIndex={tvMode ? 0 : -1}
+      data-tv-start={tvMode ? '' : undefined}
+      data-tv-focus-key="player"
+      onFocus={tvMode ? showUi : undefined}
+      onKeyDown={tvMode ? event => {
+        if (event.target !== event.currentTarget ||
+          !(['Enter', 'OK', 'Select'].includes(event.key) || event.keyCode === 13)) return;
+        if (showGate) {
+          event.preventDefault();
+          if (!event.repeat) startPlayback();
+          return;
+        }
+        const control = event.currentTarget.querySelector(
+          '.stream-player__unlock, .stream-player__ad-skip:not(:disabled), .stream-player__ctl button:not(:disabled)'
+        );
+        if (control) {
+          event.preventDefault();
+          control.focus();
+        }
+      } : undefined}
+    >
+      <Psalm91 />
+      <video key={mediaRevision} ref={videoRef} className="stream-player__video" playsInline preload="auto" poster={poster || undefined} {...surfaceHandlers} />
+
+      {providerNote ? (
+        <p className="stream-player__provider-note" role="status">
+          {providerNote}
+        </p>
+      ) : null}
+
+      {showError && !locked ? (
+        <div className="stream-player__msg stream-player__msg--with-lang" role="status">
+          <p>{failedSource === key && streams?.length
+            ? t('player.playbackError')
+            : emptyText || t('player.unavailable')}</p>
+          {onReResolve ? (
+            <button type="button" className="stream-player__btn" onClick={() => {
+              reResolveTriesRef.current = 0;
+              Promise.resolve(onReResolve({ reason: 'manual' })).catch(() => {});
+            }}>
+              {t('title.retry')}
+            </button>
+          ) : null}
+          {typeof onAudioLangChange === 'function' ? (
+            <div className="stream-player__msg-lang">
+              <p className="stream-player__menu-label">{t('player.langAudio')}</p>
+              <div className="stream-player__msg-lang-list" role="menu">
+                {((availableLangs && availableLangs.length) ? availableLangs : DEFAULT_AUDIO_LANGS).map(row => {
+                  const code = row.code || row;
+                  let label = row.label_es || row.label_en || '';
+                  if (!label && row.labelKey) {
+                    try { label = t(row.labelKey); } catch { label = ''; }
+                  }
+                  if (!label) {
+                    const map = {
+                      'es-MX': 'player.langEsMx',
+                      'es-ES': 'player.langEsEs',
+                      en: 'player.langEn',
+                      fr: 'player.langFr',
+                      'pt-BR': 'player.langPtBr',
+                      sub: 'player.langSub',
+                    };
+                    label = map[code] ? t(map[code]) : String(code);
+                  }
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      role="menuitem"
+                      className={`stream-player__menu-item ${audioLang === code ? 'is-active' : ''}`}
+                      onClick={() => {
+                        if (code !== audioLang && onAudioLangChange) onAudioLangChange(code);
+                      }}
+                    >
+                      <span>{label}</span>
+                      {audioLang === code ? <Check size={13} /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {showGate ? (
+        <div className="stream-player__gate">
+          {poster ? (
+            <div className="stream-player__gate-bg" style={{ backgroundImage: `url(${poster})` }} aria-hidden />
+          ) : null}
+          <div className="stream-player__gate-veil" aria-hidden />
+          <button type="button" className="stream-player__gate-play" onClick={startPlayback}>
+            {t('player.play')}
+          </button>
+          <p className="stream-player__verse" lang="es">
+            <span className="stream-player__verse-text">“{verse.text}”</span>
+            <span className="stream-player__verse-ref">— {verse.ref}</span>
+          </p>
+        </div>
+      ) : null}
+
+      {showAd ? (
+        <div className="stream-player__ad" role="dialog" aria-label={t('player.ad')}>
+          <div className="stream-player__ad-card">
+            <p className="stream-player__ad-label">{t('player.ad')}</p>
+            {/* Preroll VAST (HilltopAds): se reproduce dentro del player y la
+                cuenta de 7 s es la que habilita el botón de saltar. */}
+            <div className="stream-player__ad-slot" id="kinora-preroll-ad">
+              {preroll?.mediaUrl ? (
+                <a
+                  className="stream-player__ad-media"
+                  href={preroll.clickThrough || undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t('player.ad')}
+                  onClick={event => {
+                    if (!preroll.clickThrough) event.preventDefault();
+                  }}
+                >
+                  <video
+                    ref={adVideoRef}
+                    className="stream-player__ad-video"
+                    src={preroll.mediaUrl}
+                    autoPlay
+                    playsInline
+                    preload="auto"
+                    onEnded={finishAdAndPlay}
+                  />
+                </a>
+              ) : adStatus === 'loading' ? (
+                <span className="stream-player__ad-spinner" aria-hidden />
+              ) : (
+                <p className="stream-player__ad-placeholder">
+                  <span>{t('player.adUnavailable')}</span>
+                  <small>{t('player.adSpace')}</small>
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="stream-player__ad-skip"
+              disabled={adLeft > 0}
+              onClick={finishAdAndPlay}
+            >
+              {adLeft > 0 ? t('player.skipIn', { n: adLeft }) : t('player.skipAd')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Loader: arranque o buffering durante reproducción */}
+      {!showGate && !showAd && !showError && (loading || buffering || preparing || (!ready && streams?.length)) ? (
+        <div className="stream-player__boot" role={loadingText ? 'status' : undefined} aria-hidden={!loadingText}>
+          <span className="stream-player__spinner" aria-hidden="true" />
+          {loadingText && <span className="stream-player__boot-text">{loadingText}</span>}
+        </div>
+      ) : null}
+
+      {/* Play / pausa grande al centro (después del gate / anuncio) */}
+      {!locked && !panel && !showGate && !showAd && !showError && !loading && ready && !buffering && !preparing ? (
+        <button
+          type="button"
+          className={`stream-player__center-btn${playing ? ' is-playing' : ''}`}
+          aria-label={playing ? t('player.pause') : t('player.play')}
+          onClick={e => {
+            e.stopPropagation();
+            toggle();
+          }}
+        >
+          {playing ? (
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          ) : (
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+              <path d="M8 5v14l11-7L8 5z" />
+            </svg>
+          )}
+        </button>
+      ) : null}
+
+      {!locked && !showGate && !showAd && !showError ? (
+        <div className="stream-player__ctl">
+          <div
+            className="stream-player__track"
+            ref={barRef}
+            style={{ '--sp-buffered-track': bufferTrack }}
+            onPointerDown={onBarDown}
+            onPointerMove={onBarMove}
+            onPointerUp={onBarUp}
+            onPointerCancel={() => {
+              dragRef.current = false;
+              const video = videoRef.current;
+              setCurrent(video?.currentTime || 0);
+              if (video) syncBufferTrack(video);
+            }}
+            role="slider"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(pct)}
+            aria-label={t('player.playing')}
+          >
+            <span className="stream-player__played" style={{ width: `${pct}%` }} />
+            <span className="stream-player__knob" style={{ left: `${pct}%` }} />
+          </div>
+          <div className="stream-player__row">
+            <button type="button" className="stream-player__btn" aria-label={playing ? t('player.pause') : t('player.play')} onClick={toggle}>
+              {playing ? <Pause size={18} fill="currentColor" strokeWidth={0} /> : <Play size={18} fill="currentColor" strokeWidth={0} />}
+            </button>
+            <button
+              type="button"
+              className="stream-player__btn stream-player__seek"
+              aria-label={t('player.seekBack')}
+              title={t('player.seekBack')}
+              onClick={() => {
+                seekBy(-5);
+                showUi();
+              }}
+            >
+              <RotateCcw size={18} />
+              <span className="stream-player__seek-num">5</span>
+            </button>
+            <button
+              type="button"
+              className="stream-player__btn stream-player__seek"
+              aria-label={t('player.seekForward')}
+              title={t('player.seekForward')}
+              onClick={() => {
+                seekBy(5);
+                showUi();
+              }}
+            >
+              <RotateCw size={18} />
+              <span className="stream-player__seek-num">5</span>
+            </button>
+            <span className="stream-player__time">
+              {live ? t('player.live') : <>{fmt(current)}<span className="stream-player__time-duration"> / {fmt(duration)}</span></>}
+            </span>
+            <span className="stream-player__spacer" />
+
+            <div className="stream-player__vol">
+              <button
+                type="button"
+                className="stream-player__btn stream-player__mute"
+                aria-label={muted ? t('player.unmute') : t('player.mute')}
+                onClick={() => setMuted(value => !value)}
+              >
+                {volumeIcon}
+              </button>
+              {volumeSlider}
+              <button
+                type="button"
+                ref={mobileVolumeRef}
+                className="stream-player__btn stream-player__mobile-volume"
+                aria-label={t('player.volume')}
+                aria-expanded={panel === 'volume'}
+                aria-controls={panel === 'volume' ? panelId : undefined}
+                data-tv-back=""
+                onClick={() => setPanel(panel === 'volume' ? null : 'volume')}
+              >
+                {volumeIcon}
+              </button>
+            </div>
+            <button
+              type="button"
+              ref={settingsRef}
+              className="stream-player__btn"
+              aria-label={t('player.settings')}
+              title={t('player.settings')}
+              aria-expanded={settingsOpen}
+              aria-controls={settingsOpen ? panelId : undefined}
+              data-tv-back=""
+              onClick={() => setPanel(settingsOpen ? null : 'settings')}
+            >
+              <Settings size={17} />
+            </button>
+            <button
+              type="button"
+              ref={lockRef}
+              className="stream-player__btn"
+              aria-label={t('player.lock')}
+              title={t('player.lock')}
+              onClick={toggleLock}
+            >
+              <LockOpen size={17} />
+            </button>
+
+            <button type="button" className="stream-player__btn" aria-label={full ? t('player.exitFullscreen') : t('player.fullscreen')} onClick={toggleFull}>
+              {full ? <Minimize size={17} /> : <Maximize size={17} />}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {locked && (
+        <button
+          type="button"
+          ref={unlockRef}
+          className="stream-player__btn stream-player__unlock"
+          aria-label={t('player.unlock')}
+          title={t('player.unlock')}
+          onClick={toggleLock}
+        >
+          <Lock size={17} />
+        </button>
+      )}
+
+      {panel && !locked && !showGate && !showAd && !showError && (
+        <div
+          id={panelId}
+          ref={panelRef}
+          className="stream-player__panel"
+          data-panel={panel}
+          role="group"
+          aria-label={settingsTitle || t(panel === 'volume' ? 'player.volume' : 'player.settings')}
+        >
+          {panel === 'volume' ? (
+            <div className="stream-player__panel-volume">
+              <button
+                type="button"
+                className="stream-player__btn"
+                aria-label={muted ? t('player.unmute') : t('player.mute')}
+                onClick={() => setMuted(value => !value)}
+              >{volumeIcon}</button>
+              {volumeSlider}
+            </div>
+          ) : panel === 'settings' ? (
+            settingsItems.map(({ id, label, icon: Icon, available }) => (
+              <button
+                type="button"
+                key={id}
+                className="stream-player__menu-item"
+                disabled={!available}
+                onClick={() => setPanel(id)}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span>{label}</span>
+                {id === 'language' && audioTag ? <small>{audioTag === 'vostfr' ? 'VOSTFR' : 'VF'}</small> : null}
+                {id === 'resolution' ? <small>{qualityLabel}</small> : null}
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            ))
+          ) : (
+            <>
+              <button
+                type="button"
+                className="stream-player__menu-item stream-player__panel-back"
+                aria-label={t('player.backToSettings')}
+                onClick={() => setPanel('settings')}
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+                <span>{settingsTitle}</span>
+              </button>
+              {panel === 'language' && languageOptions.map(({ code, label }) => (
+                <button
+                  type="button" key={code}
+                  className={`stream-player__menu-item${audioLang === code ? ' is-active' : ''}`}
+                  aria-pressed={audioLang === code}
+                  onClick={() => {
+                    closePanel(true);
+                    if (code !== audioLang) onAudioLangChange?.(code);
+                  }}
+                >
+                  <span>{label}</span>
+                  {audioLang === code ? <Check size={13} /> : null}
+                </button>
+              ))}
+              {panel === 'providers' && (
+                <>
+                  {providers.map(entry => (
+                    <button
+                      type="button" key={entry.id}
+                      className={`stream-player__menu-item${entry.id === activeProvider ? ' is-active' : ''}`}
+                      aria-pressed={entry.id === activeProvider}
+                      onClick={() => {
+                        closePanel(true);
+                        if (entry.id !== activeProvider && onSelectProvider) void switchProvider(() => onSelectProvider(entry.id));
+                      }}
+                    >
+                      <span>{entry.label}</span>
+                      {entry.id === activeProvider ? <Check size={13} /> : null}
+                    </button>
+                  ))}
+                  {onSwitchProvider ? (
+                    <button
+                      type="button"
+                      className="stream-player__menu-item is-accent"
+                      disabled={switchingProvider}
+                      onClick={switchProvider}
+                    >
+                      <RefreshCw size={13} className={switchingProvider ? 'spin' : undefined} />
+                      <span>{t('player.findProvider')}</span>
+                    </button>
+                  ) : null}
+                </>
+              )}
+              {panel === 'subtitles' && (
+                <>
+                  <button
+                    type="button"
+                    className={`stream-player__menu-item${!activeSub ? ' is-active' : ''}`}
+                    aria-pressed={!activeSub}
+                    onClick={disableSubs}
+                  >
+                    <span>{t('player.disable')}</span>
+                    {!activeSub ? <Check size={13} /> : null}
+                  </button>
+                  {subLoading ? <p className="stream-player__menu-hint" role="status">{t('player.searchSubs')}</p> : null}
+                  {subError ? <p className="stream-player__menu-hint" role="status">{subError}</p> : null}
+                  {subList.map(sub => (
+                    <button
+                      type="button" key={`${sub.file_id}-${sub.language}`}
+                      className={`stream-player__menu-item${activeSub?.file_id === sub.file_id ? ' is-active' : ''}`}
+                      aria-pressed={activeSub?.file_id === sub.file_id}
+                      disabled={subLoading}
+                      onClick={() => applySub(sub)}
+                    >
+                      <span>{sub.label || sub.language}</span>
+                      <small>
+                        {sub.hearing_impaired ? 'SDH · ' : ''}
+                        {sub.ai_translated || sub.machine_translated ? 'IA · ' : ''}
+                        {(sub.downloads || 0) > 0 ? sub.downloads : ''}
+                      </small>
+                    </button>
+                  ))}
+                  {!subLoading && (subList.length > 0 || subError) ? (
+                    <button type="button" className="stream-player__menu-item is-accent" onClick={loadSubList}>
+                      {t('player.refresh')}
+                    </button>
+                  ) : null}
+                </>
+              )}
+              {panel === 'resolution' && (
+                <>
+                  {[{ label: t('player.auto'), level: -1 }, ...levels].map(({ label, level }) => (
+                    <button
+                      key={level} type="button"
+                      className={`stream-player__menu-item${quality === level ? ' is-active' : ''}`}
+                      aria-pressed={quality === level}
+                      onClick={() => applyQuality(level)}
+                    >
+                      <span>{label}</span>
+                      {quality === level ? <Check size={13} /> : null}
+                    </button>
+                  ))}
+                  {levels.length <= 1 ? <p className="stream-player__menu-hint">{t('player.qualityUnavailable')}</p> : null}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {flash && !locked ? (
+        <div className="stream-player__flash stream-player__flash--vol" role={flash.message ? 'status' : undefined} aria-hidden={flash.message ? undefined : true}>
+          {flash.volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
+          {flash.message ? <span>{flash.message}</span> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

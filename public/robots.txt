@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+
+# Sitemap
+Sitemap: https://kinora.com.co/sitemap.xml
+
+# Bloquear APIs y proxies (no indexar)
+Disallow: /api/
+
+# Salas privadas (llevan un token en la URL)
+Disallow: /sala/

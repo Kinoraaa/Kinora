@@ -1,0 +1,420 @@
+/* Logros: colores metálicos, medallones junto al nombre, tooltip y alerta
+   animada de «logro desbloqueado». */
+
+.ach-metal--pioneer      { --metal-highlight: #fff3a2; --metal-face: #ffc82f; --metal-edge: #b56904; --metal-glow: #ffd04c; }
+.ach-metal--veteran      { --metal-highlight: #c3f0ff; --metal-face: #51b8ff; --metal-edge: #1460c7; --metal-glow: #5cc2ff; }
+.ach-metal--mythic       { --metal-highlight: #f2caff; --metal-face: #c795ff; --metal-edge: #8140d9; --metal-glow: #c98cff; }
+/* El resto de logros recibe sus colores en línea desde MEDALS (lib/achievements). */
+
+/* Medallones junto al nombre --------------------------------------------- */
+
+.ach-medals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ach-medal {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ach-medal :is(img, .ach-svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px #0b122b80);
+  transition: filter 220ms ease;
+}
+
+/* Destello que cruza la medalla al pasar el cursor. */
+.ach-medal::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: linear-gradient(115deg, transparent 30%, #fffc 48%, transparent 62%) -40px 0 / 200% 100% no-repeat;
+  mix-blend-mode: overlay;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.ach-medal:is(:hover, :focus-visible) :is(img, .ach-svg) {
+  filter: drop-shadow(0 0 5px var(--metal-glow, #9cc4ff)) drop-shadow(0 0 12px color-mix(in srgb, var(--metal-glow, #9cc4ff) 65%, transparent)) brightness(1.12);
+}
+
+.ach-medal:is(:hover, :focus-visible) {
+  animation: ach-medal-hop 560ms cubic-bezier(.3, 1.5, .5, 1) both;
+  z-index: 1;
+}
+
+.ach-medal:is(:hover, :focus-visible)::after {
+  animation: ach-medal-shine 700ms ease-out 80ms both;
+}
+
+.ach-medal:focus-visible {
+  outline: 2px solid var(--metal-highlight, #fff);
+  outline-offset: 1px;
+}
+
+@keyframes ach-medal-hop {
+  0% { transform: none; }
+  35% { transform: translateY(-4px) scale(1.2) rotate(-9deg); }
+  65% { transform: translateY(-2px) scale(1.16) rotate(6deg); }
+  100% { transform: translateY(-2px) scale(1.16) rotate(0); }
+}
+
+@keyframes ach-medal-shine {
+  0% { opacity: 1; background-position: -40px 0; }
+  100% { opacity: 1; background-position: 40px 0; }
+}
+
+/* Tooltip (portal, posición fija) */
+.ach-tip {
+  position: fixed;
+  z-index: 2147483000;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 24px));
+  padding: 7px 11px 8px;
+  border: 1px solid color-mix(in srgb, var(--metal-highlight, #dbe7ff) 70%, transparent);
+  border-radius: 10px;
+  color: #eef4ff;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--metal-edge, #36517d) 55%, #0b1026), #0b1026f2);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--metal-glow, #9cc4ff) 45%, transparent), 0 10px 24px -10px #000c;
+  text-align: center;
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  animation: ach-tip-in 160ms ease-out both;
+}
+
+.ach-tip.is-below {
+  transform: translate(-50%, 0);
+}
+
+.ach-tip strong {
+  color: var(--metal-highlight, #fff);
+  font: italic 700 17px/1.1 'Cormorant Garamond', Georgia, serif;
+}
+
+.ach-tip small {
+  font: 800 11px/1 system-ui, sans-serif;
+  font-style: normal;
+  opacity: .8;
+}
+
+.ach-tip span {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  opacity: .82;
+}
+
+@keyframes ach-tip-in {
+  from { opacity: 0; margin-top: 4px; }
+  to { opacity: 1; margin-top: 0; }
+}
+
+.ach-tip.is-below {
+  animation-name: ach-tip-in-below;
+}
+
+@keyframes ach-tip-in-below {
+  from { opacity: 0; margin-top: -4px; }
+  to { opacity: 1; margin-top: 0; }
+}
+
+/* Placa metálica (la del antiguo panel de logros) ------------------------ */
+
+.ach-plate {
+  --metal-highlight: #e2ebff;
+  --metal-face: #88a9df;
+  --metal-edge: #36517d;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 80px;
+  padding: 8px 14px 8px 10px;
+  overflow: hidden;
+  border: 1px solid var(--metal-highlight);
+  border-radius: 12px;
+  color: #111529;
+  background:
+    linear-gradient(122deg, transparent 12%, #fff6 18%, #fff9 23%, transparent 32%),
+    linear-gradient(168deg, var(--metal-edge) 0%, var(--metal-face) 17%, var(--metal-highlight) 40%, var(--metal-face) 78%, var(--metal-edge) 100%);
+  box-shadow: inset 0 1px #fffc, inset 0 -2px #17082245, 0 4px 10px #0005;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.ach-toast[class*='ach-metal--'] .ach-plate {
+  --metal-highlight: inherit;
+  --metal-face: inherit;
+  --metal-edge: inherit;
+}
+
+.ach-metal--pioneer .ach-plate {
+  border-color: #fff0a7;
+  background:
+    linear-gradient(125deg, transparent 10%, #fff6 17%, #fff9 22%, transparent 34%),
+    linear-gradient(161deg, #c78006 0%, #ffc429 15%, #fff4a8 37%, #ffda53 58%, #efac09 85%, #b46a04 100%);
+  box-shadow: inset 0 1px #fffde3, inset 0 -2px #b8760c, 0 0 13px #ffd04c80, 0 4px 12px #0005;
+}
+
+.ach-plate:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.ach-plate__medal {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  aspect-ratio: 1;
+}
+
+.ach-plate__medal :is(img, .ach-svg) {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 3px 3px #16203969);
+}
+
+.ach-plate__text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ach-plate__text strong {
+  font: italic 700 25px/1.05 'Cormorant Garamond', Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+.ach-plate__text > span {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ach-plate__rank {
+  flex: none;
+  align-self: flex-start;
+  padding: 3px 7px;
+  border: 1px solid #fff7;
+  border-radius: 6px;
+  color: #fff3cf;
+  background: #20162ae8;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ach-plate__rank small {
+  opacity: .75;
+}
+
+.ach-plate__shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, #ffffffd9 48%, #fff0 60%) no-repeat;
+  background-size: 260% 100%;
+  background-position: 140% 0;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+/* Alerta «logro desbloqueado» -------------------------------------------- */
+
+.ach-toast-layer {
+  position: fixed;
+  inset: max(14px, env(safe-area-inset-top)) 0 auto;
+  z-index: 2147482000;
+  display: flex;
+  justify-content: center;
+  padding-inline: 12px;
+  pointer-events: none;
+}
+
+.ach-toast {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  width: min(430px, 100%);
+  padding: 8px 8px 9px;
+  border-radius: 17px;
+  background: linear-gradient(180deg, #121a3aee, #070b1ff2);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--metal-highlight, #dbe7ff) 38%, transparent),
+    0 0 0 0 var(--metal-glow, #9cc4ff),
+    0 22px 46px -18px #000d;
+  pointer-events: auto;
+  transform-origin: 50% 0;
+  animation:
+    ach-toast-in 720ms cubic-bezier(.2, 1.4, .4, 1) both,
+    ach-toast-glow 1.6s ease-out 520ms 2;
+}
+
+.ach-toast.is-leaving {
+  animation: ach-toast-out 520ms cubic-bezier(.6, 0, .8, .4) both;
+}
+
+.ach-toast__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 6px;
+  padding-inline-end: 34px;
+  color: var(--metal-highlight, #f3e6c7);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  animation: ach-fade-up 420ms ease-out 260ms both;
+}
+
+.ach-toast__close {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #dbe6ffcc;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ach-toast__close:is(:hover, :focus-visible) {
+  color: #fff;
+  background: #ffffff1f;
+}
+
+.ach-toast .ach-plate__medal :is(img, .ach-svg) {
+  animation: ach-medal-pop 820ms cubic-bezier(.25, 1.6, .45, 1) 240ms both;
+}
+
+.ach-toast .ach-plate__text {
+  animation: ach-text-in 520ms cubic-bezier(.2, .8, .2, 1) 420ms both;
+}
+
+.ach-toast .ach-plate__rank {
+  animation: ach-fade-up 400ms ease-out 760ms both;
+}
+
+.ach-toast .ach-plate__shine {
+  animation: ach-plate-shine 1.7s ease-in-out 700ms 2 both;
+}
+
+.ach-plate__burst {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 0;
+  height: 0;
+}
+
+.ach-plate__burst i {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--metal-highlight, #fff);
+  box-shadow: 0 0 8px var(--metal-glow, #fff);
+  opacity: 0;
+  transform: rotate(calc(var(--i) * 36deg)) translateX(0);
+  animation: ach-spark 900ms cubic-bezier(.1, .7, .3, 1) calc(420ms + var(--i) * 12ms) both;
+}
+
+@keyframes ach-toast-in {
+  0% { opacity: 0; transform: translateY(-130%) scale(.82); }
+  60% { opacity: 1; transform: translateY(6px) scale(1.03); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes ach-toast-out {
+  0% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-120%) scale(.92); }
+}
+
+@keyframes ach-toast-glow {
+  0% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--metal-highlight, #dbe7ff) 38%, transparent), 0 0 0 0 color-mix(in srgb, var(--metal-glow, #9cc4ff) 70%, transparent), 0 22px 46px -18px #000d; }
+  100% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--metal-highlight, #dbe7ff) 38%, transparent), 0 0 0 16px transparent, 0 22px 46px -18px #000d; }
+}
+
+@keyframes ach-medal-pop {
+  0% { opacity: 0; transform: scale(0) rotate(-200deg); }
+  65% { opacity: 1; transform: scale(1.22) rotate(14deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes ach-text-in {
+  from { opacity: 0; clip-path: inset(0 100% 0 0); transform: translateX(-8px); }
+  to { opacity: 1; clip-path: inset(0 0 0 0); transform: none; }
+}
+
+@keyframes ach-fade-up {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ach-plate-shine {
+  0% { background-position: 140% 0; }
+  60%, 100% { background-position: -40% 0; }
+}
+
+@keyframes ach-spark {
+  0% { opacity: 1; transform: rotate(calc(var(--i) * 36deg)) translateX(6px) scale(1); }
+  100% { opacity: 0; transform: rotate(calc(var(--i) * 36deg)) translateX(54px) scale(.3); }
+}
+
+@media (max-width: 480px) {
+  .ach-plate { min-height: 70px; gap: 10px; }
+  .ach-plate__medal { width: 52px; }
+  .ach-plate__text strong { font-size: 21px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ach-medal:is(:hover, :focus-visible),
+  .ach-medal:is(:hover, :focus-visible)::after,
+  .ach-toast .ach-plate__medal :is(img, .ach-svg),
+  .ach-toast .ach-plate__text,
+  .ach-toast .ach-plate__rank,
+  .ach-toast .ach-plate__shine,
+  .ach-toast__eyebrow,
+  .ach-plate__burst i {
+    animation: none;
+  }
+  .ach-toast { animation: ach-fade-up 200ms ease-out both; }
+  .ach-toast.is-leaving { animation: ach-toast-out 200ms linear both; }
+}

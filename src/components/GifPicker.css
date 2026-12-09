@@ -1,0 +1,108 @@
+.gif-picker {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 32px));
+  height: 360px;
+  padding: 8px;
+  border: 1px solid rgba(120, 160, 230, 0.22);
+  border-radius: 14px;
+  background: rgba(8, 15, 30, 0.98);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.gif-picker__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  border-radius: 10px;
+  background: rgba(4, 14, 44, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.18);
+  color: #8fb3ea;
+}
+
+.gif-picker__head input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  background: none;
+  color: #eaf2ff;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.gif-picker__head button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gif-picker__grid {
+  flex: 1;
+  margin-top: 8px;
+  overflow-y: auto;
+  columns: 2;
+  column-gap: 6px;
+}
+
+.gif-picker__grid button {
+  display: block;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(60, 90, 140, 0.25);
+  cursor: pointer;
+  break-inside: avoid;
+}
+
+.gif-picker__grid button:hover,
+.gif-picker__grid button:focus-visible {
+  outline: 2px solid #5fa2ff;
+}
+
+.gif-picker__grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gif-picker__state {
+  column-span: all;
+  margin: 40px 0;
+  color: rgba(180, 205, 240, 0.7);
+  font-size: 13px;
+  text-align: center;
+}
+
+.gif-picker__brand {
+  margin-top: 6px;
+  color: rgba(180, 205, 240, 0.5);
+  font-size: 10px;
+  text-align: right;
+}
+
+.gif-image {
+  display: block;
+  max-width: min(260px, 100%);
+  max-height: 220px;
+  margin-top: 6px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: rgba(60, 90, 140, 0.2);
+}

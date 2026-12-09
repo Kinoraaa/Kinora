@@ -1,0 +1,349 @@
+.sagas {
+  --saga-ink: #f4f7ff;
+  --saga-muted: #aabbdc;
+  width: min(1380px, 100%);
+  padding-block: clamp(18px, 3vw, 38px) clamp(38px, 6vw, 76px);
+}
+
+
+.sagas__banner {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-block-size: clamp(218px, 29vw, 348px);
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #7eaaff42;
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 76% 34%, #233c87 0%, #0a1537 67%);
+  box-shadow: 0 20px 42px #03092245;
+}
+
+/* Galería: portada baja con un muro inclinado de pósters de las sagas. */
+.sagas__banner--gallery { min-block-size: clamp(164px, 15vw, 212px); }
+
+.sagas__banner--gallery .sagas__banner-copy {
+  padding: clamp(20px, 2.8vw, 34px) clamp(22px, 4vw, 52px);
+}
+
+.sagas__banner.sagas__banner--gallery h1 { font-size: clamp(2.2rem, 4.4vw, 3.9rem); }
+
+.sagas__banner.sagas__banner--gallery p {
+  max-inline-size: 42ch;
+  margin-top: 10px;
+}
+
+.sagas__wall {
+  position: absolute;
+  z-index: -2;
+  inset-block-start: 50%;
+  inset-inline-end: -3%;
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 10px;
+  width: 70%;
+  transform: translateY(-50%) rotate(-7deg);
+}
+
+.sagas__wall img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 10px;
+  box-shadow: 0 10px 22px #02081f8c, 0 0 0 1px #ffffff14;
+}
+
+/* Ficha de saga: portada compacta, con el póster al lado del texto, para que
+   la lista sea la protagonista. */
+.sagas__banner--detail { min-block-size: clamp(196px, 20vw, 262px); }
+
+.sagas__banner--detail .sagas__banner-copy {
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 2.6vw, 34px);
+  padding: clamp(18px, 2.8vw, 34px) clamp(20px, 3.6vw, 46px);
+}
+
+.sagas__poster {
+  flex: none;
+  width: clamp(92px, 10.5vw, 146px);
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  box-shadow: 0 14px 30px #02081f99, 0 0 0 1px #ffffff1f;
+}
+
+.sagas__banner-text { min-width: 0; }
+
+.sagas__eyebrow {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--saga-accent, #b9d4ff);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sagas__banner.sagas__banner--detail h1 { font-size: clamp(1.9rem, 3.9vw, 3.4rem); }
+
+.sagas__banner.sagas__banner--detail p {
+  display: -webkit-box;
+  max-inline-size: 56ch;
+  margin-top: 10px;
+  overflow: hidden;
+  font-size: clamp(0.88rem, 1.2vw, 1rem);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sagas__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+
+.sagas__banner::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #070f2b 0%, #081335f0 24%, #0b163b56 66%, #08103229),
+    linear-gradient(0deg, #07112dd6 0%, transparent 54%);
+  content: '';
+}
+
+.sagas__banner-copy {
+  padding: clamp(26px, 5.5vw, 76px);
+}
+
+.sagas__banner h1 {
+  margin: 0;
+  max-inline-size: 17ch;
+  color: var(--saga-ink);
+  font-size: clamp(2.5rem, 6.1vw, 6rem);
+  font-weight: 850;
+  letter-spacing: -0.055em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.sagas__banner p {
+  max-inline-size: 38ch;
+  margin: 15px 0 0;
+  color: #d8e4fa;
+  font-size: clamp(0.94rem, 1.55vw, 1.13rem);
+  line-height: 1.55;
+}
+
+.sagas__grid {
+  --saga-columns: 5;
+  margin-block-start: clamp(19px, 2.8vw, 32px);
+}
+
+.sagas__grid .chroma-grid-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.sagas__grid .chroma-card {
+  flex: 0 0 calc((100% - (var(--saga-columns) - 1) * var(--chroma-gap)) / var(--saga-columns));
+}
+
+.sagas__grid .chroma-subtitle {
+  overflow: visible;
+  white-space: normal;
+}
+
+.sagas__back, .sagas__start {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px;
+  border-radius: 10px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.sagas__back {
+  margin-block: -8px 10px;
+  padding-inline: 9px;
+  color: #d1e1ff;
+  font-size: 0.88rem;
+}
+
+.sagas__start {
+  margin-top: 16px;
+  padding-inline: 17px;
+  background: linear-gradient(180deg, #f3f8ff, #b9d4ff);
+  box-shadow: 0 8px 28px #83baff35;
+  color: #102761;
+  font-size: 0.88rem;
+}
+
+.sagas__timeline {
+  max-inline-size: 1120px;
+  margin: clamp(18px, 2.6vw, 30px) auto 0;
+}
+
+/* Barra común a todas las sagas: título y conteo a la izquierda; orden,
+   continuidad y "Mostrar" siempre en el mismo sitio a la derecha. */
+.sagas__toolbar {
+  position: relative;
+  z-index: 5; /* el menú desplegable debe quedar sobre la lista */
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-block-end: 14px;
+  padding: 14px 16px;
+  border: 1px solid #829fff30;
+  border-radius: 16px;
+  background: #0a173c99;
+}
+
+.sagas__toolbar-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sagas__toolbar h2 {
+  margin: 0;
+  color: var(--saga-ink);
+  font-size: clamp(1.18rem, 2.2vw, 1.5rem);
+  line-height: 1.2;
+}
+
+.sagas__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  min-inline-size: 0;
+}
+
+.sagas__switch {
+  display: inline-flex;
+  gap: 3px;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid #829fff42;
+  border-radius: 12px;
+  background: #081637;
+}
+
+.sagas__switch button {
+  min-block-size: 34px;
+  padding: 4px 13px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #c5d5f5;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sagas__switch button[aria-pressed="true"] {
+  background: #263f7c;
+  box-shadow: inset 0 0 0 1px #9fbbff45;
+  color: #fff;
+}
+
+.sagas__select { width: 210px; }
+
+.sagas__select .browse__select-btn { height: 42px; font-size: 0.84rem; }
+
+.sagas__select .browse__select-btn:disabled { opacity: 0.6; cursor: default; }
+
+.sagas__count {
+  color: var(--saga-muted);
+  font-size: 0.82rem;
+}
+
+/* Filas de la lista más altas, con miniatura 16:9 grande. */
+.sagas__episodes.animated-list--episodes .animated-list__item {
+  gap: 16px;
+  min-block-size: 88px;
+  padding: 11px 18px 11px 11px;
+}
+
+.sagas__episodes.animated-list--episodes .animated-list__lead {
+  width: 120px;
+  height: 66px;
+  border-radius: 10px;
+}
+
+.sagas__episodes.animated-list--episodes .animated-list__title { font-size: 15.5px; }
+
+.sagas__episodes.animated-list--episodes .animated-list__description {
+  margin-top: 3px;
+  font-size: 12.5px;
+}
+
+.sagas__episodes.animated-list--episodes .animated-list__meta { font-size: 11.5px; }
+
+.sagas__episodes .animated-list__viewport:focus-visible {
+  outline: 2px solid #b8d6ff;
+  outline-offset: 2px;
+}
+.sagas__notice { margin: 18px 0; color: #d8e4fa; }
+
+.sagas__sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sagas :is(a, button, select):focus-visible {
+  outline: 2px solid #b8d6ff;
+  outline-offset: 3px;
+}
+
+[dir="rtl"] .sagas__back svg { transform: scaleX(-1); }
+
+@media (hover: hover) {
+  .sagas__switch button:hover, .sagas__back:hover { background-color: #8caff325; }
+  .sagas__start:hover { background: #fff; }
+}
+
+@media (max-width: 940px) {
+  .sagas__grid { --saga-columns: 3; }
+}
+
+@media (max-width: 600px) {
+  .sagas__grid { --saga-columns: 2; }
+  .sagas__banner { border-radius: 18px; }
+  .sagas__wall { width: 130%; opacity: 0.55; }
+  .sagas__banner::after {
+    background: linear-gradient(90deg, #07122ded, #0b163b61),
+      linear-gradient(0deg, #07112dec, transparent 80%);
+  }
+  .sagas__toolbar { align-items: stretch; flex-direction: column; }
+  .sagas__filters { display: grid; grid-template-columns: 1fr 1fr; }
+  .sagas__switch { grid-column: 1 / -1; }
+  .sagas__switch button { flex: 1; }
+  .sagas__select { width: auto; }
+  .sagas__banner--detail .sagas__banner-copy { align-items: flex-start; }
+  .sagas__poster { width: 84px; }
+  .sagas__episodes.animated-list--episodes .animated-list__item { gap: 12px; min-block-size: 74px; }
+  .sagas__episodes.animated-list--episodes .animated-list__lead { width: 92px; height: 52px; }
+  .sagas__episodes.animated-list--episodes .animated-list__title { font-size: 14px; }
+}
+
+@media (max-width: 365px) {
+  .sagas__filters { grid-template-columns: 1fr; }
+  .sagas__poster { display: none; }
+}

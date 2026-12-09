@@ -1,0 +1,62 @@
+/* Bio con Markdown */
+.md > * {
+  margin: 0;
+}
+
+.md .md__gap {
+  display: block;
+  height: 0.5em;
+}
+
+.md .md__h {
+  display: block;
+  margin: 2px 0;
+  font-size: 1.15em;
+  font-weight: 800;
+}
+
+.md .md__h1 {
+  font-size: 1.3em;
+}
+
+.md blockquote {
+  padding-left: 9px;
+  border-left: 3px solid color-mix(in srgb, var(--pf-a, #2f6bff) 70%, #fff);
+  color: rgba(225, 235, 255, 0.8);
+}
+
+.md ul,
+.md ol {
+  padding-left: 18px;
+}
+
+.md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.35);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.md__spoiler {
+  border-radius: 4px;
+  background: rgba(4, 10, 32, 0.9);
+  color: transparent;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.md__spoiler.is-shown {
+  background: rgba(200, 215, 255, 0.12);
+  color: inherit;
+  cursor: auto;
+}
+
+.md__spoiler:not(.is-shown) * {
+  color: transparent;
+}
+
+
+.md .md__spoiler:not(.is-shown):hover {
+  background: rgba(10, 20, 54, 0.9);
+}

@@ -1,0 +1,105 @@
+.roompanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+  background: rgba(16, 36, 88, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.16);
+  min-height: 0;
+  min-width: 0;
+}
+
+.roompanel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.roompanel__top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.roompanel__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(140, 190, 255, 0.3);
+  background: rgba(30, 62, 132, 0.45);
+  color: #cfe2ff;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.roompanel__copy:hover {
+  background: rgba(58, 104, 196, 0.6);
+}
+
+.roompanel__copy.is-copied {
+  border-color: rgba(62, 207, 142, 0.5);
+  color: #a8f0cd;
+}
+
+.roompanel__eyebrow {
+  margin: 0 0 2px;
+  min-width: 0;
+  color: #9cb6dc;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.roompanel__head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.roompanel__leave {
+  flex: none;
+}
+
+.roompanel__note {
+  margin: 0;
+  color: rgba(200, 216, 240, 0.7);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.roompanel__frame-wrap {
+  flex: 1;
+  min-height: 240px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0a1228;
+}
+
+.roompanel__frame {
+  width: 100%;
+  height: min(360px, 50vh);
+  border: 0;
+}
+
+.roompanel__empty {
+  padding: 18px;
+  border-radius: 14px;
+  background: rgba(8, 18, 48, 0.45);
+  color: rgba(200, 216, 240, 0.75);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.roompanel__empty p {
+  margin: 0;
+}

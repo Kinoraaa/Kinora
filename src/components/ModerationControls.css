@@ -1,0 +1,96 @@
+.mod__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(8, 18, 48, 0.55);
+}
+
+.mod__tabs button {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #9cb6dc;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mod__tabs button.is-on {
+  background: linear-gradient(135deg, #3d7bff, #2a55d6);
+  color: #fff;
+}
+
+.mod__error {
+  margin: 0 0 10px;
+  color: #ffb4b4;
+  font-size: 13px;
+}
+
+.mod__list {
+  flex: 1;
+  margin: 0 -8px;
+  padding: 0 8px 12px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 160, 255, 0.45) transparent;
+}
+
+.mod__list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.mod__list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(120, 160, 255, 0.45);
+}
+
+.mod__item {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(8, 18, 48, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.12);
+}
+
+.mod__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(120, 160, 255, 0.14);
+  color: #dce8ff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mod__btn:hover:not(:disabled) {
+  background: rgba(120, 160, 255, 0.26);
+}
+
+.mod__btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.mod__edit textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(8, 18, 48, 0.65);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.3);
+  color: #eaf2ff;
+  font: inherit;
+  font-size: 13.5px;
+  resize: vertical;
+}

@@ -1,0 +1,539 @@
+{
+  "_nota": "Inventario académico de fuentes de TV para Kinora. No son canales propios: cada entrada describe un proyecto de terceros (playlist M3U, proxy o extensión), su estado de verificación y sus repos. Los textos van en español e inglés porque la app los muestra según el idioma del visitante.",
+  "updated": "2026-11-06",
+  "categories": [
+    {
+      "id": "premium-us-uk",
+      "code": "A",
+      "verified": true,
+      "label": {
+        "es": "Premium US/UK + deporte mundial",
+        "en": "Premium US/UK + world sports"
+      },
+      "summary": {
+        "es": "Cadenas de Estados Unidos y Reino Unido más deporte internacional. Playlists M3U ya armadas con EPG; el CDN pide cabeceras propias y responde 403 sin ellas.",
+        "en": "US and UK networks plus international sports. Ready-made M3U playlists with EPG; the CDN requires its own headers and answers 403 without them."
+      },
+      "providers": [
+        {
+          "id": "daddylive",
+          "name": "DaddyLive",
+          "kind": "m3u",
+          "verified": true,
+          "coverage": [
+            "USA",
+            "UK",
+            "SPORTS",
+            "Canada",
+            "SPORTS MISC",
+            "Cartoon Network",
+            "HBO ×6",
+            "Discovery",
+            "NatGeo",
+            "Nat Geo Wild",
+            "TNT",
+            "TBS",
+            "SYFY",
+            "Showtime",
+            "Starz",
+            "AMC",
+            "History",
+            "Disney",
+            "ESPN 1/2",
+            "ESPNU",
+            "ESPN Deportes",
+            "Fox Sports 1/2",
+            "Fox Deportes",
+            "beIN",
+            "Sky Sports ×10",
+            "BT Sport 1-4",
+            "TSN 1-5",
+            "TUDN",
+            "NBA / NFL / MLB / NHL",
+            "WWE",
+            "Sky Cinema",
+            "BBC 1-4",
+            "ITV 1-4",
+            "Channel 4/5"
+          ],
+          "notes": {
+            "es": "Playlists M3U con EPG en cuatro formatos. El CDN exige el Referer del reproductor y un User-Agent móvil; sin las dos cabeceras devuelve 403. El catálogo de canales se publica en dlhd.so/24-7-channels.php.",
+            "en": "M3U playlists with EPG in four formats. The CDN requires the player Referer plus a mobile User-Agent; without both it returns 403. The channel catalogue is published at dlhd.so/24-7-channels.php."
+          },
+          "repos": [
+            {
+              "label": "aphrodite747/daddylive-m3u",
+              "url": "https://github.com/aphrodite747/daddylive-m3u",
+              "role": {
+                "es": "Playlists en 4 formatos + EPG",
+                "en": "Playlists in 4 formats + EPG"
+              }
+            },
+            {
+              "label": "ICEZOMBIE-m3u/Daddylive-m3u",
+              "url": "https://github.com/ICEZOMBIE-m3u/Daddylive-m3u",
+              "role": {
+                "es": "all_channels/links.m3u8",
+                "en": "all_channels/links.m3u8"
+              }
+            },
+            {
+              "label": "Josh9456/IPTV-m3u",
+              "url": "https://github.com/Josh9456/IPTV-m3u",
+              "role": {
+                "es": "Fork/mirror: úsalo si el principal cae",
+                "en": "Fork/mirror: use it when the main one is down"
+              }
+            },
+            {
+              "label": "bagol-adrn/IPTV-m3u_ddy",
+              "url": "https://github.com/bagol-adrn/IPTV-m3u_ddy",
+              "role": {
+                "es": "Fork/mirror de DaddyLive",
+                "en": "DaddyLive fork/mirror"
+              }
+            },
+            {
+              "label": "JHarding86/daddylive-m3u",
+              "url": "https://github.com/JHarding86/daddylive-m3u",
+              "role": {
+                "es": "Fork/mirror de DaddyLive",
+                "en": "DaddyLive fork/mirror"
+              }
+            },
+            {
+              "label": "gilbertlucas46/daddylive-m3u",
+              "url": "https://github.com/gilbertlucas46/daddylive-m3u",
+              "role": {
+                "es": "Fork/mirror de DaddyLive",
+                "en": "DaddyLive fork/mirror"
+              }
+            },
+            {
+              "label": "howdoyoudoooo/daddylive",
+              "url": "https://github.com/howdoyoudoooo/daddylive",
+              "role": {
+                "es": "Fork/mirror de DaddyLive",
+                "en": "DaddyLive fork/mirror"
+              }
+            },
+            {
+              "label": "bennschmidt/example-m3u",
+              "url": "https://github.com/bennschmidt/example-m3u",
+              "role": {
+                "es": "Origen de la plantilla que copian los forks",
+                "en": "Origin of the template the forks copy"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dtankdempse-proxy",
+          "name": "m3u-playlist-proxy",
+          "kind": "proxy",
+          "verified": true,
+          "coverage": [],
+          "notes": {
+            "es": "Proxy que añade al vuelo las cabeceras que el reproductor no manda. Sirve para cualquier lista con Referer obligatorio, no solo DaddyLive.",
+            "en": "Proxy that injects the headers the player does not send. Works with any playlist that demands a Referer, not just DaddyLive."
+          },
+          "repos": [
+            {
+              "label": "dtankdempse/m3u-playlist-proxy",
+              "url": "https://github.com/dtankdempse/m3u-playlist-proxy",
+              "role": {
+                "es": "Inyecta las cabeceras que el player no pone",
+                "en": "Injects the headers the player omits"
+              }
+            }
+          ]
+        },
+        {
+          "id": "stepdaddylivehd",
+          "name": "StepDaddyLiveHD",
+          "kind": "proxy",
+          "verified": true,
+          "coverage": [],
+          "notes": {
+            "es": "Proxy IPTV self-hosted ya montado, pensado como alternativa cuando la lista directa falla por cabeceras o por geobloqueo.",
+            "en": "Self-hosted IPTV proxy ready to run, meant as a fallback when the direct playlist fails on headers or geo-blocking."
+          },
+          "repos": [
+            {
+              "label": "gookie-dev/StepDaddyLiveHD",
+              "url": "https://github.com/gookie-dev/StepDaddyLiveHD",
+              "role": {
+                "es": "Proxy IPTV self-hosted ya montado",
+                "en": "Self-hosted IPTV proxy, ready to run"
+              }
+            }
+          ]
+        },
+        {
+          "id": "daddylive-resolver",
+          "name": "DaddyLive Stream Resolver",
+          "kind": "resolver",
+          "verified": true,
+          "coverage": [],
+          "notes": {
+            "es": "Proxy HLS con Referer, detección de playlist envenenada y desempaquetado de segmentos PNG/WebP. Es la pieza que hace reproducible el enlace cuando la lista entrega imagen en vez de TS.",
+            "en": "HLS proxy with Referer, poisoned-playlist detection and PNG/WebP segment unpacking. It is the piece that makes the link playable when the list serves an image instead of a TS segment."
+          },
+          "repos": [
+            {
+              "label": "Lunatic16/daddylive-stream-resolver",
+              "url": "https://github.com/Lunatic16/daddylive-stream-resolver",
+              "role": {
+                "es": "Resolvedor HLS con cabeceras y desempaquetado",
+                "en": "HLS resolver with headers and unpacking"
+              }
+            },
+            {
+              "label": "Lunatic16/dlhd-web",
+              "url": "https://github.com/Lunatic16/dlhd-web",
+              "role": {
+                "es": "Interfaz web sobre el mismo resolvedor",
+                "en": "Web front-end on top of the same resolver"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "premium-latino",
+      "code": "B",
+      "verified": false,
+      "label": {
+        "es": "Premium latino",
+        "en": "Latin American premium"
+      },
+      "summary": {
+        "es": "Señales de Latinoamérica, sobre todo deporte. El catálogo de slugs está verificado; falta fijar el formato de lista que se queda en Kinora.",
+        "en": "Latin American feeds, mostly sports. The slug catalogue is verified; the playlist format Kinora keeps is still to be locked."
+      },
+      "providers": [
+        {
+          "id": "matiasmontiveros",
+          "name": "matiasmontiveros/iptv",
+          "kind": "m3u",
+          "verified": true,
+          "coverage": [
+            "Win Plus (CO)",
+            "TNT Sports (CL)",
+            "TNT Sports (AR)",
+            "ESPN Premium",
+            "ESPN 1-7",
+            "DirecTV Sports",
+            "DSports 2",
+            "DSports+",
+            "Fox Sports 1-3",
+            "TyC Sports"
+          ],
+          "notes": {
+            "es": "Lista M3U sobre el proxy streamtp1.com/global1.php?stream=<slug>, con slugs estables. Los 17 canales del catálogo son los de arriba; es la base más limpia para la categoría latina.",
+            "en": "M3U list on the streamtp1.com/global1.php?stream=<slug> proxy with stable slugs. The catalogue's 17 channels are the ones above; it is the cleanest base for the Latin category."
+          },
+          "repos": [
+            {
+              "label": "matiasmontiveros/iptv",
+              "url": "https://github.com/matiasmontiveros/iptv",
+              "role": {
+                "es": "lista.m3u con los 17 slugs del catálogo",
+                "en": "lista.m3u with the catalogue's 17 slugs"
+              }
+            }
+          ]
+        },
+        {
+          "id": "pablopom",
+          "name": "PABLOPOM/m3u",
+          "kind": "m3u",
+          "verified": false,
+          "coverage": ["TELEVISION4", "Bloque de deportes", "Tubi (Fox Sports Español)"],
+          "notes": {
+            "es": "Aporta TELEVISION4, un bloque de deportes y Tubi como Fox Sports en español. Pendiente de comprobar canales y estabilidad.",
+            "en": "Adds TELEVISION4, a sports block and Tubi as Fox Sports in Spanish. Channels and stability still unchecked."
+          },
+          "repos": [
+            {
+              "label": "PABLOPOM/m3u",
+              "url": "https://github.com/PABLOPOM/m3u",
+              "role": {
+                "es": "Deportes + Tubi, por verificar",
+                "en": "Sports + Tubi, to be verified"
+              }
+            }
+          ]
+        },
+        {
+          "id": "carneromedina",
+          "name": "carneromedina59-byte/lista-m3u",
+          "kind": "m3u",
+          "verified": false,
+          "coverage": ["Canales nacionales MX"],
+          "notes": {
+            "es": "Canales nacionales de México con actualización automática. Falta validar cuántos siguen vivos y si el orden es estable entre versiones.",
+            "en": "Mexican national channels with automatic updates. Still to validate how many are alive and whether the ordering is stable between versions."
+          },
+          "repos": [
+            {
+              "label": "carneromedina59-byte/lista-m3u",
+              "url": "https://github.com/carneromedina59-byte/lista-m3u",
+              "role": {
+                "es": "Canales MX auto-actualizados",
+                "en": "Self-updating MX channels"
+              }
+            }
+          ]
+        },
+        {
+          "id": "dmelenendez",
+          "name": "dmelenendez11/lista-canales-m3u",
+          "kind": "m3u",
+          "verified": false,
+          "coverage": ["Español", "Internacional"],
+          "notes": {
+            "es": "Lista español + internacional. La ruta main/lista.m3u da 404: el archivo vive con otro nombre, hay que resolverlo antes de enlazarlo.",
+            "en": "Spanish + international list. The main/lista.m3u path returns 404: the file lives under another name and must be resolved before linking it."
+          },
+          "repos": [
+            {
+              "label": "dmelenendez11/lista-canales-m3u",
+              "url": "https://github.com/dmelenendez11/lista-canales-m3u",
+              "role": {
+                "es": "Español + internacional (ruta por corregir)",
+                "en": "Spanish + international (path to fix)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "krashtv",
+          "name": "krashtv/iptv",
+          "kind": "m3u",
+          "verified": false,
+          "coverage": ["Chile (m3u.cl)"],
+          "notes": {
+            "es": "Lista chilena apoyada en m3u.cl. Útil para completar el cono sur junto a TNT Sports CL y DSports.",
+            "en": "Chilean list backed by m3u.cl. Useful to complete the southern cone next to TNT Sports CL and DSports."
+          },
+          "repos": [
+            {
+              "label": "krashtv/iptv",
+              "url": "https://github.com/krashtv/iptv",
+              "role": {
+                "es": "Chile (m3u.cl)",
+                "en": "Chile (m3u.cl)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "mametchikitty",
+          "name": "mametchikitty/Listas-IPTV",
+          "kind": "m3u",
+          "verified": false,
+          "coverage": ["Variedad en español"],
+          "notes": {
+            "es": "Varias listas en español mezcladas. Sirve como cantera para probar canales sueltos antes de fijar el catálogo definitivo.",
+            "en": "Several Spanish lists bundled together. Useful as a quarry to test single channels before locking the final catalogue."
+          },
+          "repos": [
+            {
+              "label": "mametchikitty/Listas-IPTV",
+              "url": "https://github.com/mametchikitty/Listas-IPTV",
+              "role": {
+                "es": "Variedad de listas ES",
+                "en": "Variety of ES lists"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cloudstream-es",
+      "code": "C",
+      "verified": false,
+      "label": {
+        "es": "CloudStream (ES)",
+        "en": "CloudStream (ES)"
+      },
+      "summary": {
+        "es": "Donde está el latino que no aparece en M3U. No son listas: son extensiones con sitio y extractor, así que cada canal hay que resolverlo a m3u8. Es la única vía para Warner TV, NatGeo Latino o Cartoon Network ES.",
+        "en": "Where the Latin feed missing from M3U lives. These are not playlists but extensions with a site and an extractor, so every channel has to be resolved to m3u8. It is the only route for Warner TV, NatGeo Latino or Cartoon Network ES."
+      },
+      "providers": [
+        {
+          "id": "storm-ext",
+          "name": "storm-ext",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Latino", "Canales en vivo", "Deportes"],
+          "notes": {
+            "es": "Extensión latina con canales en vivo y deportes; el repo trabaja en la rama builds.",
+            "en": "Latin extension with live channels and sports; the repo ships from the builds branch."
+          },
+          "repos": [
+            {
+              "label": "redblacker8/storm-ext",
+              "url": "https://github.com/redblacker8/storm-ext",
+              "role": {
+                "es": "Latino con vivo y deportes (rama builds)",
+                "en": "Latin with live and sports (builds branch)"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cs-karma",
+          "name": "cs-Karma",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Sitios latinos"],
+          "notes": {
+            "es": "Conjunto de sitios latinos empaquetados como extensión. Sirve para comparar extractores entre sí.",
+            "en": "Bundle of Latin sites packaged as an extension. Useful to compare extractors against each other."
+          },
+          "repos": [
+            {
+              "label": "Kraptor123/cs-Karma",
+              "url": "https://github.com/Kraptor123/cs-Karma",
+              "role": {
+                "es": "Sitios latinos",
+                "en": "Latin sites"
+              }
+            }
+          ]
+        },
+        {
+          "id": "hackstore",
+          "name": "Hackstore CloudStream",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Latino", "Castellano", "Subtitulado"],
+          "notes": {
+            "es": "Catálogo enorme en español con tres variantes de audio. Es la extensión con más volumen de la categoría.",
+            "en": "Huge Spanish catalogue with three audio variants. It is the highest-volume extension in the category."
+          },
+          "repos": [
+            {
+              "label": "eagleblue2024-pixel/hackstore-cloudstream",
+              "url": "https://github.com/eagleblue2024-pixel/hackstore-cloudstream",
+              "role": {
+                "es": "Catálogo enorme ES",
+                "en": "Huge ES catalogue"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cncverse",
+          "name": "CNCVerse",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Netflix", "Disney+", "Prime Video", "Live TV", "Deportes"],
+          "notes": {
+            "es": "Extensión basada en Netmirror: suma las tres plataformas grandes más vivo y deportes en una sola entrada.",
+            "en": "Netmirror-based extension: adds the three big platforms plus live TV and sports in a single entry."
+          },
+          "repos": [
+            {
+              "label": "NivinCNC/CNCVerse-Cloud-Stream-Extension",
+              "url": "https://github.com/NivinCNC/CNCVerse-Cloud-Stream-Extension",
+              "role": {
+                "es": "Netmirror + vivo y deportes",
+                "en": "Netmirror + live and sports"
+              }
+            }
+          ]
+        },
+        {
+          "id": "espanol-extension",
+          "name": "Cloudstream Español",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Español"],
+          "notes": {
+            "es": "Extensión española sencilla, buena para entender la estructura mínima de un plugin antes de escribir uno propio.",
+            "en": "Plain Spanish extension, good to understand the minimal plugin structure before writing your own."
+          },
+          "repos": [
+            {
+              "label": "Larh8247/cloudstream-extension-espanol",
+              "url": "https://github.com/Larh8247/cloudstream-extension-espanol",
+              "role": {
+                "es": "Extensión ES",
+                "en": "ES extension"
+              }
+            }
+          ]
+        },
+        {
+          "id": "admknight",
+          "name": "CloudstreamExtensions",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Mega-repo", "Deduplicación", "Health check"],
+          "notes": {
+            "es": "Mega-repo con deduplicación y comprobación de salud: sirve para saber qué extensión sigue viva sin probarlas una por una.",
+            "en": "Mega-repo with deduplication and health checks: it tells which extension is still alive without testing them one by one."
+          },
+          "repos": [
+            {
+              "label": "admknight/CloudstreamExtensions",
+              "url": "https://github.com/admknight/CloudstreamExtensions",
+              "role": {
+                "es": "Mega-repo con deduplicación y health check",
+                "en": "Mega-repo with dedupe and health check"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cs-repos",
+          "name": "cs-repos",
+          "kind": "index",
+          "verified": true,
+          "coverage": ["Índice oficial"],
+          "notes": {
+            "es": "Índice oficial de repos de CloudStream: el punto de partida real para no perseguir mirrors muertos.",
+            "en": "Official CloudStream repo index: the real starting point so you stop chasing dead mirrors."
+          },
+          "repos": [
+            {
+              "label": "recloudstream/cs-repos",
+              "url": "https://github.com/recloudstream/cs-repos",
+              "role": {
+                "es": "Índice oficial de repos",
+                "en": "Official repo index"
+              }
+            }
+          ]
+        },
+        {
+          "id": "kino-latino",
+          "name": "Kino Latino",
+          "kind": "extension",
+          "verified": false,
+          "coverage": ["Latino"],
+          "notes": {
+            "es": "Plugin Kino centrado en latino. Interesante para la tesis porque replica el modelo de catálogo por plugin.",
+            "en": "Kino plugin focused on Latin content. Interesting for the thesis because it mirrors the per-plugin catalogue model."
+          },
+          "repos": [
+            {
+              "label": "xuper-plugin/kino-plugin-latino",
+              "url": "https://github.com/xuper-plugin/kino-plugin-latino",
+              "role": {
+                "es": "Plugin Kino (latino)",
+                "en": "Kino plugin (Latin)"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

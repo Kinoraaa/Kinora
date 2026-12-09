@@ -1,0 +1,65 @@
+.history.view {
+  padding-bottom: 4rem;
+}
+
+.history__head {
+  margin-bottom: 1.75rem;
+}
+
+.history__title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.history__title {
+  margin: 0.15rem 0 0;
+  font-size: clamp(1.6rem, 3vw, 2.1rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #f2f6ff;
+}
+
+.history__clear {
+  border: 0;
+  background: transparent;
+  color: rgba(180, 200, 230, 0.55);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  transition: color 160ms ease, background 160ms ease;
+}
+
+.history__clear:hover {
+  color: rgba(220, 235, 255, 0.9);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Banner del historial: panel ancho y centrado, sin competir con las filas */
+.history__promo {
+  max-width: 760px;
+  margin: 0 auto 1.5rem;
+}
+
+.history__section {
+  margin-top: 1.75rem;
+}
+
+.history__section-title {
+  margin: 0 0 0.85rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(200, 215, 240, 0.72);
+}
+
+.history__empty {
+  padding: 3rem 0;
+  text-align: center;
+  color: rgba(180, 200, 230, 0.5);
+  font-size: 0.95rem;
+}

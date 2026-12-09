@@ -1,0 +1,237 @@
+.roommodal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.roommodal__backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(4, 10, 28, 0.72);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.roommodal__card {
+  position: relative;
+  width: min(440px, 100%);
+  padding: 22px 22px 20px;
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgba(28, 52, 110, 0.94), rgba(12, 24, 58, 0.96));
+  box-shadow:
+    inset 0 0 0 1px rgba(150, 195, 255, 0.22),
+    0 28px 60px -24px rgba(0, 0, 0, 0.85);
+  color: #eaf2ff;
+}
+
+.roommodal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.roommodal__eyebrow {
+  margin: 0 0 4px;
+  color: #9cb6dc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.roommodal__head h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+}
+
+.roommodal__close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(120, 160, 255, 0.12);
+  color: #dce8ff;
+  cursor: pointer;
+}
+
+.roommodal__lead {
+  margin: 0 0 16px;
+  color: rgba(220, 232, 255, 0.78);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.roommodal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9cb6dc;
+}
+
+.roommodal__field input {
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(8, 18, 48, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.2);
+  color: #eaf2ff;
+  font: inherit;
+  font-weight: 500;
+}
+
+.roommodal__hint {
+  margin: 0 0 14px;
+  color: rgba(180, 200, 230, 0.65);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.roommodal__error {
+  margin: 0 0 10px;
+  color: #ffb4b4;
+  font-size: 13px;
+}
+
+.roommodal__cta {
+  width: 100%;
+  justify-content: center;
+}
+
+.roommodal__spin {
+  animation: room-spin 0.9s linear infinite;
+}
+
+@keyframes room-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.roommodal__linkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(8, 18, 48, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.18);
+  color: #9cb6dc;
+  word-break: break-all;
+}
+
+.roommodal__linkbox code {
+  flex: 1;
+  color: #eaf2ff;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.roommodal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.roommodal__actions .btn {
+  flex: 1 1 140px;
+  justify-content: center;
+}
+
+.roommodal__meta {
+  margin: 0;
+  color: rgba(180, 200, 230, 0.7);
+  font-size: 12px;
+}
+.roommodal__or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 10px;
+  color: #9cb6dc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.roommodal__or::before,
+.roommodal__or::after {
+  flex: 1;
+  height: 1px;
+  background: rgba(140, 190, 255, 0.2);
+  content: '';
+}
+
+.roommodal__join {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.roommodal__join input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(8, 18, 48, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.2);
+  color: #eaf2ff;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.roommodal__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(8, 18, 48, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.28);
+}
+
+.roommodal__code-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: #9cb6dc;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.roommodal__code strong {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 22px;
+  letter-spacing: 0.16em;
+}
+
+.roommodal__code-copy {
+  flex: none;
+}
+
+.roommodal__code + .roommodal__hint {
+  margin: 8px 0 0;
+}

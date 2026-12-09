@@ -1,0 +1,8 @@
+requests>=2.31.0
+urllib3>=2.0.0
+curl_cffi>=0.7.0
+python-dotenv>=1.0.0
+cryptography>=41.0.0
+charset-normalizer>=3.0.0
+# Portadas Open Graph (logo + degradado sobre la imagen del título/canal).
+Pillow>=10.1.0

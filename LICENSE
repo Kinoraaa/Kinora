@@ -1,0 +1,79 @@
+Kinora — licencia dividida / split license
+==========================================
+
+Este repositorio contiene partes con licencias distintas.
+This repository contains parts under different licenses.
+
+1. streams/ — MIT
+-----------------
+
+Todo lo que está dentro de la carpeta `streams/` (proveedores de streams, motor de
+resolución, matching de títulos y módulos relacionados) se publica bajo la licencia MIT
+que aparece al final de este archivo.
+
+Everything inside the `streams/` directory is released under the MIT License below.
+
+2. Marca y diseño — todos los derechos reservados / all rights reserved
+-----------------------------------------------------------------------
+
+El nombre «Kinora», el logo, la identidad visual y el diseño de la interfaz (incluidos
+`src/`, las hojas de estilo, `index.html`, `privacy.html`, `terms.html`, `auth/` y
+`public/`) son propiedad de Kinora. No se concede ninguna licencia para usarlos, copiarlos,
+modificarlos ni distribuirlos, ni para crear sitios o aplicaciones que imiten su aspecto.
+
+The Kinora name, logo, visual identity and user-interface design (including `src/`,
+stylesheets, `index.html`, `privacy.html`, `terms.html`, `auth/` and `public/`) are
+proprietary. No license is granted to use, copy, modify or distribute them, or to build
+sites or apps that imitate their look and feel.
+
+3. Resto del código — todos los derechos reservados / all rights reserved
+-------------------------------------------------------------------------
+
+Los demás archivos (por ejemplo `server.py`, `web/`, `worker/`, `scripts/`, `deploy/`,
+`tests/` y `data/`) se publican para que puedan leerse, auditarse y para recibir
+contribuciones a Kinora. Salvo lo que permita la ley, no se concede licencia para
+reutilizarlos en otros proyectos sin autorización escrita.
+
+All other files (for example `server.py`, `web/`, `worker/`, `scripts/`, `deploy/`,
+`tests/` and `data/`) are published so they can be read, audited and improved through
+contributions to Kinora. Except as permitted by law, no license is granted to reuse them
+in other projects without written permission.
+
+4. Contribuciones / contributions
+---------------------------------
+
+Al enviar una contribución a `streams/` aceptas publicarla bajo la licencia MIT. Al enviar
+una contribución a cualquier otra parte del repositorio concedes a Kinora una licencia
+perpetua, mundial, gratuita y no exclusiva para usarla, modificarla y distribuirla como
+parte de Kinora.
+
+By contributing to `streams/` you agree to license your contribution under the MIT
+License. By contributing to any other part of the repository you grant Kinora a
+perpetual, worldwide, royalty-free, non-exclusive license to use, modify and distribute it
+as part of Kinora.
+
+Contacto / contact: contact@kinora.com.co
+
+
+MIT License (aplica solo a / applies only to `streams/`)
+--------------------------------------------------------
+
+Copyright (c) 2026 Kinora
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -1,0 +1,47 @@
+# Dependencias
+node_modules/
+
+# Variables locales (nunca subir secretos)
+.env
+.env.*
+!.env.example
+
+# Producción / Compilación
+dist/
+build/
+
+# Base de datos local de comentarios
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/stream-provider-stats.json
+data/stream-provider-stats.json.tmp
+data/pluto-channels.json
+
+# Archivos del sistema operativo o editores
+.DS_Store
+.vscode/
+.git/
+
+# freebuff
+.freebuff/
+
+ads/
+
+# Byte-compiled / optimized / DLL files
+__pycache__/*
+*.py[cod]
+*$py.class
+
+# Notas y configuración de asistentes de IA (solo locales, no se publican)
+CLAUDE.md
+.ai/
+.claude/
+.codex/
+
+# Diseños y recursos en preparación
+card-designs/
+
+data/cf_clearance.json
+# Semilla del portal XuperTV (credencial de sesión, nunca al repo)
+data/xuper_seeds.json

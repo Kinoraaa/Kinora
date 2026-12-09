@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bell, CheckCheck, Trophy } from 'lucide-react';
+import { useAuth } from '../lib/auth';
+import { openProfile } from '../lib/profile';
+import { useT } from '../i18n';
+import { useRelativeTime } from '../lib/relativeTime';
+import { APP_RELEASE_PUBLISHED, openAppDownloads } from '../lib/appDownloads';
+import { CELEBRATE_EVENT, CHECK_EVENT } from '../lib/achievements';
+import { internalPath, navigateInternal, openFeedback } from '../lib/announcements';
+import AnnouncementNotice from './AnnouncementNotice';
+import DownloadNotice from './DownloadNotice';
+import './NotificationBell.css';
+
+const POLL_MS = 45000;
+
+export default function NotificationBell({ onOpen }) {
+  const t = useT();
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const rootRef = useRef(null);
+  const markedRef = useRef(new Set());
+
+  const relative = useRelativeTime();
+
+  const load = useCallback(async () => {
+    if (!user) {
+      setItems([]);
+      setUnread(0);
+      return;
+    }
+    try {
+      const response = await fetch('/api/notifications', { cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!data?.ok) return;
+      setItems(Array.isArray(data.items) ? data.items : []);
+      setUnread(Number(data.unread) || 0);
+      if (Array.isArray(data.celebrate) && data.celebrate.length) {
+        window.dispatchEvent(new CustomEvent(CELEBRATE_EVENT, { detail: data.celebrate }));
+      }
+    } catch {
+      /* sin red: la campana conserva lo último que vio */
+    }
+  }, [user]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) load();
+    }, POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener(APP_RELEASE_PUBLISHED, load);
+    window.addEventListener(CHECK_EVENT, load);
+    return () => {
+      window.removeEventListener(CHECK_EVENT, load);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener(APP_RELEASE_PUBLISHED, load);
+    };
+  }, [user, load]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    load();
+    const onPointer = event => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKey = event => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, load]);
+
+  if (!user) return null;
+
+  const markAll = () => {
+    setUnread(0);
+    setItems(current => current.map(item => ({ ...item, read: true })));
+    fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+      credentials: 'same-origin',
+    }).catch(() => {});
+  };
+
+  const markRead = item => {
+    // El clic de un botón también llega a la tarjeta: solo cuenta una vez.
+    if (item.read || markedRef.current.has(item.id)) return;
+    markedRef.current.add(item.id);
+    setItems(current => current.map(entry => (entry.id === item.id ? { ...entry, read: true } : entry)));
+    setUnread(current => Math.max(0, current - 1));
+    fetch('/api/notifications/read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [item.id] }),
+      credentials: 'same-origin',
+    }).catch(() => {});
+  };
+
+  const openItem = (item, action = '') => {
+    setOpen(false);
+    markRead(item);
+    if (item.kind === 'achievement') {
+      openProfile({ me: true, achievements: true });
+      return;
+    }
+    if (item.kind === 'app_release') {
+      openAppDownloads();
+      return;
+    }
+    if (item.kind === 'announcement') {
+      if (action === 'feedback') openFeedback();
+      else if (action === 'link') navigateInternal(item.link);
+      return;
+    }
+    const match = /^(movie|tv):(\d+)(?::(\d+):(\d+))?$/.exec(item.title_key || '');
+    if (!match || !onOpen) return;
+    const media = match[1];
+    onOpen({
+      id: Number(match[2]),
+      media,
+      kind: media,
+      season: match[3] ? Number(match[3]) : undefined,
+      episode: match[4] ? Number(match[4]) : undefined,
+    });
+  };
+
+  return (
+    <div className="nbell" ref={rootRef}>
+      <button
+        type="button"
+        className="topbar__icon"
+        onClick={() => setOpen(value => !value)}
+        aria-label={t('notifications.title')}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-tv-back=""
+        title={t('notifications.title')}
+      >
+        <Bell size={18} />
+        {unread > 0 ? <span className="topbar__count">{unread > 9 ? '9+' : unread}</span> : null}
+      </button>
+
+      {open ? (
+        <div className="nbell__panel" role="dialog" aria-label={t('notifications.title')}>
+          <header className="nbell__head">
+            <strong>{t('notifications.title')}</strong>
+            {unread > 0 ? (
+              <button type="button" className="nbell__mark" onClick={markAll}>
+                <CheckCheck size={13} />
+                {t('notifications.markAll')}
+              </button>
+            ) : null}
+          </header>
+
+          {items.length ? (
+            <ul className="nbell__list">
+              {items.map(item => item.kind === 'app_release' ? (
+                <li key={item.id} className="nbell__release" data-unread={item.read ? undefined : ''}>
+                  <DownloadNotice
+                    platform={item.platform}
+                    message={item.snippet}
+                    time={relative(item.created_at)}
+                    onOpen={() => openItem(item)}
+                  />
+                </li>
+              ) : item.kind === 'announcement' ? (
+                // Leerlo (clic en la tarjeta o en «Mostrar más») lo marca como leído sin cerrar la campana.
+                <li key={item.id} className="nbell__release" data-unread={item.read ? undefined : ''}
+                  onClick={() => markRead(item)}>
+                  <AnnouncementNotice
+                    kind={item.announcement}
+                    title={item.title}
+                    message={item.snippet}
+                    link={internalPath(item.link)}
+                    time={relative(item.created_at)}
+                    onFeedback={() => openItem(item, 'feedback')}
+                    onLink={() => openItem(item, 'link')}
+                  />
+                </li>
+              ) : (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="nbell__item"
+                    data-unread={item.read ? undefined : ''}
+                    onClick={() => openItem(item)}
+                  >
+                    <span className="nbell__avatar" aria-hidden="true">
+                      {item.kind === 'achievement' ? (
+                        <Trophy size={15} />
+                      ) : item.actor?.avatar ? (
+                        <img src={item.actor.avatar} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                      ) : (
+                        String(item.actor?.name || 'K').slice(0, 1).toUpperCase()
+                      )}
+                    </span>
+                    <span className="nbell__copy">
+                      <strong>{item.kind === 'achievement'
+                        ? t('notifications.achievement', { name: t(`profile.badges.${item.achievement}`) })
+                        : t(item.kind === 'mention' ? 'notifications.mention' : 'notifications.reply', {
+                            name: item.actor?.name || 'Kinora'
+                          })}</strong>
+                      {item.snippet ? <span className="nbell__snippet">{item.snippet}</span> : null}
+                      <span className="nbell__time">{relative(item.created_at)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="nbell__empty">{t('notifications.empty')}</p>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}

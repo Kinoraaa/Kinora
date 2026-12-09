@@ -1,0 +1,459 @@
+"""Permisos opacos de reproducción, vinculados al navegador, red y sesión."""
+
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from hashlib import sha256
+import hmac
+from http.cookies import CookieError, SimpleCookie
+from ipaddress import IPv6Address, ip_address, ip_network
+import os
+import re
+import secrets
+from threading import Lock
+import time
+from urllib.parse import urlencode, urlsplit
+
+
+_COOKIE = "kinora_media"
+_VISIT_COOKIE = "kinora_media_visit"
+_VISIT_SECONDS = 24 * 3600
+_COOKIE_KEY = secrets.token_bytes(32)
+# Ventana para estrenar el permiso con la primera petición del player.
+# 60 s se quedaba corto: si el navegador insistía con la URL directa (hls.js
+# reintenta el manifiesto) o el usuario volvía a un proveedor ya cargado, el
+# proxy contestaba 403 playback_expired aunque el stream existiera. El permiso
+# sigue atado a navegador, red y origen, así que alargar la ventana no lo
+# comparte con nadie.
+START_SECONDS = 300
+_IDLE_SECONDS = 15 * 60
+MAX_AGE_SECONDS = 8 * 60 * 60
+LIVE_LINK_SECONDS = 120
+MAX_SOURCES = 16
+_MAX_GRANTS = 8192
+_ACTIVE_DEVICE_SECONDS = 90
+_LIMITS = {"manifest": (8, 30), "segment": (96, 360), "download": (4, 12)}
+_CHALLENGE_SECONDS = 60
+_GUEST_LIMIT = 3
+_COOKIE_SECONDS = 90 * 86400
+_grants = OrderedDict()
+_challenges = OrderedDict()
+_titles_by_network = OrderedDict()
+_lock = Lock()
+
+
+@dataclass
+class Playback:
+    browser: str
+    network: str
+    origin: str
+    user_id: str
+    session: str
+    kind: str
+    sources: tuple
+    until: float
+    expires: float
+    activate_until: float
+    active: bool = False
+    last_seen: float = 0
+    limits: dict = field(default_factory=dict)
+    other_networks: set = field(default_factory=set)
+
+
+def client_network(ip):
+    try:
+        address = ip_address(ip)
+    except ValueError:
+        return ""
+    if isinstance(address, IPv6Address):
+        if address.ipv4_mapped is not None:
+            return str(address.ipv4_mapped)
+        return str(ip_network((address, 64), strict=False))
+    return str(address)
+
+
+def _bound_network(ip):
+    bind_ip = os.environ.get("KINORA_BIND_PLAYBACK_IP", "1").strip().lower() not in ("0", "false", "no", "off")
+    return client_network(ip) if bind_ip else ""
+
+
+def _digest(value):
+    return hmac.digest(_COOKIE_KEY, value.encode("utf-8"), "sha256").hex()
+
+
+def _cookie_signature(browser, network, expires="", *, purpose="media-cookie"):
+    secret = os.environ.get("STREAM_SIGN_KEY", "").encode("utf-8") or _COOKIE_KEY
+    return hmac.digest(secret, f"{purpose}\n{browser}\n{network}\n{expires}".encode(), "sha256").hex()
+
+
+def _cookies(headers):
+    try:
+        return SimpleCookie(headers.get("Cookie", ""))
+    except CookieError:
+        return {}
+
+
+def _browser(cookies, network):
+    value = cookies[_COOKIE].value if _COOKIE in cookies else ""
+    if re.fullmatch(r"[0-9a-f]{48}\.[0-9]{10}\.[0-9a-f]{64}", value):
+        browser, expires, signature = value.split(".")
+        if int(expires) > time.time() and hmac.compare_digest(signature, _cookie_signature(browser, network, expires)):
+            return browser
+    return ""
+
+
+def browser_id(headers, *, ip):
+    return _browser(_cookies(headers), _bound_network(ip))
+
+
+def has_document_visit(headers, *, ip, origin):
+    cookies = _cookies(headers)
+    value = cookies[_VISIT_COOKIE].value if _VISIT_COOKIE in cookies else ""
+    if not origin or not re.fullmatch(r"[0-9a-f]{48}\.[0-9]{10}\.[0-9a-f]{64}", value):
+        return False
+    visitor, expires, signature = value.split(".")
+    if int(expires) <= time.time():
+        return False
+    expected = _cookie_signature(visitor, _bound_network(ip), expires, purpose=f"media-visit:{origin}")
+    return hmac.compare_digest(signature, expected)
+
+
+def document_visit_cookie(headers, *, ip, origin):
+    if not origin or headers.get("Sec-Fetch-Mode") != "navigate" or headers.get("Sec-Fetch-Dest") != "document":
+        return None
+    if has_document_visit(headers, ip=ip, origin=origin):
+        return None
+    visitor = secrets.token_hex(24)
+    expires = str(int(time.time()) + _VISIT_SECONDS)
+    signature = _cookie_signature(visitor, _bound_network(ip), expires, purpose=f"media-visit:{origin}")
+    return (f"{_VISIT_COOKIE}={visitor}.{expires}.{signature}; Path=/; HttpOnly; Secure; "
+            f"SameSite=Lax; Max-Age={_VISIT_SECONDS}")
+
+
+def _session_fingerprint(cookies):
+    from streams.auth_session import COOKIE_NAME
+
+    return _digest(cookies[COOKIE_NAME].value) if COOKIE_NAME in cookies else ""
+
+
+def renewal_binding(headers, *, browser, ip, origin, user_id):
+    session = _session_fingerprint(_cookies(headers)) if user_id else ""
+    return (browser, client_network(ip), origin, user_id, session)
+
+
+def request_origin(value, *, referer=False):
+    try:
+        url = urlsplit(value)
+        if url.scheme not in ("https", "http") or not url.hostname or url.username is not None:
+            return ""
+        if not referer and (url.path not in ("", "/") or url.query or url.fragment):
+            return ""
+        port = url.port
+    except ValueError:
+        return ""
+    host = f"[{url.hostname}]" if ":" in url.hostname else url.hostname
+    default_port = 443 if url.scheme == "https" else 80
+    return f"{url.scheme}://{host}" + (f":{port}" if port not in (None, default_port) else "")
+
+
+def browser_request(headers, origin, *, native=False, local=False):
+    ua = (headers.get("User-Agent") or "").lower()
+    if not origin or not ua or any(marker in ua for marker in ("kino/", "okhttp", "dart/")):
+        return False
+    referrer = headers.get("Referer") or ""
+    if request_origin(referrer, referer=True) != origin:
+        if not local or urlsplit(request_origin(referrer, referer=True)).hostname not in ("localhost", "127.0.0.1", "::1"):
+            return False
+    if urlsplit(referrer).path.startswith(("/api/", "/assets/")):
+        return False
+    site, mode, dest = (headers.get(f"Sec-Fetch-{key}") for key in ("Site", "Mode", "Dest"))
+    if site == "same-origin":
+        if dest == "empty" and mode in ("cors", "same-origin"):
+            return True
+        return native and dest in ("video", "audio") and mode in ("cors", "no-cors", "same-origin")
+    return (native and site is mode is dest is None
+            and os.environ.get("KINORA_MEDIA_ALLOW_HEADERLESS") == "1")
+
+
+def bootstrap(headers, *, ip, secure, origin, challenge_seconds=_CHALLENGE_SECONDS):
+    browser = browser_id(headers, ip=ip)
+    response_headers = None
+    if not browser:
+        browser = secrets.token_hex(24)
+        expires = str(int(time.time()) + _COOKIE_SECONDS)
+        signature = _cookie_signature(browser, _bound_network(ip), expires)
+        value = f"{_COOKIE}={browser}.{expires}.{signature}; Path=/api; HttpOnly; SameSite=Strict; Max-Age={_COOKIE_SECONDS}"
+        response_headers = {"Set-Cookie": value + ("; Secure" if secure else "")}
+    nonce = secrets.token_hex(32)
+    now = time.monotonic()
+    with _lock:
+        while _challenges and (next(iter(_challenges.values()))[0] <= now or len(_challenges) >= _MAX_GRANTS):
+            _challenges.popitem(last=False)
+        _challenges[nonce] = (now + challenge_seconds, browser, client_network(ip), origin)
+    return nonce, response_headers
+
+
+def consume_challenge(headers, *, browser, ip, origin):
+    token = headers.get("X-Kinora-Media") or ""
+    nonce, _, proof = token.partition(".")
+    if not re.fullmatch(r"[0-9a-f]{64}\.[0-9a-f]{64}", token):
+        return False
+    if not hmac.compare_digest(sha256(nonce.encode()).hexdigest(), proof):
+        return False
+    with _lock:
+        challenge = _challenges.get(nonce)
+        if challenge and challenge[0] > time.monotonic() and challenge[1:] == (browser, client_network(ip), origin):
+            del _challenges[nonce]
+            return True
+    return False
+
+
+def issue(headers, kind, *, ip, origin, sources, user_id=""):
+    network = _bound_network(ip)
+    cookies = _cookies(headers)
+    browser = _browser(cookies, network)
+    if not browser:
+        return ""
+    grant = secrets.token_hex(16)
+    now = time.monotonic()
+    expires = now + MAX_AGE_SECONDS
+    entry = Playback(_digest(browser), network, origin, user_id, _session_fingerprint(cookies) if user_id else "",
+                     kind, tuple(sources)[:MAX_SOURCES], now + START_SECONDS, expires, now + START_SECONDS)
+    with _lock:
+        if len(_grants) >= _MAX_GRANTS:
+            for token, old in list(_grants.items()):
+                if old.until <= now:
+                    del _grants[token]
+            if len(_grants) >= _MAX_GRANTS:
+                _grants.popitem(last=False)
+        _grants[grant] = entry
+    return grant
+
+
+def guest_access(browser, ip, content, *, consume=False):
+    """Cuenta claves canónicas y protege la cuota de accesos simultáneos."""
+    from contextlib import closing
+    from streams.comments import _connect
+
+    day = int(time.time()) // 86400
+    network = _cookie_signature("guest-network", client_network(ip))
+    with closing(_connect()) as db, db:
+        if consume:
+            db.execute("BEGIN IMMEDIATE")
+        titles = {row[0] for row in db.execute(
+            "SELECT content FROM guest_media WHERE browser = ?", (browser,),
+        )}
+        if content in titles:
+            return True
+        if len(titles) >= _GUEST_LIMIT:
+            return False
+        attempts = db.execute(
+            "SELECT count(*) FROM guest_media WHERE day = ? AND network = ?", (day, network),
+        ).fetchone()[0]
+        if attempts >= 12:
+            return False
+        if consume:
+            db.execute("DELETE FROM guest_media WHERE day < ?", (day - 90,))
+            db.execute("INSERT INTO guest_media VALUES (?, ?, ?, ?)", (browser, content, day, network))
+        return True
+
+
+def root_url(grant, index):
+    return "/api/hls?" + urlencode({"p": grant, "k": index})
+
+
+def _take(entry, role, now):
+    burst, per_minute = _LIMITS[role]
+    balance, last = entry.limits.get(role, (burst, now))
+    balance = min(burst, balance + (now - last) * per_minute / 60)
+    if balance < 1:
+        return False
+    entry.limits[role] = (balance - 1, now)
+    return True
+
+
+def login_required():
+    return os.environ.get("KINORA_MEDIA_REQUIRE_LOGIN", "1").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _device_allowed(entry, now):
+    if (entry.active and entry.last_seen > now - _ACTIVE_DEVICE_SECONDS) or not entry.user_id or not login_required():
+        return True
+    devices = {other.browser for other in _grants.values()
+               if other.user_id == entry.user_id and other.active and other.until > now
+               and other.last_seen > now - _ACTIVE_DEVICE_SECONDS}
+    return entry.browser in devices or len(devices) < 4
+
+
+def _max_proxied_per_network():
+    try:
+        return max(0, int(os.environ.get("KINORA_MAX_PROXIED_PER_NETWORK", "6")))
+    except ValueError:
+        return 6
+
+
+def _network_allowed(entry, grant, now):
+    """Tope de reproducciones por proxy a la vez desde una misma red.
+
+    Solo se cuenta al activar un permiso nuevo: lo que ya se está viendo no se
+    corta. Una casa con varias pantallas cabe de sobra; un abuso que abre muchos
+    streams desde una IP ya no consume el ancho de banda de la VM.
+    """
+    limit = _max_proxied_per_network()
+    if entry.active or not limit or not entry.network:
+        return True
+    playing = sum(
+        1 for token, other in _grants.items()
+        if token != grant and other.network == entry.network and other.active
+        and other.until > now and other.last_seen > now - _ACTIVE_DEVICE_SECONDS
+    )
+    if playing < limit:
+        return True
+    print(f"[media-security] proxied_stream_limit network={_digest(entry.network)[:12]} active={playing}", flush=True)
+    return False
+
+
+def _family(network):
+    return "v6" if ":" in (network or "") else "v4" if network else "none"
+
+
+def _mismatch(headers, entry, ip, origin, grant):
+    """Motivo por el que la petición no es del navegador que recibió el permiso ("" si lo es)."""
+    network = _bound_network(ip)
+    if network != entry.network:
+        if len(entry.other_networks) < 3:
+            entry.other_networks.add(network)
+            if len(entry.other_networks) == 3:
+                print(f"[media-security] multi_network token={_digest(grant)[:12]} "
+                      f"user={_digest(entry.user_id)[:12] if entry.user_id else 'guest'} "
+                      f"origin={entry.origin} networks=3", flush=True)
+        # Solo la familia (v4/v6), nunca la IP: distingue un cambio IPv4↔IPv6 del mismo equipo.
+        return f"network:{_family(entry.network)}->{_family(network)}"
+    if not origin or origin != entry.origin:
+        return "origin"
+    cookies = _cookies(headers)
+    browser = _browser(cookies, network)
+    if not browser or not hmac.compare_digest(entry.browser, _digest(browser)):
+        return "browser"
+    if entry.user_id and not (entry.session and hmac.compare_digest(entry.session, _session_fingerprint(cookies))):
+        return "session"
+    return ""
+
+
+def _match(headers, entry, ip, origin, grant):
+    return not _mismatch(headers, entry, ip, origin, grant)
+
+
+def _deny(handler, query, reason):
+    """403 con motivo en el log: sin esto no se sabía qué condición fallaba."""
+    try:
+        role = "manifest" if query.get("k") is not None else (query.get("m") or "?")
+        grant = (query.get("p") or "")[:6]
+        print(f"[media] deny {reason} role={role} grant={grant}", flush=True)
+    except Exception:  # noqa: BLE001 - el log nunca debe tumbar la respuesta
+        pass
+    return None, 403
+
+
+def open_media(handler, query, *, download=False):
+    """Devuelve (url, ref, tipo) y deniega antes de contactar al origen."""
+    grant = query.get("p", "")
+    slot = query.get("k")
+    if not re.fullmatch(r"[0-9a-f]{32}", grant) or download and slot is None:
+        return _deny(handler, query, "bad_grant")
+    origin = handler._media_origin(allow_native=not download)
+    ip = handler._client_ip()
+    now = time.monotonic()
+    role = "download" if download else "manifest" if slot is not None else query.get("m")
+    if role not in _LIMITS or slot is None and role == "download":
+        return _deny(handler, query, "bad_role")
+    if slot is not None and not re.fullmatch(r"[0-9]{1,2}", slot):
+        return _deny(handler, query, "bad_slot")
+
+    with _lock:
+        entry = _grants.get(grant)
+        if entry is None:
+            return _deny(handler, query, "grant_unknown")
+        if entry.until <= now:
+            return _deny(handler, query, "grant_expired")
+        mismatch = _mismatch(handler.headers, entry, ip, origin, grant)
+        if mismatch:
+            return _deny(handler, query, f"grant_mismatch:{mismatch}")
+        if download and entry.kind != "vod":
+            return _deny(handler, query, "not_vod")
+        if not download and slot is not None and not entry.active:
+            if entry.activate_until <= now or not browser_request(
+                handler.headers, origin, native=True, local=handler._local_preview(),
+            ):
+                return _deny(handler, query, "activation")
+        if slot is not None:
+            index = int(slot)
+            if index >= len(entry.sources):
+                return _deny(handler, query, "slot_range")
+            parsed = entry.sources[index]
+        else:
+            if not entry.active:
+                return _deny(handler, query, "inactive")
+            from streams.signing import verify_signed
+
+            parsed, _ = verify_signed(query)
+            if parsed is None:
+                return _deny(handler, query, "bad_signature")
+        if not _device_allowed(entry, now):
+            return None, 429
+        if not download and not _network_allowed(entry, grant, now):
+            return None, 429
+        if not _take(entry, role, now):
+            return None, 429
+        if not download:
+            entry.active = True
+        entry.last_seen = now
+        entry.until = min(entry.expires, now + _IDLE_SECONDS)
+        _grants.move_to_end(grant)
+        return (*parsed, entry.kind), 200
+
+
+def keep_alive(grant, *, download=False):
+    """Continúa una respuesta abierta sin consumir otro uso del presupuesto."""
+    now = time.monotonic()
+    with _lock:
+        entry = _grants.get(grant)
+        if not entry or (not entry.active and not download) or entry.until <= now:
+            return False
+        entry.last_seen = now
+        entry.until = min(entry.expires, now + _IDLE_SECONDS)
+        _grants.move_to_end(grant)
+        return True
+
+
+def allow_title(ip, title):
+    """Acota títulos distintos por red usando una ventana de un minuto."""
+    key = client_network(ip)
+    now = time.monotonic()
+    with _lock:
+        if key not in _titles_by_network:
+            if len(_titles_by_network) >= _MAX_GRANTS:
+                _titles_by_network.popitem(last=False)
+            _titles_by_network[key] = (now + 60, set())
+        until, titles = _titles_by_network[key]
+        if until <= now:
+            until, titles = _titles_by_network[key] = (now + 60, set())
+        _titles_by_network.move_to_end(key)
+        if title in titles:
+            return True
+        if len(titles) >= 16:
+            if len(titles) == 16:
+                print(f"[media-security] distinct_title_limit network={_digest(key)[:12]}", flush=True)
+                titles.add("")
+            return False
+        titles.add(title)
+        return True
+
+
+def revoke(*, prefix="", user_id=""):
+    with _lock:
+        matches = [grant for grant, entry in _grants.items()
+                   if (prefix and (grant.startswith(prefix) or _digest(grant).startswith(prefix)))
+                   or (user_id and entry.user_id == user_id)]
+        for grant in matches:
+            del _grants[grant]
+        return len(matches)
