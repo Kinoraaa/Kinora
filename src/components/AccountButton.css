@@ -211,6 +211,38 @@
   color: #ffc2c2;
 }
 
+/* Mensajes y solicitudes de amistad sin leer. */
+.account__avatar {
+  position: relative;
+}
+
+.account__badge,
+.account__menu-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ff4d6d;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.account__badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  box-shadow: 0 0 0 2px #07112b;
+}
+
+.account__menu-count {
+  margin-inline-start: auto;
+}
+
 .account__menu-actions .account__logout:hover {
   background: rgba(255, 105, 105, 0.11);
 }

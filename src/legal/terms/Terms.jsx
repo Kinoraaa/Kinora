@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowUpRight } from 'lucide-react';
 
-const VERSION = '3.0';
+const VERSION = '3.1';
 const UPDATED = '9 de diciembre de 2026';
 
 const SECTIONS = [
@@ -41,7 +41,7 @@ const SECTIONS = [
     id: 'servicio',
     title: '3. Descripción del servicio',
     body: [
-      '3.1. El servicio puede incluir, entre otras funciones: (a) búsqueda y consulta de títulos y metadatos; (b) fichas con información relacionada; (c) acceso a reproducciones de terceros y a canales de TV en vivo públicos; (d) subtítulos de proveedores externos; (e) listas, historial y preferencias; (f) cuentas, perfiles, logros y notificaciones; (g) comentarios, salas para ver con amigos, chat de texto y de voz, y eventos; (h) aplicación de escritorio; (i) espacios publicitarios; y (j) donaciones voluntarias.',
+      '3.1. El servicio puede incluir, entre otras funciones: (a) búsqueda y consulta de títulos y metadatos; (b) fichas con información relacionada; (c) acceso a reproducciones de terceros y a canales de TV en vivo públicos; (d) subtítulos de proveedores externos; (e) listas, historial y preferencias; (f) cuentas, perfiles, logros y notificaciones; (g) comentarios, amigos y mensajes privados, chat global, salas para ver con amigos, chat de texto y de voz, y eventos; (h) aplicación de escritorio; (i) espacios publicitarios; y (j) donaciones voluntarias.',
       '3.2. Cambios. Kinora puede modificar, suspender, limitar o retirar el servicio o cualquier función, proveedor, canal o catálogo, de forma temporal o permanente, con o sin aviso. Las fuentes de reproducción pueden añadirse, rotarse o retirarse sin generar derecho a un resultado concreto.',
       '3.3. Gratuidad y donaciones. El acceso es gratuito. Las donaciones son voluntarias, no dan acceso a funciones adicionales ni generan una relación de consumo, y por su naturaleza (incluidas las hechas en criptomonedas) no son reembolsables. Si en el futuro se ofrecen funciones de pago, sus condiciones se publicarán antes.',
       '3.4. Compatibilidad. El servicio está pensado para navegadores modernos. La reproducción depende de tecnologías del navegador y de terceros, y puede fallar en dispositivos antiguos, con extensiones agresivas o con conexiones limitadas.',
@@ -66,7 +66,9 @@ const SECTIONS = [
       '5.2. Está prohibido publicar contenido ilegal; acoso, amenazas o incitación al odio o a la violencia; contenido sexual explícito o cualquier contenido que sexualice a menores; datos personales de otras personas sin su permiso; spam, publicidad no solicitada o estafas; enlaces a malware; o suplantar a otra persona o a Kinora.',
       '5.3. Puedes reportar comentarios y mensajes. Kinora puede ocultar o borrar Contenido de Usuario, silenciar, expulsar o sancionar cuentas, y bloquear direcciones IP, de forma temporal o permanente, cuando incumpla estas reglas. Los moderadores de un evento pueden aplicar estas medidas dentro de él.',
       '5.4. Chat de voz: es una conexión entre participantes y puede exponer tu dirección IP a ellos (Política de Privacidad, sección 4). No grabes ni difundas conversaciones de otras personas sin su consentimiento.',
-      '5.5. Salas privadas: sus mensajes están cifrados de extremo a extremo, así que Kinora no puede leerlos. Esto no te exime de cumplir estas reglas, y cualquier participante puede reportar a otro.'
+      '5.5. Salas privadas: sus mensajes están cifrados de extremo a extremo, así que Kinora no puede leerlos. Esto no te exime de cumplir estas reglas, y cualquier participante puede reportar a otro.',
+      '5.6. Amigos y mensajes privados: solo puedes escribir por privado a quienes aceptaron tu solicitud de amistad. No envíes solicitudes masivas ni insistas a quien te rechazó o te eliminó. Los mensajes se guardan cifrados en el servidor (Política de Privacidad, sección 4).',
+      '5.7. Chat global: es un espacio público para todas las cuentas con sesión y lo modera un sistema automático. No se permiten enlaces, insultos, spam, mensajes repetidos ni escribir todo en mayúsculas. El sistema puede bloquear mensajes y silenciar cuentas de forma temporal; los moderadores pueden borrar mensajes y silenciar cuentas, y tres reportes ocultan un mensaje hasta su revisión. En los chats solo se permite texto, emojis y GIFs.'
     ]
   },
   {
@@ -204,7 +206,8 @@ const SECTIONS = [
     title: 'Historial de versiones',
     body: [
       '2.0 (24/10/2026): versión con modelo de anonimato, notificación y retiro, y anexo de atribuciones.',
-      '3.0 (09/12/2026): texto en español; cuentas con Google y Discord; reglas de convivencia para comentarios, salas, chat de voz y eventos; TV en vivo; donaciones; prohibición de clientes y plugins no autorizados; código abierto con licencia MIT para los proveedores y reserva de la marca y el diseño.'
+      '3.0 (09/12/2026): texto en español; cuentas con Google y Discord; reglas de convivencia para comentarios, salas, chat de voz y eventos; TV en vivo; donaciones; prohibición de clientes y plugins no autorizados; código abierto con licencia MIT para los proveedores y reserva de la marca y el diseño.',
+      '3.1 (09/12/2026): amigos, mensajes privados y chat global automoderado (secciones 3.1, 5.6 y 5.7).'
     ]
   }
 ];

@@ -43,5 +43,7 @@ CLAUDE.md
 card-designs/
 
 data/cf_clearance.json
+# Clave AES de los chats de amigos (si se pierde, el historial queda ilegible)
+data/*.key
 # Semilla del portal XuperTV (credencial de sesión, nunca al repo)
 data/xuper_seeds.json

@@ -1999,3 +1999,38 @@
   73%, 100% { transform: translateX(132%) skewX(-13deg); opacity: 0; }
 }
 .profile__label select { margin: 8px 0 14px; padding: 8px; border-radius: 8px; }
+
+/* Amigos: botón «Amigos» (perfil propio) y de amistad (perfil ajeno). */
+.profile__head {
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.profile__head > .profile__avatar {
+  margin-inline-end: auto;
+}
+
+.profile__friend {
+  position: relative;
+  display: inline-flex;
+}
+
+.profile__btn--friend {
+  background: rgba(59, 130, 246, 0.85);
+  color: #fff;
+}
+
+.profile__btn--pending {
+  opacity: 0.85;
+}
+
+.profile__friend-error {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: max-content;
+  max-width: 220px;
+  color: #fca5a5;
+  font-size: 11px;
+  font-style: normal;
+}

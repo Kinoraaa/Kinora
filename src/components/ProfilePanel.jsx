@@ -21,8 +21,11 @@ import {
   RotateCcw,
   Tv,
   User,
+  Users,
   X
 } from 'lucide-react';
+import { openFriends } from '../lib/social';
+import FriendButton from './FriendButton';
 import { useI18n, useT } from '../i18n';
 import { useAuth } from '../lib/auth';
 import { requestAchievementCheck } from '../lib/achievements';
@@ -1265,6 +1268,22 @@ export default function ProfilePanel({ target, onClose, onOpenTitle }) {
                       <Pencil size={14} />
                       {t('profile.edit')}
                     </button>
+                  ) : null}
+                  {profile.mine && !editing ? (
+                    <button
+                      type="button"
+                      className="profile__btn profile__btn--ghost"
+                      onClick={() => {
+                        onClose();
+                        openFriends();
+                      }}
+                    >
+                      <Users size={14} />
+                      {t('friends.title')}
+                    </button>
+                  ) : null}
+                  {!profile.mine && profile.friend ? (
+                    <FriendButton username={profile.username} relation={profile.friend} onOpenChat={onClose} />
                   ) : null}
                 </div>
 

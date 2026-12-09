@@ -12,6 +12,7 @@ import Footer from './components/Footer';
 import { APP_DOWNLOADS_OPEN } from './lib/appDownloads';
 import { FEEDBACK_OPEN, NAVIGATE_EVENT, internalPath } from './lib/announcements';
 import ProfileHost from './components/ProfileHost';
+import FriendsHost from './components/FriendsHost';
 import AchievementUnlock from './components/AchievementUnlock';
 import { resolveLocale, useT, useI18n } from './i18n';
 import { useRouteSeo } from './lib/seo';
@@ -1016,6 +1017,7 @@ export default function App() {
     <div className="app" data-view={route.name}>
       <AppBackdrop art={art} />
       <ProfileHost onOpenTitle={openTitle} />
+      <FriendsHost />
       <AchievementUnlock />
 
       {/* En /watch el banner móvil va dentro de la columna lateral, no encima

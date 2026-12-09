@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bookmark, History, LogIn, LogOut, Radio, Settings, ShieldAlert, ShieldCheck, UserRound, X } from 'lucide-react';
+import { Bookmark, History, LogIn, LogOut, Radio, Settings, ShieldAlert, ShieldCheck, UserRound, Users, X } from 'lucide-react';
 import { openProfile } from '../lib/profile';
+import { openFriends, unreadTotal, useSocial } from '../lib/social';
 import { fetchEvents } from '../lib/events';
 import { preloadGoogleIdentity, useAuth } from '../lib/auth';
 import { useT } from '../i18n';
@@ -257,6 +258,8 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
   // El botón de Eventos solo aparece si la cuenta tiene permiso de crear.
   const [canEvents, setCanEvents] = useState(false);
   const rootRef = useRef(null);
+  const social = useSocial(user?.id, { poll: true });
+  const friendsUnread = unreadTotal(social);
 
   useEffect(() => {
     if (!user) {
@@ -342,6 +345,9 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
           title={user.name}
         >
           <Avatar user={user} />
+          {friendsUnread > 0 ? (
+            <span className="account__badge" aria-hidden="true">{friendsUnread > 9 ? '9+' : friendsUnread}</span>
+          ) : null}
         </button>
       ) : (
         <button
@@ -378,6 +384,18 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
             >
               <UserRound size={15} />
               {t('profile.mine')}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenuOpen(false);
+                openFriends();
+              }}
+            >
+              <Users size={15} />
+              {t('friends.title')}
+              {friendsUnread > 0 ? <span className="account__menu-count">{friendsUnread > 99 ? '99+' : friendsUnread}</span> : null}
             </button>
             <button type="button" role="menuitem" onClick={openList}>
               <Bookmark size={15} />

@@ -48,6 +48,11 @@ mejorarlos. El nombre, el logo y el diseño de Kinora **no** son libres (ver
 - **Cuentas** con Google o Discord: perfil, historial, listas, logros y notificaciones.
 - **Social**: comentarios por título, salas privadas para ver con amigos (cifradas de
   extremo a extremo), chat de voz por WebRTC y eventos públicos con varias pantallas.
+- **Amigos y chat**: solicitudes de amistad por @usuario o desde el perfil, mensajes
+  privados y un chat global automoderado, con respuestas, reacciones, emojis y GIFs. El
+  panel se puede minimizar en una barra que se arrastra, avisa con sonido y funciona en
+  tiempo real (long-polling). Los mensajes se guardan cifrados con AES-GCM y los GIFs pasan
+  por el servidor, así GIPHY no ve la IP de nadie.
 - **Control parental**, modo TV para pantallas grandes, 15 idiomas de interfaz y
   aplicación de escritorio.
 
@@ -91,6 +96,7 @@ streams/               Motor de streams (licencia MIT)
   title_match.py       Validación de títulos contra todas las variantes de TMDB
   providers/           Un archivo por sitio fuente (más de 60)
   providers/*_core/    Resolvers grandes que usan algunos adaptadores
+  social.py            Amigos, mensajes privados y chat global (cifrado y automoderación)
 src/                   Frontend React (componentes, i18n, librerías)
 web/                   Portadas Open Graph con Pillow
 data/                  Alias de títulos y listas de canales de TV
@@ -131,6 +137,14 @@ npm run check:full        # lo anterior + build del frontend
 
 Las variables opcionales (inicio de sesión con Google o Discord, Turnstile, límites,
 proxy) están documentadas en `.env.example`. Nunca subas tu `.env` al repositorio.
+
+Para probar el chat de amigos sin cuentas reales hay una demo con datos de prueba, su
+propia base de datos y claves aleatorias:
+
+```bash
+npm run build
+python scripts/social_demo.py   # http://localhost:8020/_demo/login?as=admin (o ana, luis, sofi)
+```
 
 ## Proveedores de streams
 

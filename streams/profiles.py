@@ -13,6 +13,7 @@ import io
 import json
 import math
 import re
+import sqlite3
 import time
 from typing import Any, Dict, List, Optional
 
@@ -584,6 +585,13 @@ def get_profile(username: str = "", uid: str = "", viewer_id: str = "") -> Dict[
         profile = _profile(conn, uid, viewer_id) if uid else None
         if not profile:
             return {"ok": False, "error": "not_found"}
+        if viewer_id and viewer_id != uid:
+            from streams.social import relation
+
+            try:
+                profile["friend"] = relation(viewer_id, uid)
+            except (OSError, sqlite3.Error):
+                pass
         return {"ok": True, "profile": profile}
     finally:
         conn.close()

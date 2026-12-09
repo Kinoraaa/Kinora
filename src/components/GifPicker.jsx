@@ -44,7 +44,8 @@ export function useGifsEnabled() {
   return enabled;
 }
 
-export default function GifPicker({ onPick, onClose, labels = {}, lang = 'es' }) {
+export default function GifPicker({ onPick, onClose, labels = {}, lang = 'es', previewUrl = null }) {
+  const preview = previewUrl || (id => gifUrl(id, '200w_d'));
   const [query, setQuery] = useState('');
   const [items, setItems] = useState([]);
   const [state, setState] = useState('loading');
@@ -56,7 +57,11 @@ export default function GifPicker({ onPick, onClose, labels = {}, lang = 'es' })
     const onDown = event => {
       if (!rootRef.current?.contains(event.target)) onClose?.();
     };
-    const onKey = event => event.key === 'Escape' && onClose?.();
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      onClose?.();
+    };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
@@ -103,8 +108,11 @@ export default function GifPicker({ onPick, onClose, labels = {}, lang = 'es' })
         </button>
       </div>
       <div className="gif-picker__grid">
-        {state === 'ready'
-          ? items.map(item => (
+        {state === 'ready' ? (
+          // Las columnas van en un hijo sin alto fijo: si no, el navegador las
+          // desborda hacia el lado en vez de dejar que el contenedor haga scroll.
+          <div className="gif-picker__cols">
+            {items.map(item => (
               <button
                 key={item.id}
                 type="button"
@@ -112,10 +120,11 @@ export default function GifPicker({ onPick, onClose, labels = {}, lang = 'es' })
                 style={{ aspectRatio: `${item.w} / ${item.h}` }}
                 onClick={() => onPick(item.id)}
               >
-                <img src={gifUrl(item.id, '200w_d')} alt={item.title || 'GIF'} loading="lazy" referrerPolicy="no-referrer" />
+                <img src={preview(item.id)} alt={item.title || 'GIF'} loading="lazy" referrerPolicy="no-referrer" />
               </button>
-            ))
-          : null}
+            ))}
+          </div>
+        ) : null}
         {state !== 'ready' ? (
           <p className="gif-picker__state">
             {state === 'loading' ? labels.loading || '…' : state === 'empty' ? labels.empty || '—' : labels.error || ':('}

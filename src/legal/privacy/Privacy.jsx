@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowUpRight, Check } from 'lucide-react';
 
-const VERSION = '3.0';
+const VERSION = '3.1';
 const UPDATED = '9 de diciembre de 2026';
 
 const SECTIONS = [
@@ -18,7 +18,7 @@ const SECTIONS = [
     id: 'alcance',
     title: '2. Alcance',
     body: [
-      'Esta Política aplica a quienes visitan kinora.com.co, a quienes crean una cuenta y a quienes usan sus funciones: buscador, fichas, reproductores, subtítulos, TV en vivo, listas, perfiles, comentarios, salas para ver con amigos, chat de texto y de voz, eventos, logros, notificaciones y la aplicación de escritorio. También cubre los datos tratados mediante cookies, almacenamiento local y registros del servidor.',
+      'Esta Política aplica a quienes visitan kinora.com.co, a quienes crean una cuenta y a quienes usan sus funciones: buscador, fichas, reproductores, subtítulos, TV en vivo, listas, perfiles, comentarios, amigos, mensajes privados, chat global, salas para ver con amigos, chat de texto y de voz, eventos, logros, notificaciones y la aplicación de escritorio. También cubre los datos tratados mediante cookies, almacenamiento local y registros del servidor.',
       'No regula sitios, reproductores o servicios de terceros enlazados o integrados, que tienen sus propias políticas (sección 9). El sitio está disponible en varios idiomas y se dirige principalmente a Colombia y Latinoamérica, sin excluir otras regiones (sección 11).'
     ]
   },
@@ -68,6 +68,17 @@ const SECTIONS = [
           'Salas privadas: los mensajes se cifran de extremo a extremo en tu navegador. El servidor los retransmite, pero no puede leerlos.',
           'Chat de voz: usa WebRTC. La conexión suele ser directa entre participantes, así que los demás pueden ver tu dirección IP; cuando hay un servidor de retransmisión disponible, la conexión puede pasar por él. Para conectarse se consultan servidores STUN públicos (por ejemplo, de Google).',
           'Kinora no graba el audio ni guarda una copia de las conversaciones de voz.'
+        ]
+      },
+      {
+        title: 'Amigos, mensajes privados y chat global (solo con cuenta)',
+        items: [
+          'Solicitudes de amistad enviadas y recibidas, tu lista de amigos y hasta dónde leíste cada conversación.',
+          'Mensajes privados entre amigos y mensajes del chat global, con sus respuestas, reacciones con emojis y GIFs. Solo se permite texto, emojis y GIFs: no se pueden enviar imágenes, videos, audios ni archivos.',
+          'Cifrado: el texto de cada mensaje se guarda cifrado (AES-256-GCM) con una clave que solo existe en el servidor de Kinora y nunca se publica con el código. Viaja por HTTPS. No es cifrado de extremo a extremo: el servidor puede descifrarlo para mostrarlo y, en el chat global, para moderarlo.',
+          'Los mensajes no incluyen tu dirección IP ni tu correo, y a tus amigos solo se les muestra tu nombre visible, tu @usuario y tu foto. Para indicar «en línea» se usa la última actividad del panel, sin guardarla en la base de datos.',
+          'Los GIFs se buscan y se cargan a través del servidor de Kinora, así GIPHY no recibe tu dirección IP.',
+          'Moderación del chat global: un sistema automático bloquea enlaces, insultos, spam y mensajes repetidos, y puede silenciar temporalmente a quien insiste. Se guardan los reportes, los avisos de moderación de los últimos 10 minutos y los silencios vigentes.'
         ]
       },
       {
@@ -172,7 +183,7 @@ const SECTIONS = [
     id: 'conservacion',
     title: '13. Conservación',
     body: [
-      'Conservamos los datos solo el tiempo necesario. Plazos de referencia: registros técnicos del servidor, hasta 90 días; datos de la cuenta y lo que publicaste, mientras la cuenta exista o hasta que pidas su supresión; IPs asociadas a cuentas y sanciones, mientras sean necesarias para la moderación; registro diario de reproducciones de visitantes, hasta 90 días; mensajes de chat de las salas, solo mientras la sala está activa; solicitudes y correos, el tiempo de su trámite más 2 años; avisos de derechos de autor, 5 años; datos en tu dispositivo, hasta que los borres.',
+      'Conservamos los datos solo el tiempo necesario. Plazos de referencia: registros técnicos del servidor, hasta 90 días; datos de la cuenta y lo que publicaste, mientras la cuenta exista o hasta que pidas su supresión; IPs asociadas a cuentas y sanciones, mientras sean necesarias para la moderación; registro diario de reproducciones de visitantes, hasta 90 días; mensajes de chat de las salas, solo mientras la sala está activa; mensajes privados entre amigos, mientras exista tu cuenta o hasta que los borres (al borrar un mensaje se elimina su contenido); chat global, como máximo 14 días o los últimos 800 mensajes; solicitudes y correos, el tiempo de su trámite más 2 años; avisos de derechos de autor, 5 años; datos en tu dispositivo, hasta que los borres.',
       'Kinora puede borrar o anonimizar antes los datos que ya no necesite.'
     ]
   },
@@ -180,7 +191,7 @@ const SECTIONS = [
     id: 'seguridad',
     title: '14. Seguridad e incidentes',
     body: [
-      'Kinora aplica medidas razonables: HTTPS, cookies HttpOnly y firmadas, cifrado de extremo a extremo en las salas privadas, control de acceso a la infraestructura, límites de uso, proxy para no exponer tu IP a terceros y minimización de datos en el servidor. Las claves y las bases de datos no se publican con el código. Ningún sistema es invulnerable: mantén tu navegador al día y desconfía de las ventanas emergentes de los reproductores de terceros.',
+      'Kinora aplica medidas razonables: HTTPS, cookies HttpOnly y firmadas, cifrado de extremo a extremo en las salas privadas, cifrado de los mensajes de amigos y del chat global en el servidor, control de acceso a la infraestructura, límites de uso, proxy para no exponer tu IP a terceros y minimización de datos en el servidor. Las claves y las bases de datos no se publican con el código. Ningún sistema es invulnerable: mantén tu navegador al día y desconfía de las ventanas emergentes de los reproductores de terceros.',
       'Si un incidente pone en riesgo tus datos, Kinora informará a la SIC según la ley y, cuando corresponda, a las personas afectadas, explicando qué pasó, qué datos se comprometieron y qué medidas se tomaron.'
     ]
   },
@@ -214,6 +225,7 @@ const COOKIES = [
   ['Funcional', 'kinora:auth-session, kinora:profile (localStorage)', 'Kinora', 'Mostrar tu cuenta y perfil sin recargar', 'Hasta cerrar sesión', 'No'],
   ['Funcional', 'kinora:mi-lista, kinora:history:*, kinora:settings (localStorage)', 'Kinora', 'Listas, historial y preferencias en tu dispositivo', 'Hasta que los borres', 'No'],
   ['Funcional', 'kinora:sub:v1:* (localStorage / IndexedDB)', 'Kinora', 'Reutilizar subtítulos descargados', 'Hasta que se purguen', 'No'],
+  ['Funcional', 'kinora:friends-panel (sessionStorage), kinora:friends-dock-x, kinora:guest-notices-read (localStorage)', 'Kinora', 'Estado y posición del panel de amigos y anuncios leídos sin cuenta', 'Hasta cerrar la pestaña o borrarlos', 'No'],
   ['Funcional', 'kinora:e2e:*, kinora:chat-* (localStorage)', 'Kinora', 'Claves de salas cifradas y ajustes del chat y micrófono', 'Hasta que los borres', 'No'],
   ['Analítica', 'Según el proveedor (p. ej. _ga, _ga_*)', 'Proveedor de analítica', 'Medir el uso de forma agregada', '13 a 24 meses', 'Sí'],
   ['Publicidad', 'Según el proveedor (p. ej. __gads, __gpi, IDE)', 'Red publicitaria y socios', 'Segmentación, medición y frecuencia', 'Hasta 13 meses', 'Sí'],
@@ -227,6 +239,7 @@ const THIRD_PARTIES = [
   ['TMDB (metadatos e imágenes)', 'Responsable independiente', 'Sinopsis, pósteres, calificaciones e identificadores', 'Global'],
   ['Fuentes de video y canales de TV', 'Responsable independiente', 'Streams de reproducción', 'Variable'],
   ['Proveedores de subtítulos', 'Responsable independiente', 'Subtítulos', 'Variable'],
+  ['GIPHY (búsqueda de GIFs)', 'Responsable independiente', 'Buscar y servir GIFs; las consultas y las imágenes pasan por el servidor de Kinora', 'Global'],
   ['Servidores STUN / retransmisión', 'Encargado o independiente', 'Conectar el chat de voz', 'Global'],
   ['Red publicitaria y socios (p. ej. Google AdSense)', 'Responsable independiente', 'Anuncios y medición', 'Global'],
   ['Proveedor de correo', 'Encargado', 'Recibir y responder mensajes', 'Global']
@@ -246,7 +259,8 @@ const VERSIONS = [
   ['1.1', '23/10/2026', 'Ajustes de estructura y cookies'],
   ['2.0', '24/10/2026', 'Modelo de anonimato del Operador, sección de cookies reescrita, efecto proxy, incidentes, conservación y jurisdicciones; Anexos I a IV'],
   ['2.1', '26/10/2026', 'Publicidad contextual sin consentimiento de cookies no esenciales; la personalización sigue siendo opcional'],
-  ['3.0', '09/12/2026', 'Texto en español; cuentas con Google y Discord, perfiles, comentarios, salas cifradas, chat de voz, eventos y logros; cookies de sesión, visita y reproducción; IPs para moderación; código abierto; derecho a borrar la cuenta']
+  ['3.0', '09/12/2026', 'Texto en español; cuentas con Google y Discord, perfiles, comentarios, salas cifradas, chat de voz, eventos y logros; cookies de sesión, visita y reproducción; IPs para moderación; código abierto; derecho a borrar la cuenta'],
+  ['3.1', '09/12/2026', 'Amigos, mensajes privados y chat global automoderado; cifrado de los mensajes en el servidor; GIFs servidos por Kinora; conservación de chats; anuncios para visitantes sin cuenta']
 ];
 
 const AnnexTable = ({ title, head, rows }) => (

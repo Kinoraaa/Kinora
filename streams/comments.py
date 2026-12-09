@@ -1211,7 +1211,7 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
             f"""SELECT n.*, c.body AS body, c.status AS cstatus, u.name AS actor_name,
                        u.alias AS actor_alias, u.avatar, u.avatar_img, u.avatar_gif
                 FROM notifications n
-                LEFT JOIN comments c ON c.id = n.comment_id
+                LEFT JOIN comments c ON c.id = n.comment_id AND n.kind IN ('reply', 'mention')
                 LEFT JOIN users u ON u.id = n.actor_id
                 WHERE {where}
                 ORDER BY n.created_at DESC, n.id DESC LIMIT ?""",
@@ -1221,8 +1221,20 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
         items = []
         for row in rows:
             body = str(row["body"] or "")
+            if row["kind"] == "friend_request":
+                # Para aceptar o rechazar desde la campana (id de la solicitud).
+                extra = {"request": row["comment_id"], "username": ""}
+                actor = conn.execute("SELECT username FROM users WHERE id = ?", (row["actor_id"],)).fetchone()
+                if actor is not None:
+                    extra["username"] = actor["username"] or ""
+            elif row["kind"] == "friend_accept":
+                actor = conn.execute("SELECT username FROM users WHERE id = ?", (row["actor_id"],)).fetchone()
+                extra = {"username": (actor["username"] or "") if actor is not None else ""}
+            else:
+                extra = {}
             items.append(
                 {
+                    **extra,
                     "id": row["id"],
                     "comment_id": row["comment_id"],
                     "kind": row["kind"],
@@ -1261,6 +1273,27 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
         items.sort(key=lambda item: (item["created_at"], abs(item["id"])), reverse=True)
         celebrate = achievements.pending_celebrations(conn, uid, badge_of(uid, conn))
         return {"ok": True, "items": items[:limit], "unread": unread, "celebrate": celebrate}
+    finally:
+        conn.close()
+
+
+def public_notices(limit: int = 20) -> Dict[str, Any]:
+    """Anuncios y versiones para quien no tiene sesión (lo leído se guarda en su navegador)."""
+    from streams.announcements import internal_link
+
+    limit = max(1, min(50, int(limit or 20)))
+    conn = _connect()
+    try:
+        items = []
+        for row in conn.execute("SELECT * FROM app_download_notices ORDER BY id DESC LIMIT ?", (limit,)):
+            item = {"id": -row["id"], "snippet": row["message"], "read": False, "created_at": row["created_at"]}
+            if (row["kind"] or "release") == "release":
+                item.update(kind="app_release", platform=row["platform"])
+            else:
+                item.update(kind="announcement", announcement=row["kind"], title=row["title"] or "",
+                            link=internal_link(row["link"] or "") or "")
+            items.append(item)
+        return {"ok": True, "guest": True, "items": items, "unread": len(items)}
     finally:
         conn.close()
 

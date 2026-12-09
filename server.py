@@ -217,6 +217,38 @@ class _RateLimiter:
 _RL = _RateLimiter()
 _MEDIA_HOURLY = _RateLimiter()
 
+
+class _BytesLRU:
+    """Caché en memoria con tope de bytes (GIFs del chat; nada va al disco)."""
+
+    def __init__(self, budget: int):
+        self.budget = budget
+        self.size = 0
+        self.items: "OrderedDict[str, bytes]" = OrderedDict()
+        self.lock = threading.Lock()
+
+    def get(self, key):
+        with self.lock:
+            data = self.items.get(key)
+            if data is not None:
+                self.items.move_to_end(key)
+            return data
+
+    def put(self, key, data):
+        with self.lock:
+            old = self.items.pop(key, None)
+            if old is not None:
+                self.size -= len(old)
+            self.items[key] = data
+            self.size += len(data)
+            while self.size > self.budget and self.items:
+                _, dropped = self.items.popitem(last=False)
+                self.size -= len(dropped)
+
+
+_GIF_MAX_BYTES = 4 * 1024 * 1024
+_GIF_CACHE = _BytesLRU(48 * 1024 * 1024)
+
 # Campos que el navegador necesita; fuera provider, tried, ref_url y worker_base.
 _STREAM_PUBLIC_KEYS = {
     "ok", "lang", "requested_lang", "available_langs", "stream_type",
@@ -2386,7 +2418,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         path = _request_url(self.path).path
         sensitive = path.startswith(
-            ("/api/stream", "/api/tv/play", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat",
+            ("/api/stream", "/api/tv/play", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat", "/api/social",
              "/api/events", "/api/feedback", "/api/admin/", "/api/mod/")
         ) or path in ("/_kinora/local-preview", "/api/session", _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, "/api/comments", "/api/notifications", "/api/settings", "/api/home/recommendations",
                       "/api/app-downloads", "/api/admin/app-downloads", *_DESKTOP_AUTH_LIMITS)
@@ -2678,6 +2710,130 @@ class Handler(SimpleHTTPRequestHandler):
             unlock_achievements(full, "full_room")
         except (OSError, sqlite3.Error):
             pass
+
+    # ── Amigos y chat global (streams/social.py) ───────────────────────
+    _SOCIAL_POST_LIMITS = {
+        "/api/social/request": 20,
+        "/api/social/respond": 60,
+        "/api/social/cancel": 30,
+        "/api/social/remove": 20,
+        "/api/social/send": 90,
+        "/api/social/react": 120,
+        "/api/social/read": 240,
+        "/api/social/delete": 40,
+        "/api/social/report": 20,
+        "/api/social/mute": 30,
+    }
+
+    def _social_get(self, path, p):
+        from streams import social
+
+        if path not in ("/api/social/state", "/api/social/messages", "/api/social/wait"):
+            return self.send_json(404, {"ok": False, "error": "not_found"})
+        if self._scrape_reject():
+            return self.send_json(403, {"ok": False, "error": "forbidden"})
+        user = self._session_user()
+        if not user:
+            return self.send_json(401, {"ok": False, "error": "auth_required"})
+        uid = user["id"]
+        try:
+            if path == "/api/social/wait":
+                if not _RL.allow(f"social-wait:{uid}", 120):
+                    return self.send_rate_limited()
+                result = social.wait(uid, p.get("v"), want_global=p.get("g") == "1")
+                return self.send_json(200 if result.get("ok") else 429, result)
+            if not _RL.allow(f"social-read:{uid}", 240):
+                return self.send_rate_limited()
+            if path == "/api/social/state":
+                return self.send_json(200, social.state(uid))
+            result = social.messages(uid, p.get("with"), p.get("before"))
+            return self.send_json(200 if result.get("ok") else 404, result)
+        except (OSError, sqlite3.Error) as exc:
+            print(f"[social] {path} {type(exc).__name__}", flush=True)
+            return self.send_json(503, {"ok": False, "error": "unavailable"})
+
+    def _social_post(self, path):
+        from streams import social
+
+        limit = self._SOCIAL_POST_LIMITS.get(path)
+        if not limit:
+            return self.send_json(404, {"ok": False, "error": "not_found"})
+        if self._scrape_reject() or not self._media_origin():
+            return self.send_json(403, {"ok": False, "error": "forbidden"})
+        user = self._session_user()
+        if not user:
+            return self.send_json(401, {"ok": False, "error": "auth_required"})
+        uid = user["id"]
+        if not _RL.allow(f"{path}:{uid}", limit):
+            return self.send_rate_limited()
+        try:
+            body = json.loads(self._read_body().decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            body = {}
+        if not isinstance(body, dict):
+            body = {}
+        try:
+            if path == "/api/social/request":
+                result = social.send_request(uid, body.get("username"))
+            elif path == "/api/social/respond":
+                result = social.respond(uid, body.get("id"), body.get("accept"))
+            elif path == "/api/social/cancel":
+                result = social.cancel_request(uid, body.get("id"))
+            elif path == "/api/social/remove":
+                result = social.remove_friend(uid, body.get("key"))
+            elif path == "/api/social/send":
+                result = social.send(uid, body.get("to"), body.get("text"), body.get("gif"), body.get("reply_to"))
+            elif path == "/api/social/react":
+                result = social.react(uid, body.get("id"), body.get("emoji"))
+            elif path == "/api/social/read":
+                result = social.mark_read(uid, body.get("with"), body.get("id"))
+            elif path == "/api/social/delete":
+                result = social.delete(uid, body.get("id"))
+            elif path == "/api/social/report":
+                result = social.report(uid, body.get("id"))
+            else:
+                result = social.mute(uid, body.get("id"), body.get("minutes"))
+        except (OSError, sqlite3.Error) as exc:
+            print(f"[social] {path} {type(exc).__name__}", flush=True)
+            return self.send_json(503, {"ok": False, "error": "unavailable"})
+        if result.get("ok"):
+            return self.send_json(200, result)
+        error = result.get("error")
+        code = {"auth_required": 401, "forbidden": 403, "banned": 403, "not_found": 404, "not_friends": 404,
+                "slow_down": 429, "muted": 403}.get(error, 400)
+        return self.send_json(code, result)
+
+    def _social_gif(self, gif_id, size):
+        """GIFs del chat servidos desde Kinora: GIPHY nunca ve la IP de quien mira."""
+        if not _RL.allow(f"{self._client_ip()}:/api/sgif", 400):
+            return self.send_rate_limited()
+        data = _GIF_CACHE.get(f"{gif_id}/{size}")
+        if data is None:
+            try:
+                import requests
+
+                r = requests.get(f"https://media.giphy.com/media/{gif_id}/{size}.webp", timeout=8, stream=True)
+                if r.status_code != 200 or "image" not in (r.headers.get("Content-Type") or ""):
+                    return self.send_error(404)
+                chunks, total = [], 0
+                for chunk in r.iter_content(64 * 1024):
+                    total += len(chunk)
+                    if total > _GIF_MAX_BYTES:
+                        return self.send_error(413)
+                    chunks.append(chunk)
+                data = b"".join(chunks)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[sgif] {type(exc).__name__}", flush=True)
+                return self.send_error(502)
+            _GIF_CACHE.put(f"{gif_id}/{size}", data)
+        self.send_response(200)
+        self.send_header("Content-Type", "image/webp")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+        self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
+        self.end_headers()
+        self.wfile.write(data)
+        return None
 
     def _session_user(self):
         """Perfil desde la cookie firmada; None si no hay sesión válida."""
@@ -3022,6 +3178,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._desktop_auth(u.path)
         if u.path in (_MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW):
             return self._media_control(u.path)
+        if u.path.startswith("/api/social/"):
+            return self._social_post(u.path)
         if u.path == _MEDIA_BOOTSTRAP:
             from streams import media_turnstile
             from streams.playback_access import bootstrap, browser_id, browser_request, client_network
@@ -3688,6 +3846,12 @@ class Handler(SimpleHTTPRequestHandler):
             local_preview = self._local_preview()
             return self.send_json(200 if local_preview else 404, {"local_preview": local_preview})
 
+        sgif = re.fullmatch(r"/api/sgif/([A-Za-z0-9]{5,40})(_d)?\.webp", u.path)
+        if sgif:
+            return self._social_gif(sgif.group(1), "200w_d" if sgif.group(2) else "200w")
+        if u.path.startswith("/api/social/"):
+            return self._social_get(u.path, {k: v[0] for k, v in parse_qs(u.query).items() if v})
+
         pimg = re.fullmatch(r"/api/pimg/([0-9a-f]{32})(?:\.webp)?", u.path)
         if pimg:
             from streams.profiles import get_image
@@ -4081,7 +4245,12 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/notifications":
                 user = self._session_user()
                 if not user:
-                    return self.send_json(401, {"ok": False, "error": "auth_required"})
+                    # Sin sesión: solo los anuncios públicos (versiones, novedades).
+                    if not _RL.allow(f"{self._client_ip()}:/api/notifications", 60):
+                        return self.send_rate_limited()
+                    from streams.comments import public_notices
+
+                    return self.send_json(200, public_notices())
                 from streams.comments import notifications
 
                 unread = (p.get("unread") or "").lower() in ("1", "true", "yes")

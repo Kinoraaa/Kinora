@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, CheckCheck, Trophy } from 'lucide-react';
+import { Bell, CheckCheck, Trophy, UserCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { openProfile } from '../lib/profile';
+import { openFriends, respondRequest } from '../lib/social';
 import { useT } from '../i18n';
 import { useRelativeTime } from '../lib/relativeTime';
 import { APP_RELEASE_PUBLISHED, openAppDownloads } from '../lib/appDownloads';
@@ -12,6 +13,25 @@ import DownloadNotice from './DownloadNotice';
 import './NotificationBell.css';
 
 const POLL_MS = 45000;
+// Invitados: los anuncios leídos se recuerdan solo en este navegador.
+const GUEST_READ = 'kinora:guest-notices-read';
+
+const guestRead = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GUEST_READ) || '[]');
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch {
+    return new Set();
+  }
+};
+
+const saveGuestRead = ids => {
+  try {
+    localStorage.setItem(GUEST_READ, JSON.stringify([...ids].slice(-200)));
+  } catch {
+    /* ignore */
+  }
+};
 
 export default function NotificationBell({ onOpen }) {
   const t = useT();
@@ -19,23 +39,27 @@ export default function NotificationBell({ onOpen }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState([]);
   const [unread, setUnread] = useState(0);
+  const [busyRequest, setBusyRequest] = useState(0);
   const rootRef = useRef(null);
   const markedRef = useRef(new Set());
 
   const relative = useRelativeTime();
 
   const load = useCallback(async () => {
-    if (!user) {
-      setItems([]);
-      setUnread(0);
-      return;
-    }
     try {
       const response = await fetch('/api/notifications', { cache: 'no-store', credentials: 'same-origin' });
       if (!response.ok) return;
       const data = await response.json();
       if (!data?.ok) return;
-      setItems(Array.isArray(data.items) ? data.items : []);
+      const list = Array.isArray(data.items) ? data.items : [];
+      if (data.guest) {
+        const seen = guestRead();
+        const marked = list.map(item => ({ ...item, read: seen.has(item.id) }));
+        setItems(marked);
+        setUnread(marked.filter(item => !item.read).length);
+        return;
+      }
+      setItems(list);
       setUnread(Number(data.unread) || 0);
       if (Array.isArray(data.celebrate) && data.celebrate.length) {
         window.dispatchEvent(new CustomEvent(CELEBRATE_EVENT, { detail: data.celebrate }));
@@ -85,11 +109,15 @@ export default function NotificationBell({ onOpen }) {
     };
   }, [open, load]);
 
-  if (!user) return null;
-
   const markAll = () => {
     setUnread(0);
     setItems(current => current.map(item => ({ ...item, read: true })));
+    if (!user) {
+      const seen = guestRead();
+      items.forEach(item => seen.add(item.id));
+      saveGuestRead(seen);
+      return;
+    }
     fetch('/api/notifications/read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -104,6 +132,12 @@ export default function NotificationBell({ onOpen }) {
     markedRef.current.add(item.id);
     setItems(current => current.map(entry => (entry.id === item.id ? { ...entry, read: true } : entry)));
     setUnread(current => Math.max(0, current - 1));
+    if (!user) {
+      const seen = guestRead();
+      seen.add(item.id);
+      saveGuestRead(seen);
+      return;
+    }
     fetch('/api/notifications/read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -112,11 +146,32 @@ export default function NotificationBell({ onOpen }) {
     }).catch(() => {});
   };
 
+  const answer = async (item, accept) => {
+    setBusyRequest(item.request);
+    markRead(item);
+    try {
+      const data = await respondRequest(item.request, accept);
+      if (accept && data.key) {
+        setOpen(false);
+        openFriends({ chat: data.key });
+      }
+    } catch {
+      /* ya respondida o cancelada: igual desaparece de la lista */
+    } finally {
+      setBusyRequest(0);
+      setItems(current => current.filter(entry => entry.id !== item.id));
+    }
+  };
+
   const openItem = (item, action = '') => {
     setOpen(false);
     markRead(item);
     if (item.kind === 'achievement') {
       openProfile({ me: true, achievements: true });
+      return;
+    }
+    if (item.kind === 'friend_request' || item.kind === 'friend_accept') {
+      openFriends();
       return;
     }
     if (item.kind === 'app_release') {
@@ -193,6 +248,49 @@ export default function NotificationBell({ onOpen }) {
                     onLink={() => openItem(item, 'link')}
                   />
                 </li>
+              ) : item.kind === 'friend_request' ? (
+                <li key={item.id} className="nbell__friend" data-unread={item.read ? undefined : ''}>
+                  <button
+                    type="button"
+                    className="nbell__avatar nbell__avatar--btn"
+                    onClick={() => {
+                      if (!item.username) return;
+                      setOpen(false);
+                      markRead(item);
+                      openProfile({ username: item.username });
+                    }}
+                    aria-label={item.actor?.name || 'Kinora'}
+                  >
+                    {item.actor?.avatar ? (
+                      <img src={item.actor.avatar} alt="" referrerPolicy="no-referrer" loading="lazy" />
+                    ) : (
+                      String(item.actor?.name || 'K').slice(0, 1).toUpperCase()
+                    )}
+                  </button>
+                  <span className="nbell__copy">
+                    <strong>{t('notifications.friendRequest', { name: item.actor?.name || 'Kinora' })}</strong>
+                    <span className="nbell__time">{relative(item.created_at)}</span>
+                    <span className="nbell__friend-actions">
+                      <button
+                        type="button"
+                        className="nbell__accept"
+                        disabled={busyRequest === item.request}
+                        onClick={() => answer(item, true)}
+                      >
+                        <UserCheck size={13} />
+                        {t('notifications.accept')}
+                      </button>
+                      <button
+                        type="button"
+                        className="nbell__reject"
+                        disabled={busyRequest === item.request}
+                        onClick={() => answer(item, false)}
+                      >
+                        {t('notifications.reject')}
+                      </button>
+                    </span>
+                  </span>
+                </li>
               ) : (
                 <li key={item.id}>
                   <button
@@ -213,7 +311,8 @@ export default function NotificationBell({ onOpen }) {
                     <span className="nbell__copy">
                       <strong>{item.kind === 'achievement'
                         ? t('notifications.achievement', { name: t(`profile.badges.${item.achievement}`) })
-                        : t(item.kind === 'mention' ? 'notifications.mention' : 'notifications.reply', {
+                        : t(item.kind === 'mention' ? 'notifications.mention'
+                          : item.kind === 'friend_accept' ? 'notifications.friendAccept' : 'notifications.reply', {
                             name: item.actor?.name || 'Kinora'
                           })}</strong>
                       {item.snippet ? <span className="nbell__snippet">{item.snippet}</span> : null}
@@ -226,6 +325,20 @@ export default function NotificationBell({ onOpen }) {
           ) : (
             <p className="nbell__empty">{t('notifications.empty')}</p>
           )}
+          {!user ? (
+            <div className="nbell__guest">
+              <p>{t('notifications.guestHint')}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  window.dispatchEvent(new CustomEvent('kinora:login'));
+                }}
+              >
+                {t('auth.login')}
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

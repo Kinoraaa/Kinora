@@ -193,3 +193,89 @@
     animation: none;
   }
 }
+
+/* Solicitud de amistad: aceptar o rechazar sin salir de la campana. */
+.nbell__friend {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 8px;
+  border-radius: 10px;
+}
+
+.nbell__friend[data-unread] {
+  background: rgba(80, 140, 255, 0.1);
+}
+
+.nbell__avatar--btn {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.nbell__friend-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.nbell__friend-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.nbell__accept {
+  background: #3b82f6;
+  color: #fff;
+}
+
+.nbell__reject {
+  background: rgba(120, 175, 255, 0.14);
+  color: #cfe4ff;
+}
+
+.nbell__friend-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Invitados: anuncios públicos + invitación a iniciar sesión. */
+.nbell__guest {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px 8px 2px;
+  border-top: 1px solid rgba(126, 168, 255, 0.14);
+}
+
+.nbell__guest p {
+  flex: 1;
+  margin: 0;
+  color: rgba(190, 215, 255, 0.72);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.nbell__guest button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #3b82f6;
+  color: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}

@@ -52,7 +52,12 @@
 .gif-picker__grid {
   flex: 1;
   margin-top: 8px;
+  min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
+}
+
+.gif-picker__cols {
   columns: 2;
   column-gap: 6px;
 }
@@ -105,4 +110,24 @@
   border-radius: 10px;
   object-fit: contain;
   background: rgba(60, 90, 140, 0.2);
+}
+
+/* Scrollbar a juego con el resto de paneles (comentarios, chat, perfil). */
+.gif-picker__grid {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 170, 255, 0.45) transparent;
+}
+
+.gif-picker__grid::-webkit-scrollbar {
+  width: 8px;
+}
+
+.gif-picker__grid::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gif-picker__grid::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5b9bff, #6d5cf0) padding-box;
 }
