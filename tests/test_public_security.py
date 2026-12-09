@@ -220,6 +220,29 @@ class PublicSecurityTests(TestCase):
             handler.send_header.assert_any_call("Cache-Control", "private, no-store")
             snapshot.assert_called_once_with()
 
+    def test_play_stats_require_an_admin_session(self):
+        handler = self.static_handler("/api/admin/play-stats?days=7")
+        handler.wfile = BytesIO()
+        with (
+            patch.object(server.Handler, "_reject_public_host", return_value=False),
+            patch.object(handler, "_ip_ban_reject", return_value=False),
+            patch.object(handler, "_scrape_reject", return_value=False),
+            patch.object(handler, "_client_ip", return_value="192.0.2.154"),
+            patch.object(server._RL, "allow", return_value=True),
+            patch.object(handler, "_admin_ok", return_value=False),
+            patch.object(handler, "_session_user", return_value={"id": "google:visitor"}) as session,
+            patch.dict("os.environ", {"KINORA_ADMINS": "google:operator"}),
+            patch("streams.play_stats.snapshot", return_value={"today": {}}) as snapshot,
+        ):
+            handler.do_GET()
+            handler.send_response.assert_called_once_with(403)
+            snapshot.assert_not_called()
+            handler.send_response.reset_mock()
+            session.return_value = {"id": "google:operator"}
+            handler.do_GET()
+            handler.send_response.assert_called_once_with(200)
+            snapshot.assert_called_once_with(days=7)
+
     def test_oauth_needs_its_own_client_id(self):
         with (
             patch.object(auth_session, "_expected_google_aud", return_value=""),

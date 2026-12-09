@@ -50,6 +50,7 @@ PORT = int(_port) if _port.isdigit() and int(_port) > 0 else 8000
 # en claro, y para encarecer el scraping masivo.
 _RATE_LIMITS = {
     "/api/admin/provider-metrics": 12,
+    "/api/admin/play-stats": 12,
     "/api/users/search": 90,
     "/api/events": 60,
     "/api/events/view": 120,
@@ -3928,6 +3929,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/events/view",
             "/api/admin/users",
             "/api/admin/provider-metrics",
+            "/api/admin/play-stats",
         )
         if u.path not in api_paths:
             return super().do_GET()
@@ -4019,6 +4021,17 @@ class Handler(SimpleHTTPRequestHandler):
                 from streams.registry import metrics_snapshot
 
                 return self.send_json(200, {"ok": True, **metrics_snapshot()})
+
+            if u.path == "/api/admin/play-stats":
+                if not self._admin_user():
+                    return self.send_json(403, {"ok": False, "error": "forbidden"})
+                from streams import play_stats
+
+                try:
+                    days = int(p.get("days", "30"))
+                except ValueError:
+                    days = 30
+                return self.send_json(200, {"ok": True, **play_stats.snapshot(days=days)})
 
             if u.path == "/api/tv/catalog":
                 language = p.get("language", "es")
@@ -4360,7 +4373,10 @@ class Handler(SimpleHTTPRequestHandler):
                            else f"tv:{int(mid)}:{season_num}:{episode_num}")
                 if trial and not guest_access(media_browser, media_ip, content):
                     return self.send_json(401, {"ok": False, "error": "media_login_required"})
-                force_proxy = (p.get("force_proxy") or "").lower() in ("1", "true", "yes")
+                from streams import play_stats
+
+                play_stats.record(media_user["id"] if media_user else "", media_browser)
+                force_proxy =(p.get("force_proxy") or "").lower() in ("1", "true", "yes")
                 # Por defecto cada fuente decide: directo con respaldo proxy. =1 deja
                 # el modo estricto (nunca proxy) para CDNs todos afines al navegador.
                 direct_only = _env_flag("KINORA_MEDIA_DIRECT_ONLY", "0") and not force_proxy
