@@ -101,6 +101,7 @@ src/                   Frontend React (componentes, i18n, librerías)
 web/                   Portadas Open Graph con Pillow
 data/                  Alias de títulos y listas de canales de TV
 scripts/               Herramientas: pruebas de proveedores y verificaciones
+tools/stream_scraper/  Scraper para descubrir proveedores nuevos (licencia MIT)
 tests/                 Tests de Python
 worker/                Cloudflare Worker opcional para el proxy HLS
 deploy/                Configuración de nginx y notas de rendimiento
@@ -171,6 +172,15 @@ python scripts/probe_providers.py 550 --chain es-MX                 # película
 python scripts/probe_providers.py 1399 --tv 1 1 --only vidsrc,hexa  # episodio
 ```
 
+### Descubrir proveedores nuevos
+
+[`tools/stream_scraper/`](tools/stream_scraper/) tiene un userscript para Tampermonkey o
+Violentmonkey que, mientras ves un video en cualquier sitio, encuentra los m3u8/mp4 y
+prueba si servirían a Kinora (sin cookies, con qué Referer, segmento real, sin DRM ni
+señuelos). Lo que marque como apto se confirma desde el servidor con
+`tools/stream_scraper/probe_stream_urls.py`. Instrucciones en su
+[README](tools/stream_scraper/README.md).
+
 ## Cómo aportar un proveedor
 
 ¿Conoces un sitio que funciona y no está en Kinora, o arreglaste uno que dejó de
@@ -236,6 +246,7 @@ Kinora usa una licencia dividida. El detalle está en [`LICENSE`](LICENSE):
 | Parte | ¿Puedo usarla? |
 |---|---|
 | `streams/` (proveedores, motor de resolución, matching de títulos) | **Sí**, bajo licencia **MIT**. |
+| `tools/stream_scraper/` (scraper de streams y verificador) | **Sí**, bajo licencia **MIT**. |
 | Nombre «Kinora», logo, identidad visual | **No**. Son marcas de Kinora. |
 | Diseño e interfaz (`src/`, estilos, `index.html`, `public/assets/`) | **No**. Todos los derechos reservados. |
 | Resto del código (`server.py`, `web/`, `worker/`, `scripts/`, `deploy/`) | Solo para leerlo y contribuir. Todos los derechos reservados. |
