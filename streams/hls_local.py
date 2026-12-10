@@ -782,10 +782,14 @@ def _request_hls(
             # curl_cffi sirve el mismo manifiesto/fragmento (Flussonic, TV Plus).
             upstream.close()
             reopen_range = None
-            from curl_cffi import requests as creq
+            try:
+                from curl_cffi import requests as creq
 
-            upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
-                                   stream=True, impersonate="chrome131")
+                upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
+                                       stream=True, impersonate="chrome131")
+            except Exception as exc:  # noqa: BLE001 - sin curl_cffi no hay reintento TLS
+                print(f"[hls-proxy] reintento TLS: {type(exc).__name__}", flush=True)
+                return _json_err(handler, 502, "upstream_unavailable")
     except Exception as exc:
         print(f"[hls-proxy] upstream fail: {type(exc).__name__}", flush=True)
         return _json_err(handler, 502, "upstream_unavailable")

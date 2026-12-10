@@ -151,13 +151,20 @@ def catalog_snapshot() -> Tuple[Any, Dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 
 
-def _license_of(play: Dict[str, Any]) -> str:
+def _address_of(play: Dict[str, Any]) -> Tuple[str, str]:
+    """(playCode, license) de `liveAddressList`.
+
+    `playCode` no siempre coincide con el `channelCode`: para algunos canales
+    (p. ej. `cyx-NatGeoWildHD` → `cyx-A5D9472D…`) la URL del CDN usa el
+    playCode y con el channelCode el CDN responde 401.
+    """
     for address in play.get("liveAddressList") or []:
-        if isinstance(address, dict):
-            value = _clean(address.get("license"))
-            if value:
-                return value
-    return ""
+        if not isinstance(address, dict):
+            continue
+        license_value = _clean(address.get("license"))
+        if license_value:
+            return _clean(address.get("playCode")), license_value
+    return "", ""
 
 
 def _cdn_auth(channel_code: str) -> Dict[str, str]:
@@ -208,8 +215,9 @@ def _strip_sign(auth: str) -> str:
 class _CdnSession:
     """Sesión del CDN: firma un `Content-Auth` fresco por petición."""
 
-    def __init__(self, channel_code: str, url: str, auth: str, license_value: str) -> None:
+    def __init__(self, channel_code: str, media_code: str, url: str, auth: str, license_value: str) -> None:
         self.channel_code = channel_code
+        self.media_code = media_code
         self.url = url
         self.license = license_value
         self._set_auth(auth)
@@ -226,7 +234,7 @@ class _CdnSession:
         """Renueva token y licencia del portal cuando el actual venció."""
         try:
             play = _call("v4/startPlayLive", {"channelCode": self.channel_code, "columnId": 0, "type": "1"}) or {}
-            license_value = _license_of(play)
+            media_code, license_value = _address_of(play)
             cdn = _cdn_auth(self.channel_code)
         except Exception as exc:  # noqa: BLE001
             print(f"[xuper-live] refresco {self.channel_code}: {type(exc).__name__}", flush=True)
@@ -234,6 +242,8 @@ class _CdnSession:
         with self._lock:
             if license_value:
                 self.license = license_value
+            if media_code:
+                self.media_code = media_code
             self._set_auth(cdn["auth"])
 
     def headers(self) -> Dict[str, str]:
@@ -270,7 +280,7 @@ def resolve(channel_slug: str) -> Optional[Dict[str, Any]]:
         return None
     try:
         play = _call("v4/startPlayLive", {"channelCode": code, "columnId": 0, "type": "1"}) or {}
-        license_value = _license_of(play)
+        media_code, license_value = _address_of(play)
         cdn = _cdn_auth(code)
     except portal.PortalError as exc:
         print(f"[xuper-live] {code}: {exc}", flush=True)
@@ -281,7 +291,8 @@ def resolve(channel_slug: str) -> Optional[Dict[str, Any]]:
     if not license_value:
         print(f"[xuper-live] {code}: sin licencia", flush=True)
         return None
-    url = f"http://{cdn['host']}/live/{code}.m3u8"
-    session = _CdnSession(code, url, cdn["auth"], license_value)
-    print(f"[xuper-live] {code} ok cdn={cdn['host']}", flush=True)
+    media_code = media_code or code
+    url = f"http://{cdn['host']}/live/{media_code}.m3u8"
+    session = _CdnSession(code, media_code, url, cdn["auth"], license_value)
+    print(f"[xuper-live] {code} ok cdn={cdn['host']} media={media_code}", flush=True)
     return {"url": url, "ref": "", "headers": session.headers, "allow_http": True}

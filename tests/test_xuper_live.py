@@ -82,6 +82,25 @@ class XuperLiveTests(unittest.TestCase):
         self.assertIn("start_moment=1786229709567", headers["Content-Auth"])
         self.assertIn("sign2=" + sign_o3("A" * 32, 1786229709567), headers["Content-Auth"])
 
+    def test_resolve_uses_play_code_for_the_media_url(self):
+        def fake(method, bean, timeout=None):
+            if method == "v4/startPlayLive":
+                return {"liveAddressList": [
+                    {"playCode": "cyx-A5D9472D45499488E99968CA933B", "license": "license-value"},
+                ]}
+            if method == "v15/getSlbInfo":
+                return {"cdn_list": [{"tag": "live", "main_addr": "http://live.example",
+                                      "url_list": [{"url": "sign_type=cfl&token=" + "A" * 32 + "&expired=9999999999"}]}]}
+            raise AssertionError(method)
+
+        with patch.object(xuper_live.portal, "call", side_effect=fake):
+            resolved = xuper_live.resolve("cyx-NatGeoWildHD")
+
+        self.assertEqual(
+            resolved["url"],
+            "http://live.example/live/cyx-A5D9472D45499488E99968CA933B.m3u8",
+        )
+
     def test_resolve_without_license_returns_none(self):
         def fake(method, bean, timeout=None):
             if method == "v4/startPlayLive":
