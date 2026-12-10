@@ -2,11 +2,13 @@
 
 from collections import OrderedDict
 from hashlib import sha256
+import hmac
 import json
 import os
 import re
+from secrets import token_hex
 from threading import Lock
-from time import monotonic
+from time import monotonic, time
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
@@ -60,6 +62,9 @@ def _key(headers, browser, ip, origin, config):
 
 
 def verified(headers, *, browser, ip, origin, config):
+    # Quien pasó la verificación al entrar al sitio no vuelve a verla en el reproductor.
+    if site_passed(headers, origin):
+        return True
     if not browser:
         return False
     key = _key(headers, browser, ip, origin, config)
@@ -67,15 +72,87 @@ def verified(headers, *, browser, ip, origin, config):
         return _verified.get(key, 0) > monotonic()
 
 
+def _siteverify(secret, token):
+    request = Request(_VERIFY_URL, data=urlencode({"secret": secret, "response": token}).encode())
+    with urlopen(request, timeout=5) as response:
+        return json.loads(response.read(16384))
+
+
+# ── Verificación única al entrar al sitio ───────────────────────────────
+# Un solo desafío por navegador al abrir Kinora; deja una cookie firmada que
+# el reproductor acepta en lugar de pedir otro captcha por cada título.
+SITE_ACTION = "site"
+SITE_COOKIE = "kinora_human"
+
+
+def site_seconds():
+    try:
+        hours = float(os.environ.get("KINORA_TURNSTILE_SITE_HOURS", "24"))
+    except ValueError:
+        hours = 24.0
+    return int(min(max(hours, 1.0), 24.0 * 30) * 3600)
+
+
+def site_configuration(user_agent=""):
+    """Claves de Turnstile para la entrada al sitio, o None si no aplica."""
+    mode = os.environ.get("KINORA_TURNSTILE_MODE", "off").strip().lower()
+    if mode == "off" or is_tv_browser(user_agent):
+        return None
+    return (
+        os.environ.get("KINORA_TURNSTILE_SITE_KEY", "").strip(),
+        os.environ.get("KINORA_TURNSTILE_SECRET_KEY", "").strip(),
+    )
+
+
+def _site_mac(payload):
+    secret = (os.environ.get("STREAM_SIGN_KEY") or os.environ.get("KINORA_TURNSTILE_SECRET_KEY") or "").encode()
+    return hmac.new(sha256(b"kinora-site-pass:" + secret).digest(), payload.encode(), sha256).hexdigest()[:40]
+
+
+def site_passed(headers, origin):
+    cookies = _cookies(headers)
+    value = cookies[SITE_COOKIE].value if SITE_COOKIE in cookies else ""
+    match = re.fullmatch(r"([0-9]{10})\.([0-9a-f]{16})\.([0-9a-f]{40})", value)
+    if not match or int(match[1]) <= time():
+        return False
+    host = urlsplit(origin or "").hostname or ""
+    return hmac.compare_digest(match[3], _site_mac(f"{match[1]}.{match[2]}.{host}"))
+
+
+def site_cookie(origin, *, secure):
+    expires = int(time()) + site_seconds()
+    nonce = token_hex(8)
+    host = urlsplit(origin or "").hostname or ""
+    value = f"{expires}.{nonce}.{_site_mac(f'{expires}.{nonce}.{host}')}"
+    flags = "; Secure" if secure else ""
+    return f"{SITE_COOKIE}={value}; Path=/; Max-Age={site_seconds()}; HttpOnly; SameSite=Lax{flags}"
+
+
+def site_verify(token, origin, config):
+    """'' si el token es válido; si no, un código de error."""
+    if not isinstance(token, str) or not 1 <= len(token) <= 2048:
+        return "site_turnstile_required"
+    try:
+        result = _siteverify(config[1], token)
+    except (OSError, ValueError):
+        return "site_turnstile_unavailable"
+    if (
+        not isinstance(result, dict)
+        or result.get("success") is not True
+        or result.get("hostname") != urlsplit(origin or "").hostname
+        or result.get("action") != SITE_ACTION
+    ):
+        return "site_turnstile_failed"
+    return ""
+
+
 def verify(headers, *, browser, ip, origin, config):
     token = headers.get("X-Kinora-Turnstile") or ""
     if not 1 <= len(token) <= 2048:
         return "media_turnstile_required"
     nonce = headers["X-Kinora-Media"].partition(".")[0]
-    request = Request(_VERIFY_URL, data=urlencode({"secret": config[1], "response": token}).encode())
     try:
-        with urlopen(request, timeout=5) as response:
-            result = json.loads(response.read(16384))
+        result = _siteverify(config[1], token)
     except (OSError, ValueError):
         return "media_turnstile_unavailable"
     if (

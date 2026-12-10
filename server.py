@@ -2420,7 +2420,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = _request_url(self.path).path
         sensitive = path.startswith(
             ("/api/stream", "/api/tv/play", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat", "/api/social",
-             "/api/events", "/api/feedback", "/api/admin/", "/api/mod/")
+             "/api/site/", "/api/events", "/api/feedback", "/api/admin/", "/api/mod/")
         ) or path in ("/_kinora/local-preview", "/api/session", _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, "/api/comments", "/api/notifications", "/api/settings", "/api/home/recommendations",
                       "/api/app-downloads", "/api/admin/app-downloads", *_DESKTOP_AUTH_LIMITS)
         # El catálogo cambia según la cuenta: con sesión abierta el modo
@@ -3001,6 +3001,31 @@ class Handler(SimpleHTTPRequestHandler):
             return media_turnstile.verify(self.headers, **values)
         return ""
 
+    def _site_verify(self):
+        """Turnstile una sola vez al entrar: deja la cookie que acepta el reproductor."""
+        from streams import media_turnstile
+
+        origin = self._media_origin()
+        if self._scrape_reject() or not origin:
+            return self.send_json(403, {"ok": False, "error": "site_origin"})
+        if not _RL.allow(f"site-verify:{self._client_ip()}", 20):
+            return self.send_rate_limited()
+        config = media_turnstile.site_configuration(self.headers.get("User-Agent", ""))
+        if not config:
+            return self.send_json(200, {"ok": True})
+        if not all(config):
+            return self.send_json(503, {"ok": False, "error": "site_turnstile_unavailable"})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(min(max(length, 0), 4096)) or b"{}")
+        except (ValueError, OSError):
+            body = {}
+        error = media_turnstile.site_verify(body.get("token") if isinstance(body, dict) else "", origin, config)
+        if error:
+            return self.send_json(503 if error.endswith("_unavailable") else 403, {"ok": False, "error": error})
+        cookie = media_turnstile.site_cookie(origin, secure=self._cookie_secure())
+        return self.send_json(200, {"ok": True}, headers={"Set-Cookie": cookie})
+
     def _media_control(self, path):
         from streams import direct_routes
         from streams.playback_access import browser_id, browser_request, client_network, consume_challenge
@@ -3181,6 +3206,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._media_control(u.path)
         if u.path.startswith("/api/social/"):
             return self._social_post(u.path)
+        if u.path == "/api/site/verify":
+            return self._site_verify()
         if u.path == _MEDIA_BOOTSTRAP:
             from streams import media_turnstile
             from streams.playback_access import bootstrap, browser_id, browser_request, client_network
@@ -3930,6 +3957,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/admin/users",
             "/api/admin/provider-metrics",
             "/api/admin/play-stats",
+            "/api/site/gate",
         )
         if u.path not in api_paths:
             return super().do_GET()
@@ -4021,6 +4049,16 @@ class Handler(SimpleHTTPRequestHandler):
                 from streams.registry import metrics_snapshot
 
                 return self.send_json(200, {"ok": True, **metrics_snapshot()})
+
+            if u.path == "/api/site/gate":
+                from streams import media_turnstile
+
+                config = media_turnstile.site_configuration(self.headers.get("User-Agent", ""))
+                origin = self._media_origin()
+                if not config or not all(config) or not origin or media_turnstile.site_passed(self.headers, origin):
+                    return self.send_json(200, {"ok": True, "required": False})
+                return self.send_json(200, {"ok": True, "required": True, "sitekey": config[0],
+                                            "action": media_turnstile.SITE_ACTION})
 
             if u.path == "/api/admin/play-stats":
                 if not self._admin_user():

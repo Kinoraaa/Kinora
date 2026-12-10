@@ -655,6 +655,13 @@ export default {
       generic: "Couldn't complete that. Try again."
     }
   },
+  siteGate: {
+    title: 'Checking that you are human',
+    body: 'Only when you arrive. After that, you can play without interruptions.',
+    checking: 'Verifying…',
+    error: 'We could not complete the verification.',
+    retry: 'Retry',
+  },
   notifications: {
     guestHint: 'Sign in to get replies, mentions and friend requests.',
     friendRequest: '{name} sent you a friend request',

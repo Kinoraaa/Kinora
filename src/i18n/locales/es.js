@@ -593,6 +593,13 @@ export default {
     confirmDelete: '¿Borrar? Pulsa otra vez',
     more: 'Cargar más'
   },
+  siteGate: {
+    title: 'Comprobando que eres una persona',
+    body: 'Solo al entrar. Después reproduces sin interrupciones.',
+    checking: 'Verificando…',
+    error: 'No pudimos completar la verificación.',
+    retry: 'Reintentar',
+  },
   notifications: {
     title: 'Notificaciones',
     empty: 'Sin notificaciones por ahora.',

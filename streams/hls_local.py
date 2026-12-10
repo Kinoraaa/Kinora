@@ -27,11 +27,10 @@ from streams.playback_access import LIVE_LINK_SECONDS, MAX_AGE_SECONDS, keep_ali
 from streams.session_cache import SessionCache
 from streams.signing import signed_query
 
-_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/131.0.0.0 Safari/537.36"
-)
+# El mismo UA con el que los providers resolvieron y validaron el enlace. Con uno
+# distinto (Chrome/131 frente a Chrome/137) cuevana3n.lat servía el MP4 al
+# provider y un 403 al proxy, y el reproductor lo daba por irreproducible.
+from streams.http_client import UA as _UA  # noqa: E402
 _TIMEOUT = 30
 # Tope de lectura de playlists: antes se leían enteras sin límite.
 _MAX_PLAYLIST_BYTES = int(os.environ.get("STREAM_MAX_PLAYLIST_BYTES", str(2 * 1024 * 1024)))

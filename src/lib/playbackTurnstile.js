@@ -4,7 +4,7 @@ const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render
 const MAX_WIDGET_RETRIES = 3;
 let loading;
 
-function loadTurnstile() {
+export function loadTurnstile() {
   if (window.turnstile?.render) return Promise.resolve(window.turnstile);
   if (!loading) {
     loading = new Promise((resolve, reject) => {

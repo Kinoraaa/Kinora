@@ -1,4 +1,6 @@
+import re
 import socket
+from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
@@ -70,6 +72,15 @@ class MediaAccelTests(TestCase):
                 sent, python_proxy = self.handle(**kwargs)
                 self.assertNotIn("X-Accel-Redirect", sent)
                 python_proxy.assert_called_once()
+
+    def test_proxy_uses_the_same_user_agent_that_resolved_the_link(self):
+        # cuevana3n.lat servía el MP4 con Chrome/137 (provider) y 403 con Chrome/131 (proxy).
+        from streams import http_client
+
+        self.assertEqual(hls_local._UA, http_client.UA)
+        conf = (Path(__file__).resolve().parents[1] / "deploy" / "nginx-media-cache.conf").read_text(encoding="utf-8")
+        version = re.search(r"Chrome/[0-9.]+", http_client.UA)[0]
+        self.assertIn(version, conf)
 
     def test_a_host_that_failed_in_nginx_stays_in_python_for_a_while(self):
         _, python_proxy = self.handle(headers={"X-Kinora-Accel": "", "X-Kinora-Accel-Fallback": "1"})
