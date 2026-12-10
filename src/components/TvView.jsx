@@ -123,7 +123,10 @@ const CHANNEL_PAGE_SIZE = 24;
 // Guía del modo TV: rejilla grande que se amplía por bloques.
 const GUIDE_PAGE_SIZE = 30;
 // Solo los celulares conservan el menú lateral original; PC y TV usan la guía.
-const PHONE_QUERY = '(max-width: 760px)';
+// Un celular girado mide más de 760 px de ancho: sin la segunda condición
+// cambiaba al diseño de guía, el reproductor se desmontaba y se perdía la
+// pantalla completa justo al rotar para ver el video.
+const PHONE_QUERY = '(max-width: 760px), (max-height: 500px) and (pointer: coarse)';
 
 function usePhone() {
   const [phone, setPhone] = useState(() =>
@@ -131,10 +134,19 @@ function usePhone() {
   useEffect(() => {
     const query = window.matchMedia?.(PHONE_QUERY);
     if (!query) return undefined;
-    const update = () => setPhone(query.matches);
+    // En pantalla completa nunca se cambia de diseño (remontaría el reproductor).
+    const update = () => {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) setPhone(query.matches);
+    };
     update();
     query.addEventListener?.('change', update);
-    return () => query.removeEventListener?.('change', update);
+    document.addEventListener('fullscreenchange', update);
+    document.addEventListener('webkitfullscreenchange', update);
+    return () => {
+      query.removeEventListener?.('change', update);
+      document.removeEventListener('fullscreenchange', update);
+      document.removeEventListener('webkitfullscreenchange', update);
+    };
   }, []);
   return phone;
 }
@@ -231,7 +243,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
       return streams.length > 0;
     } catch (error) {
       if (!request.signal.aborted) {
-        setPlayback({ id: activeId, loading: false, streams: EMPTY_LIST, limited: error.status === 429,
+        setPlayback({ id: activeId, loading: false, streams: EMPTY_LIST,
+          limited: error.status === 429 ? Date.now() : 0,
           loginRequired: error.message === 'media_login_required',
           verificationRequired: isPlaybackVerificationError(error) });
       }
@@ -240,6 +253,15 @@ export default function TvView({ slug = '', onSelectChannel }) {
   }, [activeId]);
 
   useEffect(() => () => playbackRequest.current?.abort(), [activeId]);
+  // Límite de zapping: el servidor libera cupo en segundos (ventana deslizante),
+  // así que se reintenta solo en vez de dejar el aviso hasta recargar la página.
+  // Un intento rechazado no consume cupo.
+  const limitedAt = activePlayback?.limited || 0;
+  useEffect(() => {
+    if (!limitedAt) return undefined;
+    const timer = setTimeout(loadStreams, 8000);
+    return () => clearTimeout(timer);
+  }, [limitedAt, loadStreams]);
   // Invitado que llegó al límite: al iniciar sesión el canal se reanuda solo.
   const userId = useAuth()?.user?.id;
   useLiveTvPulse(Boolean(userId));
@@ -384,7 +406,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
           : activePlayback?.limited ? 'tv.playbackLimited'
           : activePlayback?.watchUrl && !activePlayback.streams.length ? 'tv.externalSignal' : 'tv.noSignalTitle')}
         loading={(!active && loadingCatalog) || Boolean(activePlayback?.loading)}
-        onRequestStreams={active?.playable && !activePlayback ? () => {
+        onRequestStreams={active?.playable && (!activePlayback || activePlayback.limited) ? () => {
           setEverStarted(true);
           return loadStreams();
         } : null}

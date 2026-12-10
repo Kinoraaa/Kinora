@@ -56,7 +56,8 @@ _RATE_LIMITS = {
     "/api/events/view": 120,
     "/api/stream": 40,
     "/api/tv/catalog": 60,
-    "/api/tv/play": 24,
+    # Zapping: pasar canales rápido llegaba a 24/min y bloqueaba a gente real.
+    "/api/tv/play": 90,
     "/api/prefetch": 40,
     "/api/subs": 20,
     "/api/subs/download": 10,

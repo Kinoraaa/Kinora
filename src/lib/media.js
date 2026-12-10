@@ -220,6 +220,7 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
     }
     const error = new Error(data?.error || `El servidor respondió ${res.status}`);
     error.status = res.status;
+    error.retryAfter = Number(res.headers.get('Retry-After')) || 0;
     throw error;
   }
   if (path === '/api/stream' && !data) throw new Error('stream_lookup_interrupted');
