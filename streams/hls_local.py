@@ -480,6 +480,7 @@ def _rewrite_playlist(
     mode: str = "full",
     grant: str = "",
     live: bool = False,
+    allow_http: bool = False,
 ) -> str:
     """
     mode=full: segmentos + KEY + MAP por /api/hls (misma IP).
@@ -491,7 +492,7 @@ def _rewrite_playlist(
     text = _cap_variants(text, _proxy_max_height())
 
     def prox(u: str, *, manifest: bool = False) -> str:
-        if grant and not u.startswith("https://"):
+        if grant and not u.startswith("https://") and not (allow_http and u.startswith("http://")):
             raise ValueError("media_uri_rejected")
         ttl = LIVE_LINK_SECONDS if live and not manifest else MAX_AGE_SECONDS
         role = "manifest" if manifest else "segment"
@@ -673,7 +674,9 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
         return handler.send_rate_limited(retry=2)
     if parsed is None:
         return _json_err(handler, 403, "playback_expired")
-    url, ref, access = parsed
+    url, ref, access, *extra = parsed
+    source_headers = extra[0] if extra else None
+    allow_http = bool(extra[1]) if len(extra) > 1 else False
     catalog = access == "live"
     if catalog:  # solo cambia la plantilla antigua de Pluto (ver pluto_tv.stitch_url)
         from streams.pluto_tv import stitch_url
@@ -700,10 +703,46 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
     with _session_for(host) as session:
         return _request_hls(
             handler, session, url, ref, host, grant, catalog, root_request="k" in query,
+            source_headers=source_headers, allow_http=allow_http,
         )
 
 
-def _request_hls(handler, sess, url, ref, host, grant, catalog, *, root_request=False):
+_SOURCE_LOCKS: Dict[str, threading.Lock] = {}
+_SOURCE_LOCKS_GUARD = threading.Lock()
+
+
+def _source_lock(host: str) -> threading.Lock:
+    """Un lock por host de origen para las fuentes que firman por petición."""
+    with _SOURCE_LOCKS_GUARD:
+        lock = _SOURCE_LOCKS.get(host)
+        if lock is None:
+            lock = _SOURCE_LOCKS[host] = threading.Lock()
+        return lock
+
+
+def _request_hls(
+    handler, sess, url, ref, host, grant, catalog, *, root_request=False,
+    source_headers=None, allow_http=False,
+):
+    """Serializa las fuentes firmadas: el CDN de XuperTV contesta 409 si dos
+    peticiones de playlist llegan a la vez (hls.js las solapa)."""
+    lock = _source_lock(host) if source_headers else None
+    if lock is not None:
+        lock.acquire()
+    try:
+        return _request_hls_unlocked(
+            handler, sess, url, ref, host, grant, catalog, root_request=root_request,
+            source_headers=source_headers, allow_http=allow_http,
+        )
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _request_hls_unlocked(
+    handler, sess, url, ref, host, grant, catalog, *, root_request=False,
+    source_headers=None, allow_http=False,
+):
     ref_final = _referer_for(host, ref)
 
     headers = {
@@ -717,6 +756,18 @@ def _request_hls(handler, sess, url, ref, host, grant, catalog, *, root_request=
         headers["Origin"] = f"{urlparse(ref_final).scheme}://{urlparse(ref_final).netloc}"
     except Exception:
         pass
+
+    # Fuentes que firman por petición (XuperTV): el getter se llama en cada
+    # petición para que `start_moment`/`sign2` viajen frescos.
+    if source_headers:
+        try:
+            extra = source_headers() if callable(source_headers) else source_headers
+        except Exception as exc:  # noqa: BLE001
+            print(f"[hls-proxy] cabeceras de origen: {type(exc).__name__}", flush=True)
+            extra = {}
+        for key, value in (extra or {}).items():
+            if isinstance(value, str) and value:
+                headers[key] = value
 
     # Range crítico para seek (206)
     range_hdr = (handler.headers.get("Range") or "").strip()
@@ -758,15 +809,30 @@ def _request_hls(handler, sess, url, ref, host, grant, catalog, *, root_request=
             except Exception:
                 upstream = fetch_session()
                 reopen_range = fetch_session
+        if source_headers and upstream is not None and upstream.status_code == 409:
+            # XuperTV rechaza playlists concurrentes con 409. Ya estamos
+            # serializados; un reintento con firma nueva cubre el resto.
+            upstream.close()
+            time.sleep(0.3)
+            if callable(source_headers):
+                try:
+                    headers.update(source_headers())
+                except Exception:  # noqa: BLE001
+                    pass
+            upstream = fetch_session()
         if upstream is not None and upstream.status_code in (401, 403):
             # Algunos CDN comparan la huella TLS: `requests` recibe 403 y
             # curl_cffi sirve el mismo manifiesto/fragmento (Flussonic, TV Plus).
             upstream.close()
             reopen_range = None
-            from curl_cffi import requests as creq
+            try:
+                from curl_cffi import requests as creq
 
-            upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
-                                   stream=True, impersonate="chrome131")
+                upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
+                                       stream=True, impersonate="chrome131")
+            except Exception as exc:  # noqa: BLE001 - sin curl_cffi no hay reintento TLS
+                print(f"[hls-proxy] reintento TLS: {type(exc).__name__}", flush=True)
+                return _json_err(handler, 502, "upstream_unavailable")
     except Exception as exc:
         print(f"[hls-proxy] upstream fail: {type(exc).__name__}", flush=True)
         return _json_err(handler, 502, "upstream_unavailable")
@@ -774,7 +840,7 @@ def _request_hls(handler, sess, url, ref, host, grant, catalog, *, root_request=
     with closing(upstream):
         return _send_hls(
             handler, upstream, url, ref_final, host, grant, catalog, media_headers, time.time() - _t_req,
-            reopen_range=reopen_range if progressive_range else None,
+            reopen_range=reopen_range if progressive_range else None, allow_http=allow_http,
         )
 
 
@@ -828,7 +894,8 @@ def _continuous_mp4(handler, upstream, final, chunks, bounds, reopen_range, gran
     raise OSError("mp4_range_incomplete")
 
 
-def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_headers, _ttfb, *, reopen_range=None):
+def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_headers, _ttfb, *,
+              reopen_range=None, allow_http=False):
     final = getattr(upstream, "url", None) or url
     status = upstream.status_code
     # Nunca redirigimos al cliente: si el upstream es 3xx ya lo siguió requests.
@@ -890,7 +957,7 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
             try:
                 rewritten = _rewrite_playlist(text, final, ref_final, origin="" if grant else _public_origin(handler),
                                               mode="full" if grant or media_headers else _proxy_mode(),
-                                              grant=grant, live=catalog)
+                                              grant=grant, live=catalog, allow_http=allow_http)
             except (ValueError, RuntimeError):
                 return _json_err(handler, 502, "playlist_unavailable")
             data = rewritten.encode("utf-8")
