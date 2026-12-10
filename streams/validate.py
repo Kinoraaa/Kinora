@@ -114,8 +114,12 @@ _BAD_STREAM_MARKERS = (
 )
 
 
-def is_bad_stream_url(url: str) -> bool:
+def is_bad_stream_url(url: str, stream_type: str = "") -> bool:
     u = (url or "").lower()
+    # MPEG-TS progresivo por HTTP simple (TeleLatino): su CDN no tiene TLS.
+    # Solo se abre la puerta a ese tipo; el resto sigue exigiendo https.
+    if u.startswith("http://") and (stream_type or "").lower() == "ts":
+        return any(m in u for m in _BAD_STREAM_MARKERS)
     if not u.startswith("https://"):
         return True
     return any(m in u for m in _BAD_STREAM_MARKERS)
@@ -159,20 +163,23 @@ def validate_stream(
     Returns (ok, error_code).
     """
     _cancel_check()
-    if not url or not url.startswith("https://"):
+    st = (stream_type or "hls").lower()
+    plain_http = st == "ts" and (url or "").startswith("http://")
+    if not url or not (url.startswith("https://") or plain_http):
         return False, ERR_DEAD
-    if is_bad_stream_url(url):
+    if is_bad_stream_url(url, st):
         return False, ERR_DECOY
     if host_is_down(url):
         return False, ERR_DOWN
 
     ref = _auto_ref_for_stream(url, ref)
-    st = (stream_type or "hls").lower()
     headers = _ref_headers(ref)
 
     try:
         if st == "mp4" or url.lower().split("?")[0].endswith(".mp4"):
             return _validate_mp4(url, headers, timeout)
+        if st == "ts" or url.lower().split("?")[0].endswith(".ts"):
+            return _validate_ts(url, headers, timeout)
         return _validate_hls(url, headers, timeout, probe)
     except Exception as exc:
         msg = str(exc).lower()
@@ -265,6 +272,55 @@ def validate_candidates(
 
 def _validate_mp4(url: str, headers: dict, timeout: float) -> Tuple[bool, Optional[str]]:
     return _probe_bytes(url, headers, timeout)
+
+
+def _validate_ts(url: str, headers: dict, timeout: float) -> Tuple[bool, Optional[str]]:
+    """Archivo MPEG-TS progresivo: primer byte 0x47 (paquete TS de 188 B).
+
+    Un HTML de error o un MP4 no empiezan por 0x47, así que sirve de guardia
+    contra el archivo señuelo.
+    """
+    hdrs = dict(headers)
+    hdrs["Range"] = "bytes=0-187"
+    r = None
+    try:
+        r = get(url, headers=hdrs, timeout=timeout, stream=True)
+        code = getattr(r, "status_code", 0)
+        if code not in (200, 206):
+            if code in (401, 403, 429):
+                _mark_host(url, False)
+                return False, ERR_BLOCKED
+            if code >= 500:
+                _mark_host(url, False)
+                return False, ERR_DOWN
+            _mark_host(url, False)
+            return False, ERR_DEAD
+        first = b""
+        try:
+            for chunk in r.iter_content(chunk_size=188):
+                _cancel_check()
+                if chunk:
+                    first = chunk[:1]
+                    break
+        except Exception:
+            first = b""
+        if first != b"\x47":
+            _mark_host(url, False)
+            return False, ERR_DECOY
+        _mark_host(url, True)
+        return True, None
+    except Exception as exc:
+        msg = str(exc).lower()
+        if "timeout" in msg or "timed out" in msg:
+            _mark_host(url, False)
+            return False, ERR_DOWN
+        return False, ERR_DEAD
+    finally:
+        if r is not None:
+            try:
+                r.close()
+            except Exception:
+                pass
 
 
 def _load_playlist(url: str, headers: dict, timeout: float) -> Tuple[str, str, Optional[str]]:

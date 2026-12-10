@@ -97,6 +97,18 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "tapecontent.net",
     "uqload",
     "dood",
+    # Hosters portados del resolver de Kino
+    "vidoza",
+    "videzz",
+    "streamvid",
+    "vidstreamz",
+    "streamhide",
+    "playhide",
+    "goodstream",
+    "nupload",
+    "wolfstream",
+    "aparat.cam",
+    "gamovideo",
     # StreamWish / Hlswish CDN mirrors (rotan mucho)
     "swishsrv.com",
     "premilkyway.com",
@@ -271,7 +283,11 @@ def _host_ok(url: str, *, catalog: bool = False, signed: bool = False) -> Tuple[
     bloqueados con `host_not_allowed` aunque el video estuviera validado. El
     chequeo anti-SSRF (IP pública, puerto, https) se mantiene siempre.
     """
-    if not url.startswith("https://"):
+    # Medios por HTTP simple: solo dentro de un permiso firmado (Kinora eligió
+    # el CDN; TeleLatino solo entrega MPEG-TS por http). El chequeo de IP
+    # pública y puerto se mantiene.
+    secure = url.startswith("https://")
+    if not secure and not (signed and url.startswith("http://")):
         return False, "solo_https"
     try:
         p = urlparse(url)
@@ -283,7 +299,7 @@ def _host_ok(url: str, *, catalog: bool = False, signed: bool = False) -> Tuple[
             return False, "puerto_no_permitido"
         if not catalog and not signed and not _host_allowed(host):
             return False, "host_not_allowed"
-        for info in socket.getaddrinfo(host, p.port or 443, type=socket.SOCK_STREAM):
+        for info in socket.getaddrinfo(host, p.port or (443 if secure else 80), type=socket.SOCK_STREAM):
             ip = ipaddress.ip_address(info[4][0])
             if not ip.is_global or ip.is_multicast:
                 return False, "ip_privada"

@@ -7,6 +7,8 @@ Incluye:
   • VOE — ofuscación LUT (César + tabla + doble base64)
   • Detección HLS sin extensión (.jpg segments, format=m3u8-aapl, etc.)
   • Filemoon — attestation ECDSA (esqueleto; necesita challenge vivo)
+  • Vidoza, StreamVid, StreamHide, GoodStream, NUpload, WolfStream y Gamovideo
+    (portados del resolver de Kino; streamlare ya no existe)
 
 Uso desde embed69 / playlatin / unlimplay:
     from streams.providers.hosters import resolve_hoster_url
@@ -114,6 +116,25 @@ FEMBED_MIRRORS = (
     "dutrag.com",
     "layarkaca21.org",
 )
+
+# Familias portadas del resolver de Kino (kino-plugin-kino-resolver).
+VIDOZA_MIRRORS = ("vidoza.net", "vidoza.co", "vidoza.org", "videzz.net")
+
+STREAMVID_MIRRORS = ("streamvid.net", "streamvid.cc", "streamvid.co", "vidstreamz.online")
+
+_STREAMHIDE_HOST = "streamhide.to"
+STREAMHIDE_MIRRORS = (
+    _STREAMHIDE_HOST,
+    "streamhide.com",
+    "playhide.online",
+    "guccihide.com",
+    "moviesm4u.com",
+    "louishide.com",
+    "ahvsh.com",
+    "movhide.pro",
+)
+
+NUPLOAD_MIRRORS = ("nupload.me", "nupload.my")
 
 # ── Packer (Dean Edwards, sin eval) ───────────────────────────────
 
@@ -277,6 +298,22 @@ def _host_family(url: str) -> str:
         return "mixdrop"
     if any(x in h for x in ("luluvdo", "luluvid", "lulustream")):
         return "lulu"
+    if any(h == m or h.endswith("." + m) for m in VIDOZA_MIRRORS) or "vidoza" in h or "videzz" in h:
+        return "vidoza"
+    if any(h == m or h.endswith("." + m) for m in STREAMVID_MIRRORS) or "streamvid" in h or "vidstreamz" in h:
+        return "streamvid"
+    if any(h == m or h.endswith("." + m) for m in STREAMHIDE_MIRRORS) or any(
+        x in h for x in ("streamhide", "playhide", "guccihide", "moviesm4u", "louishide", "ahvsh", "movhide")
+    ):
+        return "streamhide"
+    if "goodstream" in h:
+        return "goodstream"
+    if any(h == m or h.endswith("." + m) for m in NUPLOAD_MIRRORS) or h.startswith("nupload."):
+        return "nupload"
+    if "wolfstream" in h or "aparat.cam" in h:
+        return "wolfstream"
+    if "gamovideo" in h:
+        return "gamovideo"
     if "vimeos" in h:
         return "generic"  # packer → m3u8 via extract
     return "generic"
@@ -839,10 +876,187 @@ def resolve_lulu(url: str, referer: str = "https://luluvdo.com/") -> List[str]:
 
 
 
+# ── Hosters portados del resolver de Kino ────────────────────────
+
+def _split_referer(url: str) -> tuple:
+    """`page|referer`: algunos embeds pasan el Referer dentro de la URL."""
+    page, _, inline = (url or "").partition("|")
+    return page, inline
+
+
+def _absolute(url: str, base: str) -> str:
+    url = (url or "").replace("\\/", "/").strip()
+    if url.startswith("//"):
+        return "https:" + url
+    return urljoin(base, url) if base else url
+
+
+def resolve_vidoza(url: str, referer: str = "https://vidoza.net/") -> List[str]:
+    """Embed vidoza/videzz → mp4 de cada calidad (la mejor primero)."""
+    page = (url or "").replace("%7B", "").replace("%7D", "")
+    try:
+        html = _get(page, referer)
+    except Exception:
+        return []
+    if not html or re.search(r"Page not found|File was deleted", html, re.I):
+        return []
+    streams: List[str] = []
+    block = re.search(r"sourcesCode\s*:\s*(\[\{.*?\}\])", html, re.S)
+    if block:
+        blob = re.sub(r'([{,]\s*)(src|file|type|label|res)\s*:', r'\1"\2":', block.group(1))
+        try:
+            for entry in json.loads(blob):
+                if not isinstance(entry, dict):
+                    continue
+                source = entry.get("src") or entry.get("file")
+                if isinstance(source, str) and looks_like_stream(source):
+                    streams.append(source.replace("\\/", "/"))
+        except ValueError:
+            streams = []
+    if not streams:
+        streams = extract_stream_urls(html, page)
+    # El host publica de menor a mayor calidad; el reproductor quiere la mejor.
+    return list(dict.fromkeys(reversed(streams)))
+
+
+def resolve_streamvid(url: str, referer: str = "") -> List[str]:
+    """familia streamvid/vidstreamz: `src:"…"` tras el packer."""
+    page, inline = _split_referer(url)
+    try:
+        html = _get(page, inline or referer)
+    except Exception:
+        return []
+    if not html or re.search(r"<title>\s*Not Found", html, re.I):
+        return []
+    streams: List[str] = []
+    for text in (html, unpack_packer(html)):
+        if not text:
+            continue
+        for candidate in re.findall(r'src\s*:\s*"([^"]+)"', text):
+            candidate = _absolute(candidate, page)
+            if looks_like_stream(candidate) and candidate not in streams:
+                streams.append(candidate)
+        if streams:
+            break
+    return streams
+
+
+def resolve_streamhide(url: str, referer: str = "") -> List[str]:
+    """familia streamhide (playhide, guccihide…): `sources: [{file:"…"}]`."""
+    page, inline = _split_referer(url)
+    parsed = urlparse(page)
+    if (parsed.hostname or "").lower() in STREAMHIDE_MIRRORS[1:]:
+        page = parsed._replace(netloc=_STREAMHIDE_HOST).geturl()
+    try:
+        html = _get(page, inline or referer)
+    except Exception:
+        return []
+    if not html or re.search(r"Not Found|File was deleted|is no longer available", html, re.I):
+        return []
+    match = re.search(r'sources:\s*\[\{file:"([^"]+)"', html)
+    if not match:
+        match = re.search(r'file:"([^"]+)"', unpack_packer(html) or "")
+    if match:
+        return [_absolute(match.group(1), page)]
+    return extract_stream_urls(html, page)
+
+
+def resolve_goodstream(url: str, referer: str = "https://goodstream.one/") -> List[str]:
+    """goodstream: el embed sirve `file: "…m3u8"` (a veces tras el packer)."""
+    page, inline = _split_referer(url)
+    try:
+        html = _get(page, inline or referer)
+    except Exception:
+        return []
+    if not html or re.search(
+        r"File (is )?(no longer available|not found|was deleted|has been deleted)|Error 404",
+        html,
+        re.I,
+    ):
+        return []
+    for text in (html, unpack_packer(html)):
+        match = re.search(r'\bfile\s*:\s*"([^"]+\.m3u8[^"]*)"', text or "")
+        if match:
+            return [_absolute(match.group(1), page)]
+    return []
+
+
+def resolve_nupload(url: str, referer: str = "") -> List[str]:
+    """nupload.me/.my: el embed arma la ruta con un array base64 y `sesz`."""
+    page, inline = _split_referer(url)
+    parsed = urlparse(page)
+    if not parsed.scheme or not parsed.netloc:
+        return []
+    origin = f"{parsed.scheme}://{parsed.netloc}"
+    try:
+        html = _get(page, inline or referer or origin + "/")
+    except Exception:
+        return []
+    name_match = re.search(
+        r"([A-Za-z]+)\.forEach\s*\(\s*function\s+\w+\s*\(value\)\s*\{[^}]*atob", html
+    )
+    if not name_match:
+        return []
+    name = name_match.group(1)
+    offset_match = re.search(re.escape(name) + r"\.forEach[^-]+-\s*(\d+)", html)
+    list_match = re.search(r"var\s+" + re.escape(name) + r"\s*=\s*(\[[^\]]+\])", html)
+    sesz_match = re.search(r'var sesz\s*=\s*"([^"]+)"', html)
+    if not (offset_match and list_match and sesz_match):
+        return []
+    path = ""
+    try:
+        offset = int(offset_match.group(1))
+        for piece in re.findall(r'"([^"]+)"', list_match.group(1)):
+            digits = re.sub(r"\D", "", base64.b64decode(piece + "===").decode("utf-8", "replace"))
+            path += chr(int(digits) - offset)
+    except (ValueError, TypeError, UnicodeDecodeError):
+        return []
+    if not path:
+        return []
+    return [_absolute(path + "?s=" + sesz_match.group(1), origin + "/")]
+
+
+def resolve_wolfstream(url: str, referer: str = "") -> List[str]:
+    """wolfstream/aparat.cam: `{file:"…"}` o `file:"…m3u8…"`."""
+    page, inline = _split_referer(url)
+    try:
+        html = _get(page, inline or referer or page)
+    except Exception:
+        return []
+    if not html or re.search(r"File (was deleted|not found|is no longer)|404 Not Found", html, re.I):
+        return []
+    match = re.search(r'\{file:"([^"]+)"\}', html) or re.search(r'file:"([^"]+\.m3u8[^"]*)"', html)
+    if not match:
+        match = re.search(r'file:"([^"]+\.m3u8[^"]*)"', unpack_packer(html) or "")
+    streams = extract_stream_urls(html, page)
+    if match:
+        streams.insert(0, _absolute(match.group(1), page))
+    return list(dict.fromkeys(streams))
+
+
+def resolve_gamovideo(url: str, referer: str = "https://gamovideo.com/") -> List[str]:
+    """gamovideo: `file: "…"` tras el packer; usa su propio Referer."""
+    page, inline = _split_referer(url)
+    try:
+        html = _get(page, inline or referer)
+    except Exception:
+        return []
+    if not html:
+        return []
+    for text in (unpack_packer(html), html):
+        match = re.search(r'file:\s*"([^"]+)"', text or "")
+        if match:
+            return [_absolute(match.group(1), page)]
+    return extract_stream_urls(html, page)
+
+
 def resolve_hoster_url(
     url: str, referer: str = "https://embed69.org/"
+
 ) -> List[str]:
+
     """Resuelve una URL de embed de hoster a lista de m3u8/mp4."""
+
     if not url or not url.startswith("http"):
         return []
     from streams.providers.hosters_scrape_extra import PELISSER_HOST, https_url, resolve_oafsuwb, resolve_pelisser_proxy
@@ -879,6 +1093,22 @@ def resolve_hoster_url(
         return resolve_mixdrop(url, referer)
     if family == "lulu":
         return resolve_lulu(url, referer)
+    if family == "vidoza":
+        # vidoza no usa el Referer del sitio: firma su propio embed.
+        return resolve_vidoza(url)
+    if family == "streamvid":
+        return resolve_streamvid(url, referer)
+    if family == "streamhide":
+        return resolve_streamhide(url, referer)
+    if family == "goodstream":
+        return resolve_goodstream(url, referer)
+    if family == "nupload":
+        return resolve_nupload(url, referer)
+    if family == "wolfstream":
+        return resolve_wolfstream(url, referer)
+    if family == "gamovideo":
+        # gamovideo exige su propio Referer, no el de la página que lo embebe.
+        return resolve_gamovideo(url)
     # genérico: GET + packer
     try:
         html = _get(url, referer)

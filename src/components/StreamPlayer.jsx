@@ -73,6 +73,27 @@ function loadHls() {
   return hlsPromise;
 }
 
+let mpegtsPromise = null;
+
+/** MPEG-TS progresivo (archivo, no playlist): lo demuxa mpegts.js. */
+function loadMpegts() {
+  if (mpegtsPromise) return mpegtsPromise;
+  mpegtsPromise = import('mpegts.js')
+    .then(mod => mod.default || mod)
+    .catch(error => {
+      mpegtsPromise = null;
+      throw error;
+    });
+  return mpegtsPromise;
+}
+
+function isMpegTs(url, type) {
+  const t = (type || '').toLowerCase();
+  if (t === 'ts' || t === 'mpegts' || t === 'video/mp2t') return true;
+  const low = (url || '').toLowerCase().split('?')[0];
+  return low.endsWith('.ts');
+}
+
 function isHls(url, type) {
   const t = (type || '').toLowerCase();
   if (t === 'mp4' || t === 'video/mp4') return false;
@@ -170,6 +191,7 @@ export default function StreamPlayer({
 
   const rootRef = useRef(null);
   const hlsRef = useRef(null);
+  const mpegtsRef = useRef(null);
   const startupRef = useRef(null);
   const barRef = useRef(null);
   const attemptRef = useRef({ index: 0, fallback: false });
@@ -348,6 +370,17 @@ export default function StreamPlayer({
     }
   };
 
+  const destroyMpegts = () => {
+    if (mpegtsRef.current) {
+      try {
+        mpegtsRef.current.destroy();
+      } catch {
+        /* ignore */
+      }
+      mpegtsRef.current = null;
+    }
+  };
+
   const pickSrc = useCallback(list => {
     const { index, fallback } = attemptRef.current;
     if (index >= list.length) return null;
@@ -482,6 +515,7 @@ export default function StreamPlayer({
         resumePosRef.current = seekTargetRef.current ?? (video.currentTime || resumePosRef.current);
         disposeSource();
         destroyHls();
+        destroyMpegts();
         video.removeAttribute('src');
         video.load();
         advance(list);
@@ -638,6 +672,58 @@ export default function StreamPlayer({
         setReady(true);
         if (autoPlay || userStartedRef.current) video.play().catch(() => {});
       };
+
+      if (!native && isMpegTs(playSrc, playType)) {
+        try {
+          const Mpegts = await loadMpegts().catch(() => null);
+          if (!canContinue()) return;
+          if (!Mpegts?.isSupported?.()) {
+            console.warn('[mpegts] MSE no disponible');
+            failSource();
+            return;
+          }
+          // Aviso útil: sin decodificador H.265 el vídeo entra en negro.
+          if (Mpegts.getFeatureList?.().mseH265Playback === false) {
+            console.warn('[mpegts] este navegador no decodifica H.265');
+          }
+          destroyHls();
+          destroyMpegts();
+          const player = Mpegts.createPlayer(
+            { type: 'mpegts', url: playSrc, isLive: live, cors: true },
+            {
+              enableWorker: true,
+              isLive: live,
+              enableStashBuffer: !live,
+              lazyLoad: !live,
+              lazyLoadMaxDuration: 6 * 60,
+              seekType: 'range',
+              accurateSeek: true,
+              autoCleanupSourceBuffer: !live,
+              fixAudioTimestampGap: true,
+            }
+          );
+          mpegtsRef.current = player;
+          player.on(Mpegts.Events.ERROR, type => {
+            console.warn('[mpegts] error', type);
+            if (canContinue()) failSource();
+          });
+          player.on(Mpegts.Events.LOADING_COMPLETE, () => {
+            if (!canContinue()) return;
+            setReady(true);
+            setBuffering(false);
+          });
+          player.attachMediaElement(video);
+          player.load();
+          setReady(true);
+          setBuffering(false);
+          if (autoPlay || userStartedRef.current) player.play().catch(() => {});
+          return;
+        } catch (err) {
+          console.warn('[mpegts] load', err);
+          failSource();
+          return;
+        }
+      }
 
       if (!native && isHls(playSrc, playType)) {
         if (!live) {
@@ -877,6 +963,7 @@ export default function StreamPlayer({
       cancelled = true;
       disposeSource();
       destroyHls();
+      destroyMpegts();
     };
   }, [key, loading, autoPlay, live, pickSrc, advance, streams, mediaRevision, syncBufferTrack]);
 

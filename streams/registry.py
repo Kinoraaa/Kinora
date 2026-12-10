@@ -77,6 +77,9 @@ def _es_chain() -> List[str]:
         "cuevana",
         "moviedays",
         "lamovie",
+        # TeleLatino (portal latinotvod): MPEG-TS H.265 en latino, con prueba de
+        # 3 días por aparato. Va después de los catálogos grandes.
+        "telelatino",
         "n1mwq",
         "sololatino",
         "pelisserieshoy",
@@ -314,6 +317,7 @@ def _load_builtin() -> Dict[str, type]:
         "vidnest": "streams.providers.vidnest:VidNestProvider",
         "meowtv": "streams.providers.meowtv:MeowTvProvider",
         "megaplay": "streams.providers.megaplay:MegaPlayProvider",
+        "telelatino": "streams.providers.telelatino:TeleLatinoProvider",
         "videasy": "streams.providers.videasy:VideasyProvider",
         "stremio": "streams.providers.stremio:StremioProvider",
         "vaplayer": "streams.providers.vaplayer:VaPlayerProvider",
@@ -444,6 +448,8 @@ def normalize_source(source: str) -> str:
         "ansembed": "voiranime", "ansembed.net": "voiranime", "voembed": "voiranime",
         "meowtv": "meowtv", "meowtv.ru": "meowtv",
         "megaplay": "megaplay", "megaplay.buzz": "megaplay",
+        "telelatino": "telelatino", "tltv": "telelatino", "latinotvod": "telelatino",
+        "dcs.xifhzu.com": "telelatino",
         "2embed": "twoembed",
         "asiaflix": "asiaflix", "asiaflix.in": "asiaflix",
         "vidmoly": "vidmoly",
@@ -522,6 +528,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "cuevana4",
         "cuevana2",
         "asiaflix",
+        "telelatino",
         "okru",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
@@ -1266,7 +1273,7 @@ def resolve_with_chain(
                 best = None
                 best_i = 10**9
                 for name, res in results.items():
-                    if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res.get("stream_url") or ""):
+                    if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res.get("stream_url") or "", res.get("stream_type") or ""):
                         i = order.get(name, 10**9)
                         if i < best_i:
                             best = res

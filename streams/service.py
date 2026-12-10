@@ -249,6 +249,10 @@ def _annotate(
 ) -> Optional[Dict[str, Any]]:
     low = (url or "").lower()
     st = stream_type or ("mp4" if low.split("?")[0].endswith(".mp4") else "hls")
+    # Archivo MPEG-TS progresivo (no playlist): hls.js no lo abre. El tipo "ts"
+    # hace que el player lo entregue a mpegts.js.
+    if st == "hls" and low.split("?")[0].endswith(".ts"):
+        st = "ts"
     ref = _auto_ref(url, ref)
     direct = not force_proxy and direct_playback_allowed(url)
     item: Dict[str, Any] = {
@@ -511,7 +515,7 @@ def _stream_items(urls, raw, *, force_proxy):
         if not key or key in seen:
             continue
         seen.add(key)
-        if is_bad_stream_url(url):
+        if is_bad_stream_url(url, stype or ""):
             continue
         item = _annotate(url, stype, ref, force_proxy=force_proxy)
         if item is None:

@@ -2010,11 +2010,21 @@ def _tv_catalog(language="es"):
             return []
         path = pluto_tv.CACHE_FILE
     else:
-        path = _TVPLUS_FILE if language == "tvplus" else _TV_FILES[language]
+        path = _TVPLUS_FILE if language in ("tvplus", "futbol", "zico") else _TV_FILES[language]
     if language == "tvplus":
         from streams.tvplus_provider import catalog_snapshot
 
         snapshot = catalog_snapshot()
+    if language == "futbol":
+        # Deportes de Fútbol Libre: lista fija, el enlace se resuelve al abrir.
+        from streams import futbol_libre
+
+        snapshot = futbol_libre.catalog_snapshot()
+    if language == "zico":
+        # Deportes de ZicoTV: canales fijos y partidos del día, enlace al abrir.
+        from streams import zicotv
+
+        snapshot = zicotv.catalog_snapshot()
     try:
         version = ("live", snapshot[0]) if snapshot else path.stat().st_mtime_ns
     except OSError:
@@ -2062,6 +2072,8 @@ def _tv_catalog(language="es"):
                     "category": label,
                     "categoryId": cid,
                     **({"tvplus_slug": channel_id.removeprefix("tvplus-")} if language == "tvplus" else {}),
+                    **({"futbol_slug": channel_id.removeprefix("fl-")} if language == "futbol" else {}),
+                    **({"zico_slug": channel_id.removeprefix("zc-")} if language == "zico" else {}),
                 }
             )
         if channels:
@@ -2150,10 +2162,14 @@ def _tv_language_catalog(language):
     if language in ("all", "es") and _env_flag("KINORA_TVPLUS_ENABLED"):
         feed = feed + _tv_catalog("tvplus")
     if language in ("all", "es"):
+        # Canales deportivos de Fútbol Libre (la18hd / streamtp) y de ZicoTV.
+        feed = feed + _tv_catalog("futbol") + _tv_catalog("zico")
+    if language in ("all", "es"):
         # Se compara contra todos los catálogos fijos para que "es" y "all" muestren los mismos.
         known = _tv_catalog("es") + _tv_catalog("en") + _tv_catalog("intl")
         if _env_flag("KINORA_TVPLUS_ENABLED"):
             known = known + _tv_catalog("tvplus")
+        known = known + _tv_catalog("futbol") + _tv_catalog("zico")
         feed = feed + _pluto_extra(known)
     feed = _without_gone_pluto(feed)
     groups = {}
@@ -2173,7 +2189,13 @@ def _public_tv_catalog(language):
     public_fields = ("id", "name", "logo", "slug", "language", "country", "categoryId", "tags", "color")
     return {"categories": [
         {"id": cat["id"], "label": cat["label"], "channels": [
-            {**{key: channel[key] for key in public_fields}, "playable": bool(channel["url"] or channel.get("tvplus_slug"))}
+            {**{key: channel[key] for key in public_fields},
+             "playable": bool(
+                 channel["url"]
+                 or channel.get("tvplus_slug")
+                 or channel.get("futbol_slug")
+                 or channel.get("zico_slug")
+             )}
             for channel in cat["channels"]
         ]}
         for cat in _tv_language_catalog(language)
@@ -4094,8 +4116,15 @@ class Handler(SimpleHTTPRequestHandler):
                 if not allow_title(self._client_ip(), "tv:" + value):
                     return self.send_rate_limited()
                 channel = _tv_find(value)
-                if not channel or not (channel["url"] or channel.get("tvplus_slug")):
+                if not channel or not (
+                    channel["url"]
+                    or channel.get("tvplus_slug")
+                    or channel.get("futbol_slug")
+                    or channel.get("zico_slug")
+                ):
                     return self.send_json(404, {"error": "no_signal"})
+                futbol_slug = channel.get("futbol_slug")
+                zico_slug = channel.get("zico_slug")
                 tvplus_slug = channel.get("tvplus_slug")
                 feed = channel
                 external = {}
@@ -4115,6 +4144,14 @@ class Handler(SimpleHTTPRequestHandler):
                 # player: el navegador nunca lo manda, así que esa señal solo se
                 # reproduce por /api/hls, que lo reenvía firmado.
                 resolved = resolve(tvplus_slug) if tvplus_slug and not static else None
+                if not resolved and futbol_slug:
+                    from streams import futbol_libre
+
+                    resolved = futbol_libre.resolve(futbol_slug)
+                if not resolved and zico_slug:
+                    from streams import zicotv
+
+                    resolved = zicotv.resolve(zico_slug)
                 if resolved:
                     urls, refs = [resolved["url"]], [resolved.get("ref") or ""]
                 else:
