@@ -674,7 +674,11 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
 
     if not catalog:
         _trust_host(host)
-    if _accel_wanted(handler, url, host, catalog=catalog, root_request="k" in query):
+    # El rol firmado manda sobre la forma de la URL: OK.ru firma sus variantes en
+    # la ruta (/type/2/sig/…, sin .m3u8) y por Nginx llegaban sin reescribir, con
+    # segmentos relativos que el navegador pedía a /api/MEDIUM00000.ts (404).
+    manifest = "k" in query or query.get("m") == "manifest"
+    if _accel_wanted(handler, url, host, catalog=catalog, root_request=manifest):
         target = _accel_target(url, _referer_for(host, ref))
         if target:
             return _send_accel(handler, target)

@@ -113,6 +113,8 @@ def _en_chain() -> List[str]:
         "vidzee",
         # VidNest (promox.vidnest.fun): varios backends EN en HLS, sin navegador.
         "vidnest",
+        # MeowTV (api.meowtv.ru) por TMDB: servidores propios en HLS.
+        "meowtv",
         # `videasy` y `aether` salen de la cadena (2026-12): Cloudflare/429 desde
         # la VM, solo gastaban tiempo. Siguen registrados por si vuelven.
         "vixsrc",
@@ -127,6 +129,9 @@ def _en_chain() -> List[str]:
         # Dramas asiáticos (asiaflix → vidmoly). Sólo aporta en títulos asiáticos,
         # así que va al final para no gastar peticiones en el resto.
         "asiaflix",
+        # MegaPlay (megaplay.buzz): anime EN sub/dub, por MyAnimeList; al final
+        # porque solo aporta en anime.
+        "megaplay",
         # Cine clásico subido a OK.ru: último recurso, solo películas.
         "okru",
     ]
@@ -185,7 +190,8 @@ def _de_chain() -> List[str]:
 def _fr_chain() -> List[str]:
     # Fase 3: cobertura internacional vía family EN (links limpios).
     # Providers FR dedicados (Nuvio FR) se irán sumando después.
-    chain = ["wiflix", "frenchstream", "frembed", "yapgrid", "videoapi", "vidrift", "vidlink", "vidzee", "vidnest", "vidapi", "vidsrc", "twoembed"]
+    # voiranime = anime VOSTFR/VF (audio japonés + subtítulos FR) en HLS.
+    chain = ["wiflix", "frenchstream", "frembed", "voiranime", "yapgrid", "videoapi", "vidrift", "vidlink", "vidzee", "vidnest", "vidapi", "vidsrc", "twoembed"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
@@ -306,6 +312,8 @@ def _load_builtin() -> Dict[str, type]:
         "castletv": "streams.providers.castletv:CastleTvProvider",
         "vidzee": "streams.providers.vidzee:VidZeeProvider",
         "vidnest": "streams.providers.vidnest:VidNestProvider",
+        "meowtv": "streams.providers.meowtv:MeowTvProvider",
+        "megaplay": "streams.providers.megaplay:MegaPlayProvider",
         "videasy": "streams.providers.videasy:VideasyProvider",
         "stremio": "streams.providers.stremio:StremioProvider",
         "vaplayer": "streams.providers.vaplayer:VaPlayerProvider",
@@ -328,6 +336,7 @@ def _load_builtin() -> Dict[str, type]:
         "aniworld": "streams.providers.aniworld:AniWorldProvider",
         "devideosrc": "streams.providers.devideosrc:DeVideoSrcProvider",
         "franime": "streams.providers.franime:FranimeProvider",
+        "voiranime": "streams.providers.voiranime:VoiranimeProvider",
         "unlimplay": "streams.providers.unlimplay:UnlimPlayProvider",
         "cinepro": "streams.providers.cinepro:CineProProvider",
         "poseidonhd": "streams.providers.poseidonhd:PoseidonHdProvider",
@@ -431,6 +440,10 @@ def normalize_source(source: str) -> str:
         "vidrift": "vidrift", "vidrift.in": "vidrift",
         "frenchstream": "frenchstream", "french-stream": "frenchstream", "fstream": "frenchstream",
         "wiflix": "wiflix", "wiflix.tv": "wiflix", "coflix": "wiflix",
+        "voiranime": "voiranime", "voiranime.rip": "voiranime", "vn": "voiranime",
+        "ansembed": "voiranime", "ansembed.net": "voiranime", "voembed": "voiranime",
+        "meowtv": "meowtv", "meowtv.ru": "meowtv",
+        "megaplay": "megaplay", "megaplay.buzz": "megaplay",
         "2embed": "twoembed",
         "asiaflix": "asiaflix", "asiaflix.in": "asiaflix",
         "vidmoly": "vidmoly",

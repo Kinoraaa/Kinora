@@ -58,6 +58,9 @@ class MediaAccelTests(TestCase):
             "playlist": dict(url="https://cdn.example/hls/index.m3u8"),
             "live_tv": dict(access="live"),
             "progressive_root": dict(query={"p": "permit", "k": "0"}),
+            # OK.ru: variante firmada en la ruta, sin .m3u8; el rol firmado la delata.
+            "okru_variant": dict(url="https://vd296.okcdn.ru/expires/1/srcIp/1.2.3.4/type/2/sig/abc/ct/28/urls/x/",
+                                 query={"p": "permit", "m": "manifest"}),
             "range": dict(headers={"Range": "bytes=0-99"}),
             "aether": dict(url="https://a.tnmr.org/seg.ts"),
             "header_injection": dict(url="https://cdn.example/seg.ts?x=1\r\nX-Evil:1"),
