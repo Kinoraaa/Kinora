@@ -2011,7 +2011,7 @@ def _tv_catalog(language="es"):
             return []
         path = pluto_tv.CACHE_FILE
     else:
-        path = _TVPLUS_FILE if language in ("tvplus", "futbol", "zico") else _TV_FILES[language]
+        path = _TVPLUS_FILE if language in ("tvplus", "futbol", "zico", "xuper") else _TV_FILES[language]
     if language == "tvplus":
         from streams.tvplus_provider import catalog_snapshot
 
@@ -2026,6 +2026,11 @@ def _tv_catalog(language="es"):
         from streams import zicotv
 
         snapshot = zicotv.catalog_snapshot()
+    if language == "xuper":
+        # TV en vivo del portal «masnew»: el listado lo da el portal.
+        from streams import xuper_live
+
+        snapshot = xuper_live.catalog_snapshot()
     try:
         version = ("live", snapshot[0]) if snapshot else path.stat().st_mtime_ns
     except OSError:
@@ -2075,6 +2080,7 @@ def _tv_catalog(language="es"):
                     **({"tvplus_slug": channel_id.removeprefix("tvplus-")} if language == "tvplus" else {}),
                     **({"futbol_slug": channel_id.removeprefix("fl-")} if language == "futbol" else {}),
                     **({"zico_slug": channel_id.removeprefix("zc-")} if language == "zico" else {}),
+                    **({"xuper_slug": channel_id.removeprefix("xu-")} if language == "xuper" else {}),
                 }
             )
         if channels:
@@ -2165,12 +2171,17 @@ def _tv_language_catalog(language):
     if language in ("all", "es"):
         # Canales deportivos de Fútbol Libre (la18hd / streamtp) y de ZicoTV.
         feed = feed + _tv_catalog("futbol") + _tv_catalog("zico")
+    if language in ("all", "es") and _env_flag("KINORA_XUPER_LIVE_ENABLED", "0"):
+        # Vivo del portal «masnew» (XuperTV); requiere semilla en data/.
+        feed = feed + _tv_catalog("xuper")
     if language in ("all", "es"):
         # Se compara contra todos los catálogos fijos para que "es" y "all" muestren los mismos.
         known = _tv_catalog("es") + _tv_catalog("en") + _tv_catalog("intl")
         if _env_flag("KINORA_TVPLUS_ENABLED"):
             known = known + _tv_catalog("tvplus")
         known = known + _tv_catalog("futbol") + _tv_catalog("zico")
+        if _env_flag("KINORA_XUPER_LIVE_ENABLED", "0"):
+            known = known + _tv_catalog("xuper")
         feed = feed + _pluto_extra(known)
     feed = _without_gone_pluto(feed)
     groups = {}
@@ -2196,6 +2207,7 @@ def _public_tv_catalog(language):
                  or channel.get("tvplus_slug")
                  or channel.get("futbol_slug")
                  or channel.get("zico_slug")
+                 or channel.get("xuper_slug")
              )}
             for channel in cat["channels"]
         ]}
@@ -4122,10 +4134,12 @@ class Handler(SimpleHTTPRequestHandler):
                     or channel.get("tvplus_slug")
                     or channel.get("futbol_slug")
                     or channel.get("zico_slug")
+                    or channel.get("xuper_slug")
                 ):
                     return self.send_json(404, {"error": "no_signal"})
                 futbol_slug = channel.get("futbol_slug")
                 zico_slug = channel.get("zico_slug")
+                xuper_slug = channel.get("xuper_slug")
                 tvplus_slug = channel.get("tvplus_slug")
                 feed = channel
                 external = {}
@@ -4153,11 +4167,20 @@ class Handler(SimpleHTTPRequestHandler):
                     from streams import zicotv
 
                     resolved = zicotv.resolve(zico_slug)
+                if not resolved and xuper_slug:
+                    from streams import xuper_live
+
+                    resolved = xuper_live.resolve(xuper_slug)
                 if resolved:
                     urls, refs = [resolved["url"]], [resolved.get("ref") or ""]
                 else:
                     urls = static
                     refs = ["" for _ in urls]
+                # XuperTV firma cada petición y usa http: el permiso lleva el
+                # getter de cabeceras y la marca para permitir http en el proxy.
+                sources = list(zip(urls, refs))
+                if resolved and resolved.get("headers"):
+                    sources = [(urls[0], refs[0], resolved["headers"], bool(resolved.get("allow_http")))]
                 if not urls:
                     if external:
                         return self.send_json(200, {"ok": True, "streams": [], **external})
@@ -4181,7 +4204,7 @@ class Handler(SimpleHTTPRequestHandler):
                         return self.send_json(200, {"ok": True, "streams": streams, **external})
                 grant = issue(
                     self.headers, "live", ip=media_ip,
-                    origin=media_origin, sources=list(zip(urls, refs)), user_id=(media_user or {}).get("id", ""),
+                    origin=media_origin, sources=sources, user_id=(media_user or {}).get("id", ""),
                 )
                 streams = [
                     {"proxy_url": root_url(grant, index), "type": channel["type"], "direct": False}

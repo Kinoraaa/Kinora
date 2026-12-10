@@ -236,7 +236,7 @@ def handle_download(handler: Any, query: Dict[str, str]) -> None:
         return handler.send_rate_limited(retry=5)
     if parsed is None:
         return _json(handler, 403, {"ok": False, "error": "playback_expired"})
-    url, ref, _ = parsed
+    url, ref, _, *_ = parsed
     grant = query.get("p", "")
     ok, reason = _host_ok(url)
     if not ok:

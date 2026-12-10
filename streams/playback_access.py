@@ -409,7 +409,9 @@ def open_media(handler, query, *, download=False):
         entry.last_seen = now
         entry.until = min(entry.expires, now + _IDLE_SECONDS)
         _grants.move_to_end(grant)
-        return (*parsed, entry.kind), 200
+        # Fuentes de 2 elementos: (url, ref). Las que firman por petición añaden
+        # (getter_de_cabeceras, permitir_http) y se devuelven tal cual.
+        return (*parsed[:2], entry.kind, *parsed[2:]), 200
 
 
 def keep_alive(grant, *, download=False):
