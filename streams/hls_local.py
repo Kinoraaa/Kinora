@@ -707,7 +707,39 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
         )
 
 
+_SOURCE_LOCKS: Dict[str, threading.Lock] = {}
+_SOURCE_LOCKS_GUARD = threading.Lock()
+
+
+def _source_lock(host: str) -> threading.Lock:
+    """Un lock por host de origen para las fuentes que firman por petición."""
+    with _SOURCE_LOCKS_GUARD:
+        lock = _SOURCE_LOCKS.get(host)
+        if lock is None:
+            lock = _SOURCE_LOCKS[host] = threading.Lock()
+        return lock
+
+
 def _request_hls(
+    handler, sess, url, ref, host, grant, catalog, *, root_request=False,
+    source_headers=None, allow_http=False,
+):
+    """Serializa las fuentes firmadas: el CDN de XuperTV contesta 409 si dos
+    peticiones de playlist llegan a la vez (hls.js las solapa)."""
+    lock = _source_lock(host) if source_headers else None
+    if lock is not None:
+        lock.acquire()
+    try:
+        return _request_hls_unlocked(
+            handler, sess, url, ref, host, grant, catalog, root_request=root_request,
+            source_headers=source_headers, allow_http=allow_http,
+        )
+    finally:
+        if lock is not None:
+            lock.release()
+
+
+def _request_hls_unlocked(
     handler, sess, url, ref, host, grant, catalog, *, root_request=False,
     source_headers=None, allow_http=False,
 ):
@@ -777,6 +809,17 @@ def _request_hls(
             except Exception:
                 upstream = fetch_session()
                 reopen_range = fetch_session
+        if source_headers and upstream is not None and upstream.status_code == 409:
+            # XuperTV rechaza playlists concurrentes con 409. Ya estamos
+            # serializados; un reintento con firma nueva cubre el resto.
+            upstream.close()
+            time.sleep(0.3)
+            if callable(source_headers):
+                try:
+                    headers.update(source_headers())
+                except Exception:  # noqa: BLE001
+                    pass
+            upstream = fetch_session()
         if upstream is not None and upstream.status_code in (401, 403):
             # Algunos CDN comparan la huella TLS: `requests` recibe 403 y
             # curl_cffi sirve el mismo manifiesto/fragmento (Flussonic, TV Plus).
