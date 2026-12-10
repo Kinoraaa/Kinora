@@ -16,6 +16,7 @@ import time
 import re
 import socket
 import threading
+import weakref
 from contextlib import closing
 from typing import Any, Dict, Tuple
 from urllib.parse import urljoin, urlparse
@@ -707,41 +708,81 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
         )
 
 
-_SOURCE_LOCKS: Dict[str, threading.Lock] = {}
+_SOURCE_LOCKS: "weakref.WeakKeyDictionary[Any, threading.Lock]" = weakref.WeakKeyDictionary()
+_HOST_LOCKS: Dict[str, threading.Lock] = {}
 _SOURCE_LOCKS_GUARD = threading.Lock()
+# Si otra petición del mismo canal tarda más, se sigue sin lock (mejor un 409
+# reintentado que un visor colgado detrás de una conexión lenta).
+_SOURCE_LOCK_WAIT = 15.0
 
 
-def _source_lock(host: str) -> threading.Lock:
-    """Un lock por host de origen para las fuentes que firman por petición."""
+def _source_lock(source_headers: Any, host: str) -> threading.Lock:
+    """Un lock por sesión firmada (un canal de XuperTV = un token del CDN).
+
+    El CDN contesta 409 si dos playlists del mismo token llegan a la vez; los
+    canales distintos tienen token propio y no deben esperarse entre sí. La
+    sesión es el dueño del getter de cabeceras; sin dueño se cae al host.
+    """
+    owner = getattr(source_headers, "__self__", None)
     with _SOURCE_LOCKS_GUARD:
-        lock = _SOURCE_LOCKS.get(host)
+        if owner is not None:
+            try:
+                lock = _SOURCE_LOCKS.get(owner)
+                if lock is None:
+                    lock = _SOURCE_LOCKS[owner] = threading.Lock()
+                return lock
+            except TypeError:  # dueño sin weakref
+                pass
+        lock = _HOST_LOCKS.get(host)
         if lock is None:
-            lock = _SOURCE_LOCKS[host] = threading.Lock()
+            lock = _HOST_LOCKS[host] = threading.Lock()
         return lock
+
+
+class _BufferedUpstream:
+    """Respuesta ya leída: deja soltar el lock antes de escribir al cliente."""
+
+    def __init__(self, upstream: Any, limit: int) -> None:
+        self.status_code = upstream.status_code
+        self.headers = upstream.headers
+        self.url = getattr(upstream, "url", None)
+        chunks, total = [], 0
+        try:
+            for chunk in upstream.iter_content(chunk_size=64 * 1024):
+                if chunk:
+                    chunks.append(chunk)
+                    total += len(chunk)
+                    if total > limit:
+                        break
+        finally:
+            upstream.close()
+        self._body = b"".join(chunks)
+
+    def iter_content(self, chunk_size: int = 64 * 1024):
+        for start in range(0, len(self._body), chunk_size):
+            yield self._body[start:start + chunk_size]
+
+    def close(self) -> None:
+        self._body = b""
 
 
 def _request_hls(
     handler, sess, url, ref, host, grant, catalog, *, root_request=False,
     source_headers=None, allow_http=False,
 ):
-    """Serializa las fuentes firmadas: el CDN de XuperTV contesta 409 si dos
-    peticiones de playlist llegan a la vez (hls.js las solapa)."""
-    lock = _source_lock(host) if source_headers else None
-    if lock is not None:
-        lock.acquire()
-    try:
-        return _request_hls_unlocked(
-            handler, sess, url, ref, host, grant, catalog, root_request=root_request,
-            source_headers=source_headers, allow_http=allow_http,
-        )
-    finally:
-        if lock is not None:
-            lock.release()
+    """Fuentes firmadas (XuperTV): la petición al CDN va serializada por canal
+    y la respuesta se lee entera dentro del lock, que se suelta antes de
+    escribir al cliente. Así un visor lento no frena a los demás."""
+    lock = _source_lock(source_headers, host) if source_headers else None
+    return _request_hls_unlocked(
+        handler, sess, url, ref, host, grant, catalog, root_request=root_request,
+        source_headers=source_headers, allow_http=allow_http, lock=lock,
+    )
 
 
 def _request_hls_unlocked(
     handler, sess, url, ref, host, grant, catalog, *, root_request=False,
-    source_headers=None, allow_http=False,
+    source_headers=None, allow_http=False, lock=None,
 ):
     ref_final = _referer_for(host, ref)
 
@@ -788,6 +829,7 @@ def _request_hls_unlocked(
 
     _t_req = time.time()
     reopen_range = None
+    held = lock is not None and lock.acquire(timeout=_SOURCE_LOCK_WAIT)
     try:
         upstream = None
         if media_headers is not None:
@@ -833,9 +875,16 @@ def _request_hls_unlocked(
             except Exception as exc:  # noqa: BLE001 - sin curl_cffi no hay reintento TLS
                 print(f"[hls-proxy] reintento TLS: {type(exc).__name__}", flush=True)
                 return _json_err(handler, 502, "upstream_unavailable")
+        if lock is not None and upstream is not None:
+            # Playlist pequeña: se lee aquí para soltar el lock antes de enviar.
+            upstream = _BufferedUpstream(upstream, _MAX_PLAYLIST_BYTES)
+            reopen_range = None
     except Exception as exc:
         print(f"[hls-proxy] upstream fail: {type(exc).__name__}", flush=True)
         return _json_err(handler, 502, "upstream_unavailable")
+    finally:
+        if held:
+            lock.release()
 
     with closing(upstream):
         return _send_hls(

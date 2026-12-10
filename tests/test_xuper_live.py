@@ -112,5 +112,65 @@ class XuperLiveTests(unittest.TestCase):
             self.assertIsNone(xuper_live.resolve("cyx_ABC_720p"))
 
 
+class _Session:
+    """Sesión firmada de mentira: dueña del getter, como _CdnSession."""
+
+    def headers(self):
+        return {"Content-Auth": "fresh"}
+
+
+class SignedProxyTests(unittest.TestCase):
+    def test_quality_playlists_inherit_the_signature_of_their_source(self):
+        from streams.playback_access import _inherit_signing
+
+        getter = _Session().headers
+        sources = (("http://live.example/live/a.m3u8", "", getter, True),)
+        variant = ("http://live.example/live/a_720p.m3u8", "")
+        self.assertEqual(_inherit_signing(sources, variant), (*variant, getter, True))
+        other = ("https://cdn.other/seg.m3u8", "")
+        self.assertEqual(_inherit_signing(sources, other), other)
+        plain = (("https://cdn.example/master.m3u8", ""),)
+        self.assertEqual(_inherit_signing(plain, variant), variant)
+
+    def test_each_channel_has_its_own_lock(self):
+        from streams import hls_local
+
+        one, two = _Session(), _Session()
+        self.assertIs(hls_local._source_lock(one.headers, "live.example"),
+                      hls_local._source_lock(one.headers, "live.example"))
+        self.assertIsNot(hls_local._source_lock(one.headers, "live.example"),
+                         hls_local._source_lock(two.headers, "live.example"))
+
+    def test_lock_is_released_before_writing_to_the_viewer(self):
+        import io
+        from unittest.mock import Mock
+
+        from streams import hls_local
+
+        session = _Session()
+        lock = hls_local._source_lock(session.headers, "live.example")
+        seen = {}
+        body = b"#EXTM3U\n#EXTINF:6,\nhttp://live.example/live/seg1.ts\n"
+        upstream = Mock(status_code=200, headers={"Content-Type": "application/vnd.apple.mpegurl"},
+                        url="http://live.example/live/a.m3u8")
+        upstream.iter_content.return_value = iter([body])
+
+        class Out(io.BytesIO):
+            def write(self, data):
+                seen["locked"] = lock.locked()
+                return super().write(data)
+
+        handler = Mock(headers={}, wfile=Out())
+        with patch.object(hls_local, "fetch_media", return_value=upstream), \
+                patch.object(hls_local, "signed_query", return_value="p=x&m=segment"):
+            hls_local._request_hls(
+                handler, Mock(), "http://live.example/live/a.m3u8", "", "live.example", "a" * 32, True,
+                source_headers=session.headers, allow_http=True,
+            )
+        self.assertIn("locked", seen)
+        self.assertFalse(seen["locked"])
+        self.assertFalse(lock.locked())
+
+
 if __name__ == "__main__":
     unittest.main()

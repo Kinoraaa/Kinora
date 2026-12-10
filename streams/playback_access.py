@@ -354,6 +354,23 @@ def _deny(handler, query, reason):
     return None, 403
 
 
+def _inherit_signing(sources, parsed):
+    """Una playlist hija (variante de calidad) del mismo host que una fuente que
+    firma por petición (XuperTV) hereda su getter de cabeceras y el permiso
+    http; sin esto el CDN recibía la variante sin `Content-Auth`.
+
+    Solo se hereda dentro del mismo grant y por host exacto: los segmentos y
+    otros hosts siguen como URLs firmadas normales.
+    """
+    if len(parsed) != 2:
+        return parsed
+    host = (urlsplit(str(parsed[0])).hostname or "").lower()
+    for source in sources:
+        if len(source) > 2 and host and (urlsplit(str(source[0])).hostname or "").lower() == host:
+            return (*parsed, *source[2:])
+    return parsed
+
+
 def open_media(handler, query, *, download=False):
     """Devuelve (url, ref, tipo) y deniega antes de contactar al origen."""
     grant = query.get("p", "")
@@ -398,6 +415,8 @@ def open_media(handler, query, *, download=False):
             parsed, _ = verify_signed(query)
             if parsed is None:
                 return _deny(handler, query, "bad_signature")
+            if role == "manifest":
+                parsed = _inherit_signing(entry.sources, parsed)
         if not _device_allowed(entry, now):
             return None, 429
         if not download and not _network_allowed(entry, grant, now):
