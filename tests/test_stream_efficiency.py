@@ -611,9 +611,12 @@ class StreamEfficiencyTests(TestCase):
         variant = Mock(status_code=200, text='#EXTM3U\n' + '#EXTINF:6,\nmedia.ts\n' * 1000)
         probe = validate.MediaProbe()
         with patch.object(validate, 'get', side_effect=[master, variant]) as fetch, \
+             patch.object(validate, '_probe_bytes', return_value=(True, None)) as check_bytes, \
              patch.object(content_guard, 'tmdb_runtime', return_value=6000), \
              patch.object(content_guard, 'probe_duration') as fallback:
             self.assertEqual(validate.validate_stream(url, probe=probe), (True, None))
+            # El primer segmento de la variante también se prueba.
+            self.assertEqual(check_bytes.call_args.args[0], 'https://cdn.invalid/redirect/media.ts')
             self.assertEqual(content_guard.check_stream(
                 url, tmdb_id='123', validated_duration=probe.duration, hls_checked=probe.hls_checked,
             ), (True, 'ok', 6000))
@@ -621,6 +624,16 @@ class StreamEfficiencyTests(TestCase):
             url, 'https://cdn.invalid/redirect/main.m3u8',
         ])
         fallback.assert_not_called()
+
+    def test_hls_master_whose_first_segment_is_missing_is_rejected(self):
+        master = Mock(status_code=200, url='https://cdn.invalid/master.m3u8',
+                      text='#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000\nmain.m3u8\n')
+        variant = Mock(status_code=200, url='https://cdn.invalid/main.m3u8',
+                       text='#EXTM3U\n' + '#EXTINF:10,\nhttps://p16.cdn.invalid/seg.png\n' * 600)
+        with patch.object(validate, 'get', side_effect=[master, variant]), \
+             patch.object(validate, '_probe_bytes', return_value=(False, validate.ERR_DEAD)):
+            self.assertEqual(validate.validate_stream('https://cdn.invalid/master.m3u8'),
+                             (False, validate.ERR_DEAD))
 
     def test_ranking_is_restored_from_the_database_directory(self):
         with tempfile.TemporaryDirectory() as directory, \

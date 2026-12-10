@@ -397,11 +397,17 @@ def _validate_hls(
     is_master = "#EXT-X-STREAM-INF:" in playlist
     if is_master:
         # El GET completo sustituye el Range de la variante y sirve al guardia de metraje.
-        playlist, _, error = _load_playlist(target, headers, timeout)
+        variant_url = target
+        playlist, variant_base, error = _load_playlist(variant_url, headers, timeout)
         if error:
             return False, error
-        if not _first_uri(playlist):
+        segment = _first_uri(playlist)
+        if not segment:
             return False, ERR_NOT_M3U
+        # Sin esto un master pasaba aunque el video no arrancara: PelisPlus
+        # (swishsrv → tiktokcdn) servía Intensamente 2 con los dos primeros
+        # segmentos en 404 y el player se quedaba cargando antes de cambiar.
+        target = inherit_parent_query(urljoin(variant_base, segment), variant_base)
 
     durations = [float(value) for value in re.findall(r"#EXTINF:(\d+(?:\.\d+)?)", playlist[:1_000_000])]
     if durations and len(durations) <= 2 and sum(durations) < 12:
@@ -409,11 +415,10 @@ def _validate_hls(
     if is_master and not durations and "#EXT-X-PART:" not in playlist:
         return False, ERR_NOT_M3U
     if is_master:
-        _mark_host(target, True)
-    else:
-        ok, error = _probe_bytes(target, headers, timeout)
-        if not ok:
-            return False, error
+        _mark_host(variant_url, True)
+    ok, error = _probe_bytes(target, headers, timeout)
+    if not ok:
+        return False, error
     if probe is not None:
         probe.hls_checked = True
         if durations and len(playlist) <= 1_000_000:

@@ -83,6 +83,8 @@ def _es_chain() -> List[str]:
         "n1mwq",
         "sololatino",
         "pelisserieshoy",
+        # fastream.to: archivo de episodios doblados (HLS propio, sin navegador).
+        "fastream",
         "yapgrid",
         "playlatinsrc",
         "seriesgod",
@@ -166,6 +168,7 @@ def _es_es_chain() -> List[str]:
         "n1mwq",
         "playlatinsrc",
         "unlimplay",
+        "fastream",
         "yapgrid",
         # Cine clásico subido a OK.ru: último recurso, solo películas.
         "okru",
@@ -344,6 +347,8 @@ def _load_builtin() -> Dict[str, type]:
         "unlimplay": "streams.providers.unlimplay:UnlimPlayProvider",
         "cinepro": "streams.providers.cinepro:CineProProvider",
         "poseidonhd": "streams.providers.poseidonhd:PoseidonHdProvider",
+        # Archivo xupload con episodios latinos (Hora de Aventura, Malcolm…).
+        "fastream": "streams.providers.fastream:FastreamProvider",
         "okru": "streams.providers.okru:OkRuProvider",
     }
     out: Dict[str, type] = {}
@@ -450,6 +455,7 @@ def normalize_source(source: str) -> str:
         "megaplay": "megaplay", "megaplay.buzz": "megaplay",
         "telelatino": "telelatino", "tltv": "telelatino", "latinotvod": "telelatino",
         "dcs.xifhzu.com": "telelatino",
+        "fastream": "fastream", "fastream.to": "fastream",
         "2embed": "twoembed",
         "asiaflix": "asiaflix", "asiaflix.in": "asiaflix",
         "vidmoly": "vidmoly",
@@ -529,6 +535,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "cuevana2",
         "asiaflix",
         "telelatino",
+        "fastream",
         "okru",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
