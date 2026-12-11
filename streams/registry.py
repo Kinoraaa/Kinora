@@ -545,6 +545,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "asiaflix",
         "telelatino",
         "fastream",
+        "videovoe",
         "okru",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
