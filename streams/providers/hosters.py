@@ -20,6 +20,7 @@ import base64
 import codecs
 import json
 import re
+from html import unescape
 from typing import List, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 
@@ -27,6 +28,8 @@ from streams import hoster_gate, http_client
 from streams.concurrent_lookup import discovery
 
 _TIMEOUT = 7
+# La comprobación del MP4 de FileMoon es opcional: no debe retrasar el HLS.
+_MP4_TIMEOUT = 4
 
 # ── Dominios espejo (familia MIRRORS) ─────────────────────────────
 
@@ -119,6 +122,7 @@ FEMBED_MIRRORS = (
 
 # Familias portadas del resolver de Kino (kino-plugin-kino-resolver).
 VIDOZA_MIRRORS = ("vidoza.net", "vidoza.co", "vidoza.org", "videzz.net")
+STREAMTAPE_MIRRORS = ("streamtape.com", "streamtape.to", "streamtape.net", "tapecontent.net")
 
 STREAMVID_MIRRORS = ("streamvid.net", "streamvid.cc", "streamvid.co", "vidstreamz.online")
 
@@ -298,6 +302,8 @@ def _host_family(url: str) -> str:
         return "mixdrop"
     if any(x in h for x in ("luluvdo", "luluvid", "lulustream")):
         return "lulu"
+    if "streamtape" in h or any(h == m or h.endswith("." + m) for m in STREAMTAPE_MIRRORS):
+        return "streamtape"
     if any(h == m or h.endswith("." + m) for m in VIDOZA_MIRRORS) or "vidoza" in h or "videzz" in h:
         return "vidoza"
     if any(h == m or h.endswith("." + m) for m in STREAMVID_MIRRORS) or "streamvid" in h or "vidstreamz" in h:
@@ -601,6 +607,76 @@ def _filemoon_html(url: str, referer: str) -> List[str]:
     return []
 
 
+def filemoon_mp4(url: str) -> str:
+    """Variante MP4 del mismo manifiesto: `/hls2/` → `/download/`, `.m3u8` → `.mp4`.
+
+    Truco del player de FileMoon: el token vale para las dos rutas y el MP4 sirve
+    en players que no abren HLS. Cada CDN decide si lo permite; si responde 403
+    no se añade.
+    """
+    if "/hls2/" not in url or ".m3u8" not in url:
+        return ""
+    base, _, query = url.partition("?")
+    mp4 = base.replace("/hls2/", "/download/", 1).replace(".m3u8", ".mp4")
+    return f"{mp4}?{query}" if query else mp4
+
+
+def _filemoon_mp4_ok(url: str) -> bool:
+    try:
+        response = http_client.head(
+            url, headers={"Referer": "https://filemoon.sx/"}, timeout=_MP4_TIMEOUT
+        )
+    except Exception:
+        return False
+    return response.status_code == 200
+
+
+def _with_filemoon_mp4(streams: List[str]) -> List[str]:
+    """HLS primero y el MP4 al final: último candidato del player."""
+    out = list(streams)
+    alt = filemoon_mp4(out[0]) if out else ""
+    if alt and alt not in out and _filemoon_mp4_ok(alt):
+        out.append(alt)
+    return out
+
+
+def streamtape_url(html: str) -> str:
+    """Enlace directo del embed de Streamtape.
+
+    El player esconde la URL en `id="robotlink"`, partida en trozos de JS. La
+    parte útil aparece repetida y lleva `ip=`, así que se toma ese trozo tal
+    cual y se le antepone `/get_video?`. Si el mirror ya sirve el enlace armado,
+    se usa el texto del propio `robotlink`.
+    """
+    text = unescape(html or "")
+    found = re.findall(r"id=[^']*", text)
+    for previous, current in zip(found, found[1:]):
+        if previous == current and "ip=" in current:
+            return "https://streamtape.com/get_video?" + current
+    match = re.search(r"id=[\"']robotlink[\"'][^>]*>([^<]+)<", text)
+    if match:
+        link = match.group(1).strip()
+        if link.startswith("//"):
+            return "https:" + link
+        if link.startswith("http"):
+            return link
+    return ""
+
+
+def resolve_streamtape(url: str, referer: str = "") -> List[str]:
+    """Embed `/e/<code>` → MP4 directo de `get_video`.
+
+    El CDN exige el Referer del propio embed; el token caduca pronto, así que el
+    enlace se pide justo antes de devolverlo.
+    """
+    try:
+        html = _get(url, referer or url)
+    except Exception:
+        return []
+    direct = streamtape_url(html)
+    return [direct] if direct else []
+
+
 def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[str]:
     """Filemoon: SPA + /api/videos/{code} con las fuentes cifradas (AES-256-GCM).
 
@@ -612,7 +688,7 @@ def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[st
     if code:
         streams = _filemoon_api(url, code)
         if streams:
-            return streams
+            return _with_filemoon_mp4(streams)
     return _filemoon_html(url, referer)
 
 
@@ -1093,6 +1169,8 @@ def resolve_hoster_url(
         return resolve_mixdrop(url, referer)
     if family == "lulu":
         return resolve_lulu(url, referer)
+    if family == "streamtape":
+        return resolve_streamtape(url, referer)
     if family == "vidoza":
         # vidoza no usa el Referer del sitio: firma su propio embed.
         return resolve_vidoza(url)

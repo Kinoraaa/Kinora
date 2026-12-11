@@ -249,6 +249,9 @@ def _annotate(
 ) -> Optional[Dict[str, Any]]:
     low = (url or "").lower()
     st = stream_type or ("mp4" if low.split("?")[0].endswith(".mp4") else "hls")
+    # Streamtape/tapecontent: MP4 progresivo en /get_video, sin extensión.
+    if st == "hls" and low.split("?")[0].endswith("/get_video"):
+        st = "mp4"
     # Archivo MPEG-TS progresivo (no playlist): hls.js no lo abre. El tipo "ts"
     # hace que el player lo entregue a mpegts.js.
     if st == "hls" and low.split("?")[0].endswith(".ts"):

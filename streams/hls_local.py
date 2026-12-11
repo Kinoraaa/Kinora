@@ -19,7 +19,7 @@ import threading
 import weakref
 from contextlib import closing
 from typing import Any, Dict, Tuple
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import requests
 
@@ -37,6 +37,107 @@ _TIMEOUT = 30
 _MAX_PLAYLIST_BYTES = int(os.environ.get("STREAM_MAX_PLAYLIST_BYTES", str(2 * 1024 * 1024)))
 _LOCK = threading.Lock()
 _SESSIONS = SessionCache(capacity=16, idle_seconds=30)
+
+# ── Salida por proxy (CDNs que bloquean la IP del servidor) ──────────
+# Algunos hosters (Streamtape, LuluStream) rechazan IPs de datacenter. Resolver
+# desde la VM no sirve: el segmento también sale de aquí. Con un proxy de salida
+# el CDN ve otra IP, siempre que resolver y reproducir usen la MISMA (si no, los
+# tokens atados a IP/ASN como los de VOE dejan de valer).
+#
+#   PLAYBACK_PROXY_LIST=host:port:user:pass,http://user:pass@host:port
+#   PLAYBACK_PROXY_HOSTS=streamtape.com,tapecontent.net  (vacío = todo el media)
+#     Listar también el CDN de los segmentos: streamtape sirve desde
+#     tapecontent.net y lulustream desde luluvdo.com.
+#   PLAYBACK_PROXY_STRICT=1  → sin reintento directo si el proxy falla
+# Sin PLAYBACK_PROXY_LIST no se abre ninguna conexión distinta (comportamiento
+# de siempre). `PROXY_LIST` se sigue usando solo para resolver.
+_PROXY_IDX = 0
+_PROXY_LOCK = threading.Lock()
+# Un proxy fijo por host: si el manifiesto sale por una IP y los segmentos por
+# otra, el CDN (o el token atado a IP) corta la reproducción a la mitad. La
+# rotación se queda entre hosts distintos, y el pin caduca para no quedarse con
+# un proxy muerto (PLAYBACK_PROXY_TTL, segundos).
+_PROXY_PINS: Dict[str, Tuple[str, float]] = {}
+
+
+def _parse_proxy_list(raw: str) -> list:
+    """Mismo formato que `PROXY_LIST` de unlimplay/playlatinsrc."""
+    out = []
+    for line in (raw or "").replace(";", ",").split(","):
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split(":")
+        if "://" in line:
+            out.append(line)
+        elif len(parts) >= 4:
+            host, port, user, passwd = parts[0], parts[1], parts[2], ":".join(parts[3:])
+            out.append("http://%s:%s@%s:%s" % (quote(user, safe=""), quote(passwd, safe=""), host, port))
+        elif "@" in line:
+            out.append("http://" + line)
+        elif len(parts) == 2:
+            out.append("http://%s:%s" % (parts[0], parts[1]))
+    return out
+
+
+def _proxy_hosts() -> tuple:
+    raw = (os.environ.get("PLAYBACK_PROXY_HOSTS") or "").strip().lower()
+    return tuple(part.strip().lstrip(".") for part in raw.split(",") if part.strip())
+
+
+def _proxy_ttl() -> float:
+    try:
+        return max(0.0, float(os.environ.get("PLAYBACK_PROXY_TTL") or 1800))
+    except ValueError:
+        return 1800.0
+
+
+def _pin_proxy(host: str, servers: list) -> str:
+    """Proxy fijo de este host mientras dure el pin; si no, el siguiente libre."""
+    global _PROXY_IDX
+    now = time.time()
+    ttl = _proxy_ttl()
+    with _PROXY_LOCK:
+        pinned = _PROXY_PINS.get(host)
+        if pinned and pinned[1] > now and pinned[0] in servers:
+            return pinned[0]
+        server = servers[_PROXY_IDX % len(servers)]
+        _PROXY_IDX += 1
+        _PROXY_PINS[host] = (server, now + ttl)
+        if len(_PROXY_PINS) > 512:
+            for key, value in list(_PROXY_PINS.items()):
+                if value[1] <= now:
+                    _PROXY_PINS.pop(key, None)
+        return server
+
+
+def playback_proxies(url: str) -> dict:
+    """Dict `proxies=` para esta URL, o {} si va directa.
+
+    `PLAYBACK_PROXY_HOSTS` limita el proxy a esos hosters: el resto del media
+    sigue saliendo de la VM, sin gastar el ancho de banda del proxy. El host
+    conserva su proxy entre peticiones (manifiesto y segmentos por la misma IP).
+    """
+    if (os.environ.get("PLAYBACK_PROXY_DISABLED") or "0").lower() in ("1", "true", "yes"):
+        return {}
+    servers = _parse_proxy_list(os.environ.get("PLAYBACK_PROXY_LIST") or "")
+    if not servers:
+        return {}
+    try:
+        host = (urlparse(url).hostname or "").lower()
+    except ValueError:
+        return {}
+    if not host:
+        return {}
+    allowed = _proxy_hosts()
+    if allowed and not any(host == suffix or host.endswith("." + suffix) for suffix in allowed):
+        return {}
+    server = _pin_proxy(host, servers)
+    return {"http": server, "https": server}
+
+
+def _proxy_strict() -> bool:
+    return (os.environ.get("PLAYBACK_PROXY_STRICT") or "0").lower() in ("1", "true", "yes")
 
 # Referer por sufijo de host del CDN / embed
 _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
@@ -94,6 +195,8 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "fastream",
     "voe.sx",
     "voe-network",
+    # CDN real de VOE (dominio rotativo detrás de voe.sx/e/…)
+    "latencywriter-uplink.com",
     "streamtape.com",
     "tapecontent.net",
     "uqload",
@@ -821,11 +924,24 @@ def _request_hls_unlocked(
     media_headers = aether_media_headers(url, headers)
     session_headers = media_headers if media_headers is not None else headers
 
-    def fetch_session(extra=None):
-        return fetch_media(
-            sess.get, url, headers={**session_headers, **(extra or {})}, catalog=catalog,
-            validated=True, stream=True, redirects=media_headers is None, timeout=range_timeout,
-        )
+    # Salida por proxy solo si PLAYBACK_PROXY_LIST la habilita para este host.
+    out_proxies = playback_proxies(url)
+
+    def fetch_session(extra=None, *, via_proxy=True):
+        kwargs = {"proxies": out_proxies} if (out_proxies and via_proxy) else {}
+        try:
+            return fetch_media(
+                sess.get, url, headers={**session_headers, **(extra or {})}, catalog=catalog,
+                validated=True, stream=True, redirects=media_headers is None,
+                timeout=range_timeout, **kwargs,
+            )
+        except Exception:
+            # Un proxy caído no debe dejar sin video: se reintenta desde la VM
+            # (salvo PLAYBACK_PROXY_STRICT=1, cuando el host bloquea esa IP).
+            if not kwargs or _proxy_strict():
+                raise
+            print("[hls-proxy] proxy falló, reintento directo", flush=True)
+            return fetch_session(extra, via_proxy=False)
 
     _t_req = time.time()
     reopen_range = None
@@ -847,7 +963,8 @@ def _request_hls_unlocked(
                 from curl_cffi import requests as creq
 
                 upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
-                                       stream=True, impersonate="chrome131")
+                                       stream=True, impersonate="chrome131",
+                                       **({"proxies": out_proxies} if out_proxies else {}))
             except Exception:
                 upstream = fetch_session()
                 reopen_range = fetch_session
@@ -871,7 +988,8 @@ def _request_hls_unlocked(
                 from curl_cffi import requests as creq
 
                 upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
-                                       stream=True, impersonate="chrome131")
+                                       stream=True, impersonate="chrome131",
+                                       **({"proxies": out_proxies} if out_proxies else {}))
             except Exception as exc:  # noqa: BLE001 - sin curl_cffi no hay reintento TLS
                 print(f"[hls-proxy] reintento TLS: {type(exc).__name__}", flush=True)
                 return _json_err(handler, 502, "upstream_unavailable")

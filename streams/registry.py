@@ -83,6 +83,8 @@ def _es_chain() -> List[str]:
         "n1mwq",
         "sololatino",
         "pelisserieshoy",
+        # videovoe.com: índice de VOE (resuelve el embed, el CDN va atado a la IP).
+        "videovoe",
         # fastream.to: archivo de episodios doblados (HLS propio, sin navegador).
         "fastream",
         "yapgrid",
@@ -120,6 +122,8 @@ def _en_chain() -> List[str]:
         "vidnest",
         # MeowTV (api.meowtv.ru) por TMDB: servidores propios en HLS.
         "meowtv",
+        # LookMovie2: catálogo EN con API JSON y manifiesto sin Referer.
+        "lookmovie",
         # `videasy` y `aether` salen de la cadena (2026-12): Cloudflare/429 desde
         # la VM, solo gastaban tiempo. Siguen registrados por si vuelven.
         "vixsrc",
@@ -168,6 +172,7 @@ def _es_es_chain() -> List[str]:
         "n1mwq",
         "playlatinsrc",
         "unlimplay",
+        "videovoe",
         "fastream",
         "yapgrid",
         # Cine clásico subido a OK.ru: último recurso, solo películas.
@@ -347,9 +352,13 @@ def _load_builtin() -> Dict[str, type]:
         "unlimplay": "streams.providers.unlimplay:UnlimPlayProvider",
         "cinepro": "streams.providers.cinepro:CineProProvider",
         "poseidonhd": "streams.providers.poseidonhd:PoseidonHdProvider",
+        # Índice de VOE (películas y series con audio latino/castellano).
+        "videovoe": "streams.providers.videovoe:VideoVoeProvider",
         # Archivo xupload con episodios latinos (Hora de Aventura, Malcolm…).
         "fastream": "streams.providers.fastream:FastreamProvider",
         "okru": "streams.providers.okru:OkRuProvider",
+        # LookMovie2: API JSON propia, audio original y HLS con CORS abierto.
+        "lookmovie": "streams.providers.lookmovie:LookMovieProvider",
     }
     out: Dict[str, type] = {}
     for name, path in mapping.items():

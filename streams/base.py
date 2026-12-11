@@ -21,6 +21,18 @@ import unicodedata
 from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
 
 
+def guess_stream_type(url: str) -> str:
+    """`hls` salvo que la URL sea un archivo o el MP4 de Streamtape.
+
+    `get_video` sirve MP4 progresivo sin extensión; sin esto se validaba como
+    manifiesto y se descartaba un enlace que sí reproduce.
+    """
+    low = (url or "").lower().split("?")[0]
+    if low.endswith((".mp4", ".mkv")) or low.endswith("/get_video"):
+        return "mp4"
+    return "hls"
+
+
 def empty_result(
     provider: str,
     *,
@@ -51,8 +63,7 @@ def ok_result(
     if stream_url and stream_url not in cands:
         cands = [stream_url] + cands
     if stream_type is None:
-        low = stream_url.lower()
-        stream_type = "mp4" if low.split("?")[0].endswith(".mp4") else "hls"
+        stream_type = guess_stream_type(stream_url)
     out: Dict[str, Any] = {
         "stream_url": stream_url,
         "stream_type": stream_type,
@@ -77,8 +88,7 @@ def normalize_result(provider: str, data: Dict[str, Any]) -> Dict[str, Any]:
     out.setdefault("ref_url", out.get("embed_url") or "")
     url = out.get("stream_url")
     if url and not out.get("stream_type"):
-        low = str(url).lower()
-        out["stream_type"] = "mp4" if low.split("?")[0].endswith(".mp4") else "hls"
+        out["stream_type"] = guess_stream_type(str(url))
     if url and not out.get("error"):
         out["error"] = None
     return out
