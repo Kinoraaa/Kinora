@@ -978,3 +978,31 @@ class PublicSecurityTests(TestCase):
         request.assert_called_once()
         self.assertFalse(request.call_args.kwargs["allow_redirects"])
         response.close.assert_called_once()
+
+
+    def test_subtitles_route_requires_a_passed_playback_check(self):
+        playback_access._subtitle_browsers.clear()
+        ip = "198.51.100.9"
+        for path in ("/api/subs?id=1418&media=tv&season=1&episode=1", "/api/subs/download?file_id=7"):
+            handler = self.static_handler(path)
+            handler.client_address = (ip, 12345)
+            handler._media_origin = Mock(return_value=server.SITE_URL)
+            headers, _ = media_headers(ip)
+            for key, value in headers.items():
+                handler.headers[key] = value
+            handler.send_json = Mock()
+            handler._web_only_reject = Mock(return_value="")
+            handler._scrape_reject = Mock(return_value=False)
+            handler.wfile = __import__("io").BytesIO()
+            with patch("streams.subtitles.search_subs", return_value={"ok": True, "subs": []}) as search, \
+                 patch("streams.subtitles.download_sub", return_value={"ok": True, "vtt": "WEBVTT"}) as download:
+                handler.do_GET()
+                self.assertEqual(handler.send_json.call_args.args[:2][0], 403, path)
+                self.assertEqual(handler.send_json.call_args.args[1]["error"], "subs_need_playback")
+                search.assert_not_called()
+                download.assert_not_called()
+                playback_access.allow_subtitles(handler.headers, ip=ip)
+                handler.send_json.reset_mock()
+                handler.do_GET()
+                self.assertTrue(search.called or download.called, path)
+            playback_access._subtitle_browsers.clear()

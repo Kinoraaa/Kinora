@@ -4076,6 +4076,14 @@ class Handler(SimpleHTTPRequestHandler):
                 error = self._turnstile_error(media_browser, media_ip, media_origin, media_user)
                 if error:
                     return self.send_json(503 if error.endswith("_unavailable") else 403, {"ok": False, "error": error})
+                from streams.playback_access import allow_subtitles
+
+                allow_subtitles(self.headers, ip=media_ip)
+        if u.path in ("/api/subs", "/api/subs/download"):
+            from streams.playback_access import subtitles_allowed
+
+            if not subtitles_allowed(self.headers, ip=self._client_ip()):
+                return self.send_json(403, {"ok": False, "error": "subs_need_playback", "subs": []})
         p = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
             if u.path == "/api/admin/provider-metrics":

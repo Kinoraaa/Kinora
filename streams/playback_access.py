@@ -105,6 +105,34 @@ def browser_id(headers, *, ip):
     return _browser(_cookies(headers), _bound_network(ip))
 
 
+# Subtítulos: solo para navegadores que pasaron la barrera de /api/stream hace
+# poco. Clientes que copian el catálogo (plugins de terceros) no la pasan y
+# gastaban la cuota de OpenSubtitles con /api/subs.
+_SUBTITLE_TTL = 6 * 3600
+_subtitle_browsers = OrderedDict()
+
+
+def allow_subtitles(headers, *, ip):
+    browser = browser_id(headers, ip=ip)
+    if not browser:
+        return
+    key = _digest(browser)
+    with _lock:
+        _subtitle_browsers[key] = time.monotonic() + _SUBTITLE_TTL
+        _subtitle_browsers.move_to_end(key)
+        while len(_subtitle_browsers) > _MAX_GRANTS:
+            _subtitle_browsers.popitem(last=False)
+
+
+def subtitles_allowed(headers, *, ip):
+    browser = browser_id(headers, ip=ip)
+    if not browser:
+        return False
+    with _lock:
+        until = _subtitle_browsers.get(_digest(browser))
+    return until is not None and until > time.monotonic()
+
+
 def has_document_visit(headers, *, ip, origin):
     cookies = _cookies(headers)
     value = cookies[_VISIT_COOKIE].value if _VISIT_COOKIE in cookies else ""
