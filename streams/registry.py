@@ -1001,6 +1001,42 @@ def _try_one_provider(
 _TV_ONLY_PROVIDERS = {"seriesmetro", "seriesgod", "asiaflix", "smartpelis"}
 # Providers que sólo resuelven películas: se saltan en series para no gastar hilo.
 _MOVIE_ONLY_PROVIDERS = {"poseidonhd", "n1mwq", "vidmoly", "cuevana4"}
+# Sitios que rotulan todo como "Español Latino" sin separar el audio por enlace y
+# a veces sirven la versión subtitulada (Pelisplus dio Anatomía según Grey 23x01
+# en inglés con subtítulos quemados). Si terminan primero, se espera un poco a
+# los que sí filtran por idioma antes de darlos como servidor principal.
+_UNVERIFIED_AUDIO_PROVIDERS = frozenset({"pelisplus"})
+
+
+def _unverified_hold_seconds(lang: str) -> float:
+    """Espera máxima por un proveedor con idioma verificado (0 = desactivada)."""
+    if str(lang or "").lower() in ("sub", "en", "original"):
+        return 0.0  # ahí el subtitulado no es un error
+    try:
+        return max(0.0, float(os.environ.get("STREAM_UNVERIFIED_HOLD_SEC") or "3"))
+    except ValueError:
+        return 3.0
+
+
+def _hold_unverified(ready, held, pending, futs, hold_sec, offered_verified, now=None):
+    """Ordena los candidatos que se ofrecen al reproductor (el primero es el principal).
+
+    Un proveedor sin idioma verificado que termina primero queda retenido mientras
+    siga corriendo alguno que sí lo verifica, hasta `hold_sec`. Si en ese tiempo
+    llega uno verificado, sale como principal y el retenido queda de reserva.
+    Devuelve (a_ofrecer, retenidos, ya_hubo_verificado).
+    """
+    now = time.monotonic() if now is None else now
+    held = held + [(now, f) for f in ready if futs[f] in _UNVERIFIED_AUDIO_PROVIDERS]
+    verified = [f for f in ready if futs[f] not in _UNVERIFIED_AUDIO_PROVIDERS]
+    offered_verified = offered_verified or bool(verified)
+    verified_running = any(futs[f] not in _UNVERIFIED_AUDIO_PROVIDERS for f in pending)
+    release = [
+        f for at, f in held
+        if offered_verified or not verified_running or now - at >= hold_sec
+    ]
+    held = [(at, f) for at, f in held if f not in release]
+    return verified + release, held, offered_verified
 
 
 def _run_provider(token, pname, content_id, alt_id, is_tv, season, episode, lang="en", accept_url=None):
@@ -1178,6 +1214,11 @@ def resolve_with_chain(
         1, min(len(chain), max_pending, int(first_wave or "8"))
     )
     WAVE_SEC = max(0, float(os.environ.get("STREAM_WAVE_SEC", "0.35")))
+    hold_sec = _unverified_hold_seconds(lang)
+    # Candidatos de proveedores sin idioma verificado, retenidos (instante, futuro).
+    held: List[Any] = []
+    offered_verified = False
+    best_grace = GRACE_SEC
 
     futs: Dict[Any, str] = {}
     pending: set = set()
@@ -1228,6 +1269,14 @@ def resolve_with_chain(
                             data["error_class"] = "resolve_exception"
                         results[pname] = data
                         pending.discard(f)
+                # Sin tiempo para esperar más: lo retenido es mejor que nada.
+                for _at, future in held if on_candidate is not None else ():
+                    data = results[futs[future]]
+                    if on_candidate(
+                        dict(data, lang=lang, lang_mismatch=_lang_mismatch(data.get("provider"), lang))
+                    ):
+                        break
+                held = []
                 break
             if not pending and not queue and mirrors:
                 queue.append(mirrors.pop(0))
@@ -1260,9 +1309,17 @@ def resolve_with_chain(
                 if not valid:
                     failed_now = True
             if on_candidate is not None:
-                for future in sorted(done_set, key=lambda f: order[futs[f]]):
+                ready = [
+                    f for f in sorted(done_set, key=lambda f: order[futs[f]])
+                    if results[futs[f]].get("stream_url") and not results[futs[f]].get("error")
+                ]
+                if hold_sec:
+                    ready, held, offered_verified = _hold_unverified(
+                        ready, held, pending, futs, hold_sec, offered_verified,
+                    )
+                for future in ready:
                     data = results[futs[future]]
-                    if data.get("stream_url") and not data.get("error") and on_candidate(
+                    if on_candidate(
                         dict(data, lang=lang, lang_mismatch=_lang_mismatch(data.get("provider"), lang))
                     ):
                         exit_chain = True
@@ -1279,7 +1336,7 @@ def resolve_with_chain(
             if on_candidate is not None:
                 continue
             if not done_set:
-                if first_success_ts is not None and time.monotonic() - first_success_ts >= GRACE_SEC:
+                if first_success_ts is not None and time.monotonic() - first_success_ts >= best_grace:
                     break
                 continue
             for fut in done_set:
@@ -1301,6 +1358,10 @@ def resolve_with_chain(
 
                 if first_success_ts is None:
                     first_success_ts = time.monotonic()
+                # Un ganador sin idioma verificado espera algo más a los de mayor prioridad.
+                best_grace = GRACE_SEC
+                if hold_sec and chain[best_i] in _UNVERIFIED_AUDIO_PROVIDERS:
+                    best_grace = max(GRACE_SEC, hold_sec)
 
                 # Si ya ganó el de mayor prioridad absoluta de la cadena, salida inmediata
                 if best_i == 0:
@@ -1316,9 +1377,9 @@ def resolve_with_chain(
                     break
 
                 # Ventana de gracia: no esperar providers lentos de mayor prioridad
-                if (time.monotonic() - first_success_ts) >= GRACE_SEC:
+                if (time.monotonic() - first_success_ts) >= best_grace:
                     print(
-                        f"[providers] Ventana de gracia ({GRACE_SEC}s) agotada con stream válido de {best.get('provider')}. "
+                        f"[providers] Ventana de gracia ({best_grace}s) agotada con stream válido de {best.get('provider')}. "
                         f"Cancelando providers lentos restantes ({len(pending)}).",
                         flush=True,
                     )
