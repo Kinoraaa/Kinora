@@ -2562,6 +2562,10 @@ class Handler(SimpleHTTPRequestHandler):
     def _playback_budget(self) -> bool:
         from streams.playback_access import browser_id, client_network
 
+        bridge = self._activity_bridge()
+        if bridge:
+            # Todo el puente sale por una IP: el presupuesto va por usuario de Discord.
+            return _RL.allow(f"media-start:{bridge}", 12)
         ip = self._client_ip()
         if not _RL.allow(f"media-network:{client_network(ip)}", 24):
             return False
@@ -2627,12 +2631,29 @@ class Handler(SimpleHTTPRequestHandler):
         return bool(worker_zone and worker_zone != urlparse(SITE_URL).hostname
                     and _env_flag("KINORA_BLOCK_MEDIA_WORKERS"))
 
+    def _activity_bridge(self) -> str:
+        """Usuario (`discord:<id>`) si la petición viene del puente de la Discord Activity.
+
+        El puente ("kinora bot") ya verificó al usuario con Discord y se identifica con
+        KINORA_SERVICE_TOKEN; solo él se salta los filtros pensados para el navegador
+        (cookie de visita, User-Agent, Client Hints). Sin la variable queda desactivado.
+        """
+        expected = (os.environ.get("KINORA_SERVICE_TOKEN") or "").strip()
+        headers = getattr(self, "headers", None)
+        if len(expected) < 32 or headers is None:
+            return ""
+        given = (headers.get("X-Kinora-Service") or "").strip()
+        if not given or not hmac.compare_digest(expected.encode(), given.encode()):
+            return ""
+        user = (headers.get("X-Kinora-User") or "").strip()
+        return user if re.fullmatch(r"discord:\d{1,20}", user) else ""
+
     def _issues_visit_cookie(self) -> bool:
         return _env_flag("KINORA_MEDIA_REQUIRE_WEB_VISIT") or _env_flag("KINORA_API_REQUIRE_WEB_VISIT")
 
     def _web_only_reject(self, path: str) -> str:
         """Motivo de rechazo para las API de la web, o "" si pasa."""
-        if path not in _WEB_ONLY_API or self._local_preview() or self._direct_local():
+        if path not in _WEB_ONLY_API or self._local_preview() or self._direct_local() or self._activity_bridge():
             return ""
         ua = (self.headers.get("User-Agent") or "").lower()
         if any(bot in ua for bot in _BOT_ALLOW):
@@ -2652,7 +2673,7 @@ class Handler(SimpleHTTPRequestHandler):
         return "visit_required"
 
     def _guest_media_visit(self, origin: str) -> bool:
-        if self._local_preview() or not _env_flag("KINORA_MEDIA_REQUIRE_WEB_VISIT"):
+        if self._local_preview() or self._activity_bridge() or not _env_flag("KINORA_MEDIA_REQUIRE_WEB_VISIT"):
             return True
         from streams.playback_access import has_document_visit
 
@@ -2660,6 +2681,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _scrape_reject(self) -> bool:
         """Rechaza solicitudes ajenas a los flujos de la web."""
+        if self._activity_bridge():
+            return False
         path = _request_url(self.path).path
         if path in _WORKER_RESTRICTED_PATHS and self._external_worker():
             return True
@@ -3028,6 +3051,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _turnstile_error(self, browser, ip, origin, user):
         from streams import media_turnstile
 
+        if self._activity_bridge():
+            return ""  # El puente ya verificó al usuario con Discord (OAuth).
         config = media_turnstile.configuration(user, self.headers.get("User-Agent", ""))
         if config is not None and not all(config):
             return "media_turnstile_unavailable"
@@ -4033,7 +4058,8 @@ class Handler(SimpleHTTPRequestHandler):
                 },
             )
         limit = _RATE_LIMITS.get(u.path)
-        if limit and not _RL.allow(f"{self._client_ip()}:{u.path}", limit):
+        # El puente de la Activity comparte IP entre todos sus usuarios: cuenta por usuario.
+        if limit and not _RL.allow(f"{self._activity_bridge() or self._client_ip()}:{u.path}", limit):
             return self.send_rate_limited()
         media_origin = ""
         media_user = None
@@ -4056,7 +4082,8 @@ class Handler(SimpleHTTPRequestHandler):
             media_user = self._session_user()
             if not media_user and not self._guest_media_visit(media_origin):
                 return self.send_json(403, {"ok": False, "error": "media_visit"})
-            trial = not media_user and login_required()
+            # Usuarios del puente: verificados por Discord, sin cupo de invitado.
+            trial = not media_user and login_required() and not self._activity_bridge()
             if u.path == "/api/prefetch":
                 from streams.playback_access import client_network
 
@@ -4134,7 +4161,9 @@ class Handler(SimpleHTTPRequestHandler):
                 value = p.get("channel", "")
                 if not re.fullmatch(r"[\w-]{1,160}", value):
                     return self.send_json(400, {"error": "invalid_channel"})
-                if not allow_title(self._client_ip(), "tv:" + value):
+                bridge = self._activity_bridge()
+                if not (_RL.allow(f"activity-title:{bridge}", 16) if bridge
+                        else allow_title(self._client_ip(), "tv:" + value)):
                     return self.send_rate_limited()
                 channel = _tv_find(value)
                 if not channel or not (
@@ -4461,7 +4490,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(400, {"error": "Falta el id TMDB", "ok": False})
                 media = p.get("media") or p.get("kind") or "movie"
                 title_kind = "series" if media.strip().lower() in ("tv", "serie", "series", "anime") else "movie"
-                if not allow_title(self._client_ip(), f"{title_kind}:{int(mid)}"):
+                bridge = self._activity_bridge()
+                if not (_RL.allow(f"activity-title:{bridge}", 16) if bridge
+                        else allow_title(self._client_ip(), f"{title_kind}:{int(mid)}")):
                     return self.send_rate_limited()
                 # No aplastar es-MX / es-ES / fr / pt: normalize_audio_lang lo resuelve
                 lang = (p.get("lang") or "es-MX").strip()
