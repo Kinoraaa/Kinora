@@ -2646,7 +2646,14 @@ class Handler(SimpleHTTPRequestHandler):
         if not given or not hmac.compare_digest(expected.encode(), given.encode()):
             return ""
         user = (headers.get("X-Kinora-User") or "").strip()
-        return user if re.fullmatch(r"discord:\d{1,20}", user) else ""
+        if not re.fullmatch(r"discord:\d{1,20}", user):
+            return ""
+        # Solo los servidores de Discord autorizados (lista vacía = sin restricción).
+        guilds = {g.strip() for g in (os.environ.get("KINORA_ACTIVITY_GUILDS") or "").split(",") if g.strip()}
+        guild = (headers.get("X-Kinora-Guild") or "").strip()
+        if guilds and guild not in guilds:
+            return ""
+        return user
 
     def _issues_visit_cookie(self) -> bool:
         return _env_flag("KINORA_MEDIA_REQUIRE_WEB_VISIT") or _env_flag("KINORA_API_REQUIRE_WEB_VISIT")

@@ -68,3 +68,13 @@ class ActivityBridgeTests(TestCase):
         with patch("streams.playback_access.has_document_visit", return_value=False):
             self.assertEqual(server.Handler._web_only_reject(h, "/api/home"), "visit_required")
         self.assertTrue(server.Handler._scrape_reject(h))
+
+    def test_guild_allowlist_limits_the_bridge(self):
+        base = {"X-Kinora-Service": TOKEN, "X-Kinora-User": "discord:7"}
+        with patch.dict("os.environ", {"KINORA_ACTIVITY_GUILDS": "1530701935999586315, 99"}):
+            self.assertEqual(server.Handler._activity_bridge(
+                handler({**base, "X-Kinora-Guild": "1530701935999586315"})), "discord:7")
+            self.assertEqual(server.Handler._activity_bridge(handler({**base, "X-Kinora-Guild": "123"})), "")
+            self.assertEqual(server.Handler._activity_bridge(handler(base)), "")
+        with patch.dict("os.environ", {"KINORA_ACTIVITY_GUILDS": ""}):
+            self.assertEqual(server.Handler._activity_bridge(handler(base)), "discord:7")
