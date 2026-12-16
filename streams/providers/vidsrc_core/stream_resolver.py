@@ -51,11 +51,15 @@ _VIDSRC_PARTY = "https://vidsrc.party"
 _VIDSRC_PARTY_API = _VIDSRC_PARTY + "/api/play"
 # La familia vidsrc/ythd/hnembed/twoembed comparte el resolver y resuelve en
 # paralelo: sin esta caché los cuatro piden a la vez el mismo título a
-# vidsrc.party y el origen responde 503 por rate limit. El lock serializa la
-# primera petición; los demás leen el resultado recién guardado.
-_PARTY_CACHE: Dict[Tuple[str, str, int, int], Tuple[float, Dict[str, Any]]] = {}
+# vidsrc.party y el origen responde 503 por rate limit. Un candado por título
+# serializa la primera petición; los demás leen el resultado recién guardado.
+# `_PARTY_LOCK` solo protege los diccionarios, nunca se mantiene durante la red.
+_PARTY_CACHE: Dict[Tuple[str, str, int, int], Tuple[float, Optional[Dict[str, Any]]]] = {}
+_PARTY_LOCKS: Dict[Tuple[str, str, int, int], threading.Lock] = {}
 _PARTY_LOCK = threading.Lock()
 _PARTY_TTL = 30.0
+_PARTY_FAIL_TTL = 20.0
+_MISS = object()
 
 
 def _unique(items: List[str]) -> List[str]:
@@ -295,62 +299,98 @@ def _vidsrc_party(
         int(season) if content_type == "tv" else 0,
         int(episode) if content_type == "tv" else 0,
     )
+    cached = _party_cached(key)
+    if cached is not _MISS:
+        return cached
+    # Candado por título: los cuatro providers de la familia que piden el
+    # mismo título esperan al primero, pero títulos distintos no se bloquean.
+    with _party_lock_for(key):
+        cached = _party_cached(key)
+        if cached is not _MISS:
+            return cached
+        out = _fetch_vidsrc_party(api_url)
+        _party_store(key, out)
+        return dict(out) if out else None
+
+
+def _party_cached(key: Tuple[str, str, int, int]) -> Any:
+    """Resultado en caché (dict o None si falló hace poco) o `_MISS`."""
     with _PARTY_LOCK:
-        now = time.time()
         cached = _PARTY_CACHE.get(key)
-        if cached and cached[0] > now:
-            return dict(cached[1])
-        # El token del stream dura poco y el origen responde 502/503/410 bajo
-        # carga; hasta 3 intentos con pausa corta, sin tocar timeouts largos.
-        for attempt in range(3):
-            try:
-                r = _SESSION.get(
-                    api_url,
-                    headers={
-                        **_BROWSER,
-                        "Referer": _VIDSRC_PARTY + "/",
-                        "Origin": _VIDSRC_PARTY,
-                        "Accept": "application/json",
-                    },
-                    timeout=(5, 12),
-                )
-                status = int(r.status_code or 0)
-                if status >= 500 or status == 429:
-                    print(f"[VIDSRC] vidsrc.party API {status}")
-                    if attempt < 2:
-                        time.sleep(0.6 * (attempt + 1))
-                    continue
-                if status >= 400:
-                    print(f"[VIDSRC] vidsrc.party API {status}")
-                    break
-                payload = r.json()
-            except Exception as exc:
-                print(f"[VIDSRC] vidsrc.party API error: {exc}")
-                break
-            file = payload.get("file") if isinstance(payload, dict) else None
-            if not isinstance(file, dict):
-                job = payload.get("job") if isinstance(payload, dict) else None
-                if isinstance(job, dict) and job.get("status") == "running" and job.get("jobId"):
-                    # El origen sigue buscando fuente; no bloquear el lock.
-                    print("[VIDSRC] vidsrc.party job running")
-                break
-            stream = str(file.get("stream") or file.get("playlist") or "").strip()
-            if not stream:
-                break
-            stream_url = urljoin(_VIDSRC_PARTY + "/", stream)
-            if not _probe_vidsrc_party(stream_url):
-                print(f"[VIDSRC] vidsrc.party probe FAIL {stream_url[:90]}")
+        if cached and cached[0] > time.time():
+            return dict(cached[1]) if cached[1] else None
+    return _MISS
+
+
+def _party_lock_for(key: Tuple[str, str, int, int]) -> threading.Lock:
+    with _PARTY_LOCK:
+        lock = _PARTY_LOCKS.get(key)
+        if lock is None:
+            lock = _PARTY_LOCKS[key] = threading.Lock()
+        return lock
+
+
+def _party_store(key: Tuple[str, str, int, int], out: Optional[Dict[str, Any]]) -> None:
+    now = time.time()
+    with _PARTY_LOCK:
+        # Un fallo también se guarda (menos tiempo) para que los demás
+        # providers de la familia no repitan los 3 intentos contra el origen.
+        _PARTY_CACHE[key] = (now + (_PARTY_TTL if out else _PARTY_FAIL_TTL), out)
+        # Limpia entradas vencidas y candados libres para que no crezcan sin límite.
+        for k, (exp, _v) in list(_PARTY_CACHE.items()):
+            if exp <= now:
+                _PARTY_CACHE.pop(k, None)
+        for k, lock in list(_PARTY_LOCKS.items()):
+            if k not in _PARTY_CACHE and k != key and not lock.locked():
+                _PARTY_LOCKS.pop(k, None)
+
+
+def _fetch_vidsrc_party(api_url: str) -> Optional[Dict[str, Any]]:
+    # El token del stream dura poco y el origen responde 502/503/410 bajo
+    # carga; hasta 3 intentos con pausa corta, sin tocar timeouts largos.
+    for attempt in range(3):
+        try:
+            r = _SESSION.get(
+                api_url,
+                headers={
+                    **_BROWSER,
+                    "Referer": _VIDSRC_PARTY + "/",
+                    "Origin": _VIDSRC_PARTY,
+                    "Accept": "application/json",
+                },
+                timeout=(5, 12),
+            )
+            status = int(r.status_code or 0)
+            if status >= 500 or status == 429:
+                print(f"[VIDSRC] vidsrc.party API {status}")
                 if attempt < 2:
-                    time.sleep(0.5)
+                    time.sleep(0.6 * (attempt + 1))
                 continue
-            print(f"[VIDSRC] vidsrc.party OK {stream_url[:90]}")
-            out = {"stream_url": stream_url, "api_url": api_url}
-            _PARTY_CACHE[key] = (time.time() + _PARTY_TTL, out)
-            # Limpia entradas vencidas para que el dict no crezca sin límite.
-            for k, (exp, _v) in list(_PARTY_CACHE.items()):
-                if exp <= time.time():
-                    _PARTY_CACHE.pop(k, None)
-            return dict(out)
+            if status >= 400:
+                print(f"[VIDSRC] vidsrc.party API {status}")
+                break
+            payload = r.json()
+        except Exception as exc:
+            print(f"[VIDSRC] vidsrc.party API error: {exc}")
+            break
+        file = payload.get("file") if isinstance(payload, dict) else None
+        if not isinstance(file, dict):
+            job = payload.get("job") if isinstance(payload, dict) else None
+            if isinstance(job, dict) and job.get("status") == "running" and job.get("jobId"):
+                # El origen sigue buscando fuente; no bloquear el lock.
+                print("[VIDSRC] vidsrc.party job running")
+            break
+        stream = str(file.get("stream") or file.get("playlist") or "").strip()
+        if not stream:
+            break
+        stream_url = urljoin(_VIDSRC_PARTY + "/", stream)
+        if not _probe_vidsrc_party(stream_url):
+            print(f"[VIDSRC] vidsrc.party probe FAIL {stream_url[:90]}")
+            if attempt < 2:
+                time.sleep(0.5)
+            continue
+        print(f"[VIDSRC] vidsrc.party OK {stream_url[:90]}")
+        return {"stream_url": stream_url, "api_url": api_url}
     return None
 
 
@@ -429,6 +469,8 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
     # apiToken que solo se obtiene resolviendo el captcha. vidsrc.party (misma
     # fuente que vidsrc.win) entrega el HLS directo desde la VM sin gate, así
     # que se intenta primero; stellar queda como respaldo si vidsrc.party falla.
+    # Un solo intento por resolución: si falla aquí, los pasos de stellar de
+    # abajo ya no vuelven a preguntarle (antes eran hasta 5 rondas de 3).
     if _use_vidsrc_party(
         result, content_type, content_id, season, episode, "primary"
     ):
@@ -436,10 +478,6 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
 
     signed = _vs_src(content_type, content_id, season, episode)
     if not signed:
-        if _use_vidsrc_party(
-            result, content_type, content_id, season, episode, "vs_src_failed"
-        ):
-            return result
         result["error"] = "vs_src_failed"
         return result
     landing, landing_ref = signed
@@ -486,10 +524,6 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
     # Sin resolver el captcha `apiToken` queda vacío y el API de stream_urls
     # responde 403 `invalid api token`; vidsrc.party entrega el HLS sin gate.
     if cfg.get("turnstile") and not str(cfg.get("apiToken") or "").strip():
-        if _use_vidsrc_party(
-            result, content_type, content_id, season, episode, "turnstile_gate"
-        ):
-            return result
         result["error"] = "vidsrc_turnstile_gate"
         return result
 
@@ -522,19 +556,11 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
         ar.raise_for_status()
         payload = ar.json()
     except Exception as exc:
-        if _use_vidsrc_party(
-            result, content_type, content_id, season, episode, "stream_api"
-        ):
-            return result
         result["error"] = f"stream_api: {exc}"
         return result
 
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, dict):
-        if _use_vidsrc_party(
-            result, content_type, content_id, season, episode, "stream_api_invalid"
-        ):
-            return result
         result["error"] = "stream_api_invalid"
         return result
 

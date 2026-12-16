@@ -30,6 +30,7 @@ class FakeResponse:
 class VidsrcPartyTests(unittest.TestCase):
     def setUp(self):
         vs._PARTY_CACHE.clear()
+        vs._PARTY_LOCKS.clear()
 
     def _gated_chain(self, content_type="movie", content_id="385687", season=1, episode=1):
         landing = "https://stellarconductornexus.com/embed/movie/385687?vs=fixture"
@@ -130,6 +131,62 @@ class VidsrcPartyTests(unittest.TestCase):
             second = vs._vidsrc_party("movie", "157336")
         self.assertEqual(first, second)
         self.assertEqual(len(calls), 2)
+
+    def test_a_failure_is_cached_so_the_family_does_not_retry(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(url)
+            return FakeResponse(404, "missing")
+
+        with patch.object(vs._SESSION, "get", side_effect=fake_get):
+            self.assertIsNone(vs._vidsrc_party("movie", "999"))
+            self.assertIsNone(vs._vidsrc_party("movie", "999"))
+        self.assertEqual(len(calls), 1)
+
+    def test_gated_chain_asks_vidsrc_party_only_once(self):
+        landing = "https://stellarconductornexus.com/embed/movie/385687?vs=fixture"
+        player = "https://stellarconductornexus.com/embed/player/movie/385687?vs=fixture"
+        config = 'window.CONFIG = {"api":"https://data.vidsrc.sh/api.php","turnstile":true,"apiToken":""};'
+
+        def fake_get(url, **kwargs):
+            if url == landing:
+                return FakeResponse(200, '{"playerUrl":"/embed/player/movie/385687?vs=fixture"}')
+            if url == player:
+                return FakeResponse(200, config)
+            raise AssertionError(f"unexpected request {url}")
+
+        with (
+            patch.object(vs, "_vs_src", return_value=(landing, "https://vidsrc.sh/")),
+            patch.object(vs._SESSION, "get", side_effect=fake_get),
+            patch.object(vs, "_vidsrc_party", return_value=None) as party,
+        ):
+            result = vs._resolve_chain("movie", "385687")
+        self.assertEqual(result["error"], "vidsrc_turnstile_gate")
+        party.assert_called_once()
+
+    def test_a_slow_title_does_not_block_another_title(self):
+        import threading
+
+        release = threading.Event()
+        started = threading.Event()
+
+        def fake_fetch(api_url):
+            if api_url.endswith("/movie/1"):
+                started.set()
+                release.wait(5)
+            return {"stream_url": api_url + "/stream", "api_url": api_url}
+
+        with patch.object(vs, "_fetch_vidsrc_party", side_effect=fake_fetch):
+            slow = threading.Thread(target=vs._vidsrc_party, args=("movie", "1"))
+            slow.start()
+            self.assertTrue(started.wait(2))
+            try:
+                out = vs._vidsrc_party("movie", "2")
+                self.assertEqual(out["api_url"], "https://vidsrc.party/api/play/movie/2")
+            finally:
+                release.set()
+                slow.join(5)
 
     def test_native_token_still_uses_stream_api(self):
         landing = "https://stellarconductornexus.com/embed/movie/385687?vs=fixture"
