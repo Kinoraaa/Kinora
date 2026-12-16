@@ -10,6 +10,12 @@ Cadena real:
   5. Descifrar stream_urls con Node/WebAssembly
   6. GET {cdn_origin}/generate.php → host token (JWT)
   7. stream = m3u8 + ?token=JWT
+
+Desde 2026-12 el player de stellar está gateado con Turnstile: `apiToken`
+llega vacío y `data.vidsrc.sh/api.php?...&stream_urls` responde 403
+`invalid api token` sin resolver el captcha. En ese caso se usa como fallback
+`vidsrc.party/api/play/{movie|tv}/...` (la misma fuente que usa vidsrc.win),
+que entrega un HLS directo sin captcha desde la VM.
 """
 from __future__ import annotations
 
@@ -18,9 +24,10 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 from streams import guarded_requests as requests
 from streams.cancel import check as _cancel_check
@@ -40,6 +47,15 @@ _SESSION = requests.Session()
 _SESSION.headers.update(_BROWSER)
 _TIMEOUT = (8, max(HTTP_TIMEOUT, 30))
 _PLAYER_HOST = "https://stellarconductornexus.com"
+_VIDSRC_PARTY = "https://vidsrc.party"
+_VIDSRC_PARTY_API = _VIDSRC_PARTY + "/api/play"
+# La familia vidsrc/ythd/hnembed/twoembed comparte el resolver y resuelve en
+# paralelo: sin esta caché los cuatro piden a la vez el mismo título a
+# vidsrc.party y el origen responde 503 por rate limit. El lock serializa la
+# primera petición; los demás leen el resultado recién guardado.
+_PARTY_CACHE: Dict[Tuple[str, str, int, int], Tuple[float, Dict[str, Any]]] = {}
+_PARTY_LOCK = threading.Lock()
+_PARTY_TTL = 30.0
 
 
 def _unique(items: List[str]) -> List[str]:
@@ -231,6 +247,142 @@ def _apply_token(url: str, token: str) -> str:
     return f"{url}{sep}token={quote(token)}"
 
 
+def _probe_vidsrc_party(url: str) -> bool:
+    r = None
+    try:
+        r = _SESSION.get(
+            url,
+            headers={**_BROWSER, "Referer": _VIDSRC_PARTY + "/", "Accept": "*/*"},
+            timeout=(4, 8),
+            stream=True,
+        )
+        if r.status_code >= 400:
+            return False
+        chunk = b""
+        for part in r.iter_content(400):
+            _cancel_check()
+            chunk += part
+            if len(chunk) >= 200:
+                break
+        text = chunk[:120].decode("utf-8", errors="ignore")
+        return "#EXTM3U" in text or "video" in (r.headers.get("Content-Type") or "")
+    except Exception:
+        return False
+    finally:
+        if r is not None:
+            r.close()
+
+
+def _vidsrc_party(
+    content_type: str, content_id: str, season: int = 1, episode: int = 1
+) -> Optional[Dict[str, Any]]:
+    """HLS directo desde vidsrc.party (sin Turnstile)."""
+    cid = str(content_id or "").strip()
+    for prefix in ("tmdb:", "imdb:"):
+        if cid.lower().startswith(prefix):
+            cid = cid[len(prefix):].strip()
+            break
+    if not cid:
+        return None
+    if content_type == "tv":
+        path = f"tv/{quote(cid, safe='')}/{int(season)}/{int(episode)}"
+    else:
+        path = f"movie/{quote(cid, safe='')}"
+    api_url = f"{_VIDSRC_PARTY_API}/{path}"
+    key = (
+        content_type,
+        cid,
+        int(season) if content_type == "tv" else 0,
+        int(episode) if content_type == "tv" else 0,
+    )
+    with _PARTY_LOCK:
+        now = time.time()
+        cached = _PARTY_CACHE.get(key)
+        if cached and cached[0] > now:
+            return dict(cached[1])
+        # El token del stream dura poco y el origen responde 502/503/410 bajo
+        # carga; hasta 3 intentos con pausa corta, sin tocar timeouts largos.
+        for attempt in range(3):
+            try:
+                r = _SESSION.get(
+                    api_url,
+                    headers={
+                        **_BROWSER,
+                        "Referer": _VIDSRC_PARTY + "/",
+                        "Origin": _VIDSRC_PARTY,
+                        "Accept": "application/json",
+                    },
+                    timeout=(5, 12),
+                )
+                status = int(r.status_code or 0)
+                if status >= 500 or status == 429:
+                    print(f"[VIDSRC] vidsrc.party API {status}")
+                    if attempt < 2:
+                        time.sleep(0.6 * (attempt + 1))
+                    continue
+                if status >= 400:
+                    print(f"[VIDSRC] vidsrc.party API {status}")
+                    break
+                payload = r.json()
+            except Exception as exc:
+                print(f"[VIDSRC] vidsrc.party API error: {exc}")
+                break
+            file = payload.get("file") if isinstance(payload, dict) else None
+            if not isinstance(file, dict):
+                job = payload.get("job") if isinstance(payload, dict) else None
+                if isinstance(job, dict) and job.get("status") == "running" and job.get("jobId"):
+                    # El origen sigue buscando fuente; no bloquear el lock.
+                    print("[VIDSRC] vidsrc.party job running")
+                break
+            stream = str(file.get("stream") or file.get("playlist") or "").strip()
+            if not stream:
+                break
+            stream_url = urljoin(_VIDSRC_PARTY + "/", stream)
+            if not _probe_vidsrc_party(stream_url):
+                print(f"[VIDSRC] vidsrc.party probe FAIL {stream_url[:90]}")
+                if attempt < 2:
+                    time.sleep(0.5)
+                continue
+            print(f"[VIDSRC] vidsrc.party OK {stream_url[:90]}")
+            out = {"stream_url": stream_url, "api_url": api_url}
+            _PARTY_CACHE[key] = (time.time() + _PARTY_TTL, out)
+            # Limpia entradas vencidas para que el dict no crezca sin límite.
+            for k, (exp, _v) in list(_PARTY_CACHE.items()):
+                if exp <= time.time():
+                    _PARTY_CACHE.pop(k, None)
+            return dict(out)
+    return None
+
+
+def _use_vidsrc_party(
+    result: Dict[str, Any],
+    content_type: str,
+    content_id: str,
+    season: int,
+    episode: int,
+    reason: str,
+) -> bool:
+    fb = _vidsrc_party(content_type, content_id, season, episode)
+    if not fb:
+        return False
+    url = str(fb["stream_url"])
+    result["stream_url"] = url
+    result["stream_type"] = "hls"
+    result["candidates"] = _unique([url])
+    result["providers"].extend([fb["api_url"], url])
+    result["ref_url"] = _VIDSRC_PARTY + "/"
+    result["error"] = None
+    result["via"] = "vidsrc.party"
+    print(f"[VIDSRC] fallback vidsrc.party ({reason}) OK")
+    try:
+        from streams.hls_local import trust_host
+
+        trust_host(url)
+    except Exception:
+        pass
+    return True
+
+
 def _probe(url: str, referer: str) -> bool:
     r = None
     try:
@@ -273,8 +425,21 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
         "source": "vidsrc",
     }
 
+    # 2026-12: stellar gatea el player con Turnstile y data.vidsrc.sh exige un
+    # apiToken que solo se obtiene resolviendo el captcha. vidsrc.party (misma
+    # fuente que vidsrc.win) entrega el HLS directo desde la VM sin gate, así
+    # que se intenta primero; stellar queda como respaldo si vidsrc.party falla.
+    if _use_vidsrc_party(
+        result, content_type, content_id, season, episode, "primary"
+    ):
+        return result
+
     signed = _vs_src(content_type, content_id, season, episode)
     if not signed:
+        if _use_vidsrc_party(
+            result, content_type, content_id, season, episode, "vs_src_failed"
+        ):
+            return result
         result["error"] = "vs_src_failed"
         return result
     landing, landing_ref = signed
@@ -317,6 +482,17 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
         result["error"] = "config_missing"
         return result
 
+    # 2026-12: el player de stellar gatea las páginas con Turnstile invisible.
+    # Sin resolver el captcha `apiToken` queda vacío y el API de stream_urls
+    # responde 403 `invalid api token`; vidsrc.party entrega el HLS sin gate.
+    if cfg.get("turnstile") and not str(cfg.get("apiToken") or "").strip():
+        if _use_vidsrc_party(
+            result, content_type, content_id, season, episode, "turnstile_gate"
+        ):
+            return result
+        result["error"] = "vidsrc_turnstile_gate"
+        return result
+
     # Películas: `api` ya trae todo. Series: el player no expone `api` sino
     # `streamBase` (…type=tv&tmdb=ID) y añade temporada/capítulo al pedirlo.
     api = str(cfg.get("api") or "")
@@ -346,11 +522,19 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
         ar.raise_for_status()
         payload = ar.json()
     except Exception as exc:
+        if _use_vidsrc_party(
+            result, content_type, content_id, season, episode, "stream_api"
+        ):
+            return result
         result["error"] = f"stream_api: {exc}"
         return result
 
     data = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(data, dict):
+        if _use_vidsrc_party(
+            result, content_type, content_id, season, episode, "stream_api_invalid"
+        ):
+            return result
         result["error"] = "stream_api_invalid"
         return result
 

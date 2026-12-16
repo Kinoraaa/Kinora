@@ -163,6 +163,7 @@ _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
     ("nextgencloudfabric", "https://vidsrc.to/"),
     ("profitablecreatorvault", "https://vidsrc.to/"),
     ("duskanddawn", "https://vidsrc.to/"),
+    ("vidsrc.party", "https://vidsrc.party/"),
     ("sololatino", "https://sololatino.net/"),
     ("playlatinsrc", "https://playlatinsrc.co/"),
     # Cuevana 4 (MP4 progresivo de su propio dominio)
@@ -240,6 +241,7 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "vidsrc.to",
     "vidsrc.me",
     "vidsrc.in",
+    "vidsrc.party",
     "2embed.skin",
     "fembed.com",
     "feurl.com",
