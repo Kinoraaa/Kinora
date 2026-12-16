@@ -18,6 +18,7 @@ from threading import current_thread
 from typing import Any
 
 import requests as _requests
+from streams import egress
 from streams.cancel import check
 from streams.http_client import checked_response, requests_timeout
 from streams.session_cache import provider_sessions
@@ -27,15 +28,50 @@ def __getattr__(name: str) -> Any:
     return getattr(_requests, name)
 
 
+def _close(response: Any) -> None:
+    try:
+        response.close()
+    except Exception:  # noqa: BLE001 - cerrar una respuesta ya leída no es error
+        pass
+
+
 class Session(_requests.Session):
     def send(self, request: Any, **kwargs: Any) -> Any:
         kwargs["timeout"] = requests_timeout(kwargs.get("timeout"))
+        url = getattr(request, "url", "") or ""
+        # `requests` toma el proxy de kwargs["proxies"], no de request.proxies.
+        caller_proxies = kwargs.get("proxies")
+        initial = None if caller_proxies else egress.pinned_proxies(url)
+        if initial:
+            kwargs["proxies"] = dict(initial)
         try:
             response = super().send(request, **kwargs)
         except _requests.RequestException:
             check()
             raise
-        return checked_response(response)
+        response = checked_response(response)
+        if not (egress.enabled() and egress.blocked(response)):
+            return response
+        # Un POST con cuerpo en streaming no se puede repetir sin rebobinar.
+        if hasattr(getattr(request, "body", None), "read"):
+            return response
+        via = (initial or caller_proxies or {}).get("https")
+        for server, proxies, _plain in egress.fallbacks(url, via):
+            retry_kwargs = dict(kwargs)
+            retry_kwargs["proxies"] = dict(proxies)
+            try:
+                candidate = _requests.Session.send(self, request, **retry_kwargs)
+            except _requests.RequestException:
+                check()
+                continue
+            candidate = checked_response(candidate)
+            if not egress.blocked(candidate):
+                # requests ya es perfil "plain" (sin impersonate): vale para este host.
+                egress.remember(url, server, plain=True)
+                _close(response)
+                return candidate
+            _close(candidate)
+        return response
 
 
 def session() -> Session:

@@ -15,7 +15,7 @@ from threading import Lock, current_thread
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
-from streams import cf_gate
+from streams import cf_gate, egress
 from streams.session_cache import provider_sessions
 
 # Varios sitios (cuevana3o, mirrors DooPlay) devuelven 403 a versiones de Chrome
@@ -146,21 +146,40 @@ def session():
     return requests.Session()
 
 
-def _curl_request(client, method, url, **kwargs):
+def _close_response(response: Any) -> None:
+    try:
+        response.close()
+    except Exception:  # noqa: BLE001 - cerrar una respuesta ya leída no es error
+        pass
+
+
+def _curl_request(client, method, url, proxies: Optional[Dict[str, str]] = None, plain: bool = False, **kwargs):
+    # `plain` = sin impersonate (TLS/headers básicos). Algunos WAF (embed69)
+    # cierran con 444 el fingerprint de Chrome desde IP residencial y dejan pasar
+    # al cliente básico; se usa solo en el reintento de egress.
+    if proxies:
+        kwargs["proxies"] = proxies
     if kwargs.get("stream"):
         # curl_cffi duplica el handle en streaming y no reutiliza el pool.
-        return checked_response(client.request(method, url, impersonate="chrome131", **kwargs))
+        if not plain:
+            kwargs["impersonate"] = "chrome131"
+        return checked_response(client.request(method, url, **kwargs))
 
     from curl_cffi import CurlOpt
 
     def new_session():
-        return client.Session(
-            impersonate="chrome131",
-            use_thread_local_curl=False,
-            curl_options={CurlOpt.MAXCONNECTS: 2, CurlOpt.MAXAGE_CONN: 20},
-        )
+        options = {
+            "use_thread_local_curl": False,
+            "curl_options": {CurlOpt.MAXCONNECTS: 2, CurlOpt.MAXAGE_CONN: 20},
+        }
+        if not plain:
+            options["impersonate"] = "chrome131"
+        return client.Session(**options)
 
-    key = ("curl", current_thread(), kwargs.get("verify") is False)
+    # La sesión va fijada por proxy y perfil: una conexión directa cacheada no
+    # debe reutilizarse cuando la petición tiene que salir por otra IP.
+    proxy_key = (proxies or {}).get("https") or (proxies or {}).get("http") or ""
+    key = ("curl", current_thread(), kwargs.get("verify") is False, proxy_key, plain)
     with provider_sessions.borrow(key, new_session) as pooled:
         try:
             return checked_response(pooled.request(method, url, **kwargs))
@@ -177,6 +196,8 @@ def _get_once(
     cookies: Any = None,
     stream: bool = False,
     session: Any = None,
+    proxies: Optional[Dict[str, str]] = None,
+    plain: bool = False,
 ) -> Any:
     """GET con UA Chrome. Devuelve response (curl_cffi o requests)."""
     check()
@@ -189,18 +210,21 @@ def _get_once(
         ))
     hdrs = browser_headers(**(headers or {}))
     tls = _tls_options(url, allow_redirects)
+    proxy_kwargs = {"proxies": proxies} if proxies else {}
     if session is not None:
         from requests import Session as RequestsSession
 
         budget = requests_timeout(timeout) if isinstance(session, RequestsSession) or _curl() is None else curl_timeout(timeout)
         return checked_response(session.get(
-            url, headers=hdrs, timeout=budget, cookies=cookies, stream=stream, **tls,
+            url, headers=hdrs, timeout=budget, cookies=cookies, stream=stream, **tls, **proxy_kwargs,
         ))
     creq = _curl()
     if creq is not None:
         # Sin try/except: un timeout debe propagarse, no repetirse con requests.
         return _curl_request(
             creq, "GET", url,
+            proxies=proxies,
+            plain=plain,
             headers=hdrs,
             timeout=curl_timeout(timeout),
             cookies=cookies,
@@ -215,6 +239,7 @@ def _get_once(
         cookies=cookies,
         stream=stream,
         **tls,
+        **proxy_kwargs,
     ))
 
 
@@ -232,18 +257,42 @@ def get(
 
     La cookie sale de la caché (`data/cf_clearance.json`) o, con
     `KINORA_CF_SOLVER=1`, de un navegador headless usado una sola vez por host.
+    Si el host bloquea la IP de la VM (Cloudflare 1005/444/403), reintenta por
+    el proxy de salida (`STREAM_EGRESS_PROXY_LIST`) y lo fija para ese host.
     """
+    pin = egress.pinned(url)
+    initial = pin[1] if pin else None
+    initial_plain = pin[2] if pin else False
     response = _get_once(
         url, headers=headers, timeout=timeout, allow_redirects=allow_redirects,
-        cookies=cookies, stream=stream, session=session,
+        cookies=cookies, stream=stream, session=session, proxies=initial, plain=initial_plain,
     )
+    if egress.enabled() and egress.blocked(response):
+        via = pin[0] if pin else None
+        via_plain = pin[2] if pin else None
+        dead = set()
+        for server, proxies, use_plain in egress.fallbacks(url, via, via_plain):
+            if server in dead:
+                continue
+            try:
+                candidate = _get_once(
+                    url, headers=headers, timeout=timeout, allow_redirects=allow_redirects,
+                    cookies=cookies, stream=stream, session=session, proxies=proxies, plain=use_plain,
+                )
+            except Exception:  # noqa: BLE001 - proxy caído: siguiente proxy o el directo
+                if not use_plain:
+                    dead.add(server)
+                continue
+            if not egress.blocked(candidate):
+                egress.remember(url, server, plain=use_plain)
+                _close_response(response)
+                response = candidate
+                break
+            _close_response(candidate)
     clearance = cf_gate.escalated(response, url)
     if not clearance:
         return response
-    try:
-        response.close()
-    except Exception:  # noqa: BLE001 - cerrar una respuesta ya leída no es error
-        pass
+    _close_response(response)
     return _get_once(
         url, headers={**(headers or {}), "Cookie": clearance}, timeout=timeout,
         allow_redirects=allow_redirects, cookies=cookies, stream=stream, session=session,
@@ -260,10 +309,15 @@ def head(
     check()
     hdrs = browser_headers(**(headers or {}))
     tls = _tls_options(url, allow_redirects)
+    pin = egress.pinned(url)
+    proxies = pin[1] if pin else None
+    proxy_kwargs = {"proxies": proxies} if proxies else {}
     creq = _curl()
     if creq is not None:
         return _curl_request(
             creq, "HEAD", url,
+            proxies=proxies,
+            plain=pin[2] if pin else False,
             headers=hdrs,
             timeout=curl_timeout(timeout),
             **tls,
@@ -274,15 +328,46 @@ def head(
         headers=hdrs,
         timeout=timeout,
         **tls,
+        **proxy_kwargs,
     ))
+
+
+def _post_once(url, data, headers, timeout, proxies, plain=False):
+    client = _curl()
+    kwargs = dict(data=data, headers=browser_headers(**(headers or {})), **_tls_options(url))
+    if client is not None:
+        return _curl_request(
+            client, "POST", url, proxies=proxies, plain=plain, timeout=curl_timeout(timeout), **kwargs,
+        )
+    from streams import guarded_requests as requests
+    if proxies:
+        kwargs["proxies"] = proxies
+    return requests.post(url, timeout=timeout, **kwargs)
 
 
 def post(url: str, *, data=None, headers=None, timeout=16):
     """Provider POST: propagate failures instead of sending the same body twice."""
     check()
-    client = _curl()
-    kwargs = dict(data=data, headers=browser_headers(**(headers or {})), **_tls_options(url))
-    if client is not None:
-        return _curl_request(client, "POST", url, timeout=curl_timeout(timeout), **kwargs)
-    from streams import guarded_requests as requests
-    return requests.post(url, timeout=timeout, **kwargs)
+    pin = egress.pinned(url)
+    initial = pin[1] if pin else None
+    initial_plain = pin[2] if pin else False
+    response = _post_once(url, data, headers, timeout, initial, initial_plain)
+    if egress.enabled() and egress.blocked(response):
+        via = pin[0] if pin else None
+        via_plain = pin[2] if pin else None
+        dead = set()
+        for server, proxies, use_plain in egress.fallbacks(url, via, via_plain):
+            if server in dead:
+                continue
+            try:
+                candidate = _post_once(url, data, headers, timeout, proxies, use_plain)
+            except Exception:  # noqa: BLE001 - proxy caído: siguiente proxy o el directo
+                if not use_plain:
+                    dead.add(server)
+                continue
+            if not egress.blocked(candidate):
+                egress.remember(url, server, plain=use_plain)
+                _close_response(response)
+                return candidate
+            _close_response(candidate)
+    return response

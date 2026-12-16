@@ -85,6 +85,40 @@ class PortedHosterFamilyTests(TestCase):
             )
         self.assertEqual(fetch.call_args[0][1], "https://gamovideo.com/")
 
+    def test_vidhide_dead_filelions_mirror_falls_back_to_morencius(self):
+        html = 'var cfg = {"hls4": "https://cdn.example/hls4/master.m3u8", "hls2": "https://cdn.example/hls2/master.m3u8"};' + " " * 600
+        seen = []
+
+        def fetch(url, referer=""):
+            seen.append(url)
+            if "morencius.com" in url:
+                return html
+            return ""
+
+        with patch.object(hosters, "_get", side_effect=fetch):
+            streams = hosters.resolve_hoster_url("https://filelions.top/v/y5vpqsraddgm")
+        self.assertIn("https://cdn.example/hls4/master.m3u8", streams)
+        self.assertTrue(any("morencius.com/embed/y5vpqsraddgm" in url for url in seen))
+
+    def test_hydrax_decodes_base64_player_payload(self):
+        payload = base64.b64encode(
+            b'{"domain":"cdn.abyss.test","id":"abc123","sources":["sd","hd","fullHd"]}'
+        ).decode()
+        html = '<script>PLAYER(atob("%s"));</script>' % payload
+        with patch.object(hosters, "_get", return_value=html):
+            streams = hosters.resolve_hoster_url("https://hydrax.net/e/demo")
+        self.assertEqual(
+            streams,
+            [
+                "https://cdn.abyss.test/whwabc123",
+                "https://cdn.abyss.test/wwwabc123",
+                "https://cdn.abyss.test/abc123",
+            ],
+        )
+
+    def test_dooodster_is_a_dood_mirror(self):
+        self.assertEqual(hosters._host_family("https://dooodster.com/e/hlz96er8ljfl"), "dood")
+
     def test_ported_hosts_pass_the_proxy_allowlist(self):
         for url in (
             "https://cdn.vidoza.net/stream/1080/video.mp4",

@@ -35,6 +35,19 @@ class Embed69MirrorTests(TestCase):
         self.assertEqual(result["stream_url"], "https://cdn.example/master.m3u8")
         self.assertEqual(hoster.call_args.args[-1], "https://pelismart.mov")
 
+    def test_mirror_goes_first_so_the_blocked_origin_is_not_requested(self):
+        requested = []
+
+        def pages(url):
+            requested.append(url)
+            return SimpleNamespace(status_code=200, text="<html>dataLink</html>")
+
+        hoster = MagicMock(return_value=["https://cdn.example/master.m3u8"])
+        with patch.object(embed69, "_session", return_value=_session(pages)),              patch.object(embed69, "_decrypt_embeds", return_value=[("vidhide", "https://morencius.com/embed/x")]),              patch.object(embed69, "_resolve_hoster", hoster):
+            embed69._resolve("tt1305826", 3, 1)
+        self.assertTrue(requested[0].startswith("https://pelismart.mov/"))
+        self.assertFalse(any(url.startswith("https://embed69.org") for url in requested))
+
     def test_missing_everywhere_is_not_found_and_a_block_is_not_hidden(self):
         not_found = SimpleNamespace(status_code=404, text="")
         with patch.object(embed69, "_session", return_value=_session(lambda url: not_found)):

@@ -126,7 +126,9 @@ def _en_chain() -> List[str]:
         "lookmovie",
         # `videasy` y `aether` salen de la cadena (2026-12): Cloudflare/429 desde
         # la VM, solo gastaban tiempo. Siguen registrados por si vuelven.
-        "vixsrc",
+        # `vixsrc` también queda fuera (2026-12): 403 desde la VM y desde WARP y
+        # sus playlists viven en vixsrc.to. Sigue registrado por si se usa un
+        # dominio custom de VixSrc.
         "vidapi",
         "vidmoly",
         "vidsrc",
@@ -190,7 +192,7 @@ def _es_es_chain() -> List[str]:
 
 def _sub_chain() -> List[str]:
     """Subtitulado / multi: cuevana / tioplus / vidsrc / twoembed."""
-    return ["seriesmetro", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vixsrc", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "doramasyt"]
+    return ["seriesmetro", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "doramasyt"]
 
 
 def _de_chain() -> List[str]:

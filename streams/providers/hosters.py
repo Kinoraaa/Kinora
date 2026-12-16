@@ -72,6 +72,14 @@ FASTREAM_MIRRORS = (
     "fastream.online",
 )
 
+HYDRAX_MIRRORS = (
+    "hydrax.net",
+    "hydrax.to",
+    "abyss.to",
+    "abysscdn.com",
+    "iamcdn.net",
+)
+
 UQLOAD_MIRRORS = (
     "uqload.vc",
     "uqload.com",
@@ -100,6 +108,7 @@ DOOD_MIRRORS = (
     "do0od.com",
     "d000d.com",
     "dood.li",
+    "dooodster.com",
     "playmogo.com",
 )
 
@@ -288,6 +297,8 @@ def _host_family(url: str) -> str:
         return "voe"
     if any(h.endswith(m) or h == m for m in FILEMOON_MIRRORS):
         return "filemoon"
+    if any(h.endswith(m) or h == m for m in HYDRAX_MIRRORS) or "hydrax" in h or "abyss" in h:
+        return "hydrax"
     if any(h.endswith(m) or h == m for m in FEMBED_MIRRORS) or "fembed" in h or "feurl" in h:
         return "fembed"
     if any(h.endswith(m) or h == m for m in FASTREAM_MIRRORS) or "fastream" in h:
@@ -367,20 +378,54 @@ def resolve_streamwish(url: str, referer: str = "https://embed69.org/") -> List[
 # ── VidHide / Morencius: packer → /stream/ ────────────────────────
 
 def resolve_vidhide(url: str, referer: str = "https://embed69.org/") -> List[str]:
-    try:
-        html = _get(url, referer)
-    except Exception:
-        return []
-    streams = extract_stream_urls(html, url)
-    unpacked = unpack_packer(html)
-    if unpacked:
-        streams.extend(extract_stream_urls(unpacked, url))
-        # mirrors del mismo path /stream/...
-        for m in re.finditer(r'["\'](/stream/[^"\']+?\.m3u8[^"\']*)["\']', unpacked, re.I):
-            path = m.group(1)
-            for host in VIDHIDE_MIRRORS:
-                streams.append(f"https://{host}{path}")
-    return list(dict.fromkeys(streams))
+    """VidHide / Morencius / Filelions: packer → master.m3u8.
+
+    Los mirrors de Filelions (filelions.top/.com) ya no resuelven DNS desde la
+    VM; el mismo código sigue vivo en morencius.com/embed/{code} y
+    callistanise.com/embed/{code}. Se prueban el host original y esos mirrors.
+    """
+    page, inline = _split_referer(url)
+    code = _file_code_from_url(page)
+    targets = [page]
+    if code:
+        for host in VIDHIDE_MIRRORS:
+            alt = f"https://{host}/embed/{code}"
+            if alt not in targets:
+                targets.append(alt)
+    ref = inline or referer
+    for target in targets:
+        try:
+            html = _get(target, ref)
+        except Exception:
+            continue
+        if not html or len(html) < 500:
+            continue
+        streams = extract_stream_urls(html, target)
+        unpacked = unpack_packer(html)
+        blob = html + "\n" + (unpacked or "")
+        # claves hls4/hls2 entre comillas (Filelions) que el extractor genérico no ve
+        for key in ("hls4", "hls2"):
+            for m in re.finditer(
+                r'["\']' + key + r'["\']\s*:\s*["\']([^"\']+)["\']',
+                blob,
+                re.I,
+            ):
+                candidate = _absolute(m.group(1), target)
+                if candidate.startswith("http") and candidate not in streams:
+                    streams.append(candidate)
+        if unpacked:
+            streams.extend(extract_stream_urls(unpacked, target))
+            # mirrors del mismo path /stream/...
+            for m in re.finditer(r'["\'](/stream/[^"\']+?\.m3u8[^"\']*)["\']', unpacked, re.I):
+                path = m.group(1)
+                for host in VIDHIDE_MIRRORS:
+                    candidate = f"https://{host}{path}"
+                    if candidate not in streams:
+                        streams.append(candidate)
+        streams = list(dict.fromkeys(streams))
+        if streams:
+            return streams
+    return []
 
 
 # ── VOE LUT deobfuscation ─────────────────────────────────────────
@@ -952,6 +997,44 @@ def resolve_lulu(url: str, referer: str = "https://luluvdo.com/") -> List[str]:
 
 
 
+def resolve_hydrax(url: str, referer: str = "") -> List[str]:
+    """Hydrax / Abyss.to: decodifica Base64 de `PLAYER(atob("..."))`.
+
+    El embed antiguo publica un JSON en Base64 con `domain`, `id` y `sources`
+    (sd/hd/fullHd). El MP4 se sirve en `https://{domain}/{prefix}{id}` con
+    prefijos "", "www" y "whw" para 360p, 720p y 1080p. Devuelve todos los
+    candidatos para que el validador elija el que responde.
+    """
+    page, inline = _split_referer(url)
+    try:
+        html = _get(page, inline or referer or page)
+    except Exception:
+        return []
+    if not html:
+        return []
+    streams: List[str] = []
+    for m in re.finditer(r'PLAYER\(atob\(\s*["\']([^"\']+)', html):
+        try:
+            raw = base64.b64decode(m.group(1) + "===").decode("utf-8", "replace")
+            data = json.loads(raw)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        domain = str(data.get("domain") or "").strip().strip("/")
+        vid = str(data.get("id") or data.get("vid") or "").strip()
+        if not domain or not vid:
+            continue
+        sources = data.get("sources") if isinstance(data.get("sources"), list) else []
+        for key, prefix in (("fullHd", "whw"), ("hd", "www"), ("sd", "")):
+            if not sources or key in sources:
+                candidate = f"https://{domain}/{prefix}{vid}"
+                if candidate not in streams:
+                    streams.append(candidate)
+    streams.extend(extract_stream_urls(html, page))
+    return list(dict.fromkeys(streams))
+
+
 # ── Hosters portados del resolver de Kino ────────────────────────
 
 def _split_referer(url: str) -> tuple:
@@ -1155,6 +1238,8 @@ def resolve_hoster_url(
         return resolve_voe(url, referer)
     if family == "filemoon":
         return resolve_filemoon(url, referer)
+    if family == "hydrax":
+        return resolve_hydrax(url, referer)
     if family == "fembed":
         return resolve_fembed(url, referer)
     if family == "fastream":

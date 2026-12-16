@@ -202,6 +202,11 @@ _MIRRORS = (
     ("https://pelispedia.mov", "/vidurl/", "/", "https://pelispedia.mov/"),
 )
 
+# Los espejos van primero: embed69.org bloquea por ASN a la VM (Cloudflare 1005)
+# y también a WARP; los espejos responden 200 desde la VM, así la página y los
+# hosters se resuelven con la IP de la VM (sin proxy ni navegador).
+_MIRROR_ORDER = (_MIRRORS[1], _MIRRORS[2], _MIRRORS[0])
+
 
 def _page_path(
     imdb: str, season: Optional[int], episode: Optional[int], mirror: Tuple[str, str, str, str] = _MIRRORS[0]
@@ -441,7 +446,7 @@ def _resolve(imdb: str, season: Optional[int] = None, episode: Optional[int] = N
     embeds: List[Tuple[str, str]] = []
     errors: List[str] = []
     path, base = "", _BASE
-    for mirror in _MIRRORS:
+    for mirror in _MIRROR_ORDER:
         embeds, err, path = _load_embeds(sess, imdb, season, episode, mirror)
         if embeds:
             base = mirror[0]
