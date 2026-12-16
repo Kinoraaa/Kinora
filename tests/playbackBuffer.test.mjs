@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bufferedTrack } from '../src/lib/playbackBuffer.js';
+import { bufferedTrack, holeJumpTarget } from '../src/lib/playbackBuffer.js';
 
 const ranges = (...intervals) => ({
   length: intervals.length,
@@ -18,6 +18,20 @@ test('the gray track follows the loaded interval at the resumed position', () =>
     'linear-gradient(90deg, transparent 43.333%, var(--sp-buffer-color) 43.333%, '
     + 'var(--sp-buffer-color) 60.000%, transparent 60.000%)');
   assert.equal(bufferedTrack(loaded, 150, 90), 'none');
+});
+
+test('a stall at the end of a range jumps over a missing segment', () => {
+  // Medido en el reproductor: atascado en 731.94 con el tramo acabando en 732.01.
+  assert.equal(holeJumpTarget(ranges([696, 732.01], [738, 760]), 731.94), 738.05);
+  assert.equal(holeJumpTarget(ranges([696, 732.01], [738, 760]), 732.01), 738.05);
+});
+
+test('no jump while there is video at the playhead or the hole is too large', () => {
+  assert.equal(holeJumpTarget(ranges([696, 732.01], [738, 760]), 720), null);
+  assert.equal(holeJumpTarget(ranges([696, 732.01], [760, 790]), 731.94), null);
+  assert.equal(holeJumpTarget(ranges([696, 732.01]), 731.94), null);
+  assert.equal(holeJumpTarget(ranges([696, 732.01], [738, 738.5]), 731.94), null);
+  assert.equal(holeJumpTarget(ranges(), 0), null);
 });
 
 test('a media reset or an invalid duration clears the visual buffer', () => {

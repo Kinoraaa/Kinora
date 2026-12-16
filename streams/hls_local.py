@@ -1146,6 +1146,11 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
         return _json_err(handler, 502, "not_a_playlist")
 
     # Segmento / MP4 — passthrough con el mismo status (200 o 206)
+    if status in (404, 410):
+        # El origen ya no tiene ese segmento (pasa en CDNs como tiktokcdn). Como 502
+        # el reproductor lo tomaba por una caída de red y se quedaba un minuto
+        # reintentándolo; con 404 sabe que debe saltarlo.
+        return _json_err(handler, 404, "segment_missing")
     if status not in (200, 206):
         return _json_err(handler, 502, f"upstream_status:{status}")
     if ctype.startswith(("text/html", "application/json", "application/xhtml+xml")):
@@ -1219,7 +1224,7 @@ _json_err_counts: dict = {}
 def _json_err(handler: Any, status: int, error: str) -> None:
     import json
 
-    if status >= 500:
+    if status >= 500 or error == "segment_missing":
         key = (status, error[:120])
         _json_err_counts[key] = _json_err_counts.get(key, 0) + 1
         count = _json_err_counts[key]

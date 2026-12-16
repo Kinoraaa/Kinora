@@ -38,7 +38,7 @@ import { useTvMode } from '../lib/tvMode';
 import { prepareHlsPlayback } from '../lib/hlsStartup';
 import { continuityLoader } from '../lib/fmp4Continuity';
 import {
-  bufferedAhead, bufferedTrack, needsVodBufferReserve, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
+  bufferedAhead, bufferedTrack, holeJumpTarget, needsVodBufferReserve, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
 } from '../lib/playbackBuffer';
 
 const SOURCE_TIMEOUT = 18_000;
@@ -47,6 +47,12 @@ const HLS_VOD_RETRY = { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1_00
 const STALL_WINDOW = 60_000;
 const STALL_MIN_DURATION = 2_000;
 const REPEATED_STALL_TIMEOUT = 5_000;
+// Segmentos que el origen ya no tiene (404/410): se saltan en vez de esperar.
+// Muchos seguidos significan una copia rota y se cambia de fuente.
+const MISSING_SEGMENT_WINDOW = 180_000;
+const MISSING_SEGMENT_LIMIT = 4;
+// Atasco al final de un tramo con video descargado más adelante.
+const HOLE_STALL_MS = 1_500;
 // Corte de red a mitad de la película (wifi, DNS caído): se espera a que vuelva
 // reintentando cada pocos segundos en vez de descartar la fuente al instante.
 const NETWORK_WAIT_MS = 60_000;
@@ -493,6 +499,9 @@ export default function StreamPlayer({
       let playedSource = false;
       let startedSource = false;
       let updateVodBuffer;
+      let holeTimer;
+      let pendingSkip = null;
+      let missingSegments = [];
       let stalledAt = null;
       let networkWaitStart = null;
       let recentStalls = [];
@@ -605,6 +614,7 @@ export default function StreamPlayer({
         startupRef.current = null;
         clearDeadline();
         window.clearTimeout(retryTimer);
+        window.clearInterval(holeTimer);
         controller.abort();
         Object.entries(listeners).forEach(([event, listener]) => video.removeEventListener(event, listener));
       };
@@ -834,6 +844,38 @@ export default function StreamPlayer({
                 hls.config.abrBandWidthFactor = next ? 0.72 : 0.85;
                 hls.config.abrBandWidthUpFactor = next ? 0.55 : 0.7;
               };
+              let lastPosition = -1;
+              let stuckSince = 0;
+              holeTimer = window.setInterval(() => {
+                if (!canContinue() || hlsRef.current !== hls || video.paused || video.seeking || video.ended) {
+                  stuckSince = 0;
+                  return;
+                }
+                const position = video.currentTime;
+                // Se acabó el video anterior al segmento ausente: saltarlo y seguir cargando.
+                if (pendingSkip !== null && bufferedAhead(video.buffered, position) < 0.5) {
+                  const to = pendingSkip;
+                  pendingSkip = null;
+                  stuckSince = 0;
+                  console.info('[hls] segmento ausente, salto a', to.toFixed(2));
+                  video.currentTime = to;
+                  hls.startLoad(to);
+                  return;
+                }
+                if (Math.abs(position - lastPosition) > 0.01) {
+                  lastPosition = position;
+                  stuckSince = 0;
+                  return;
+                }
+                const now = performance.now();
+                if (!stuckSince) stuckSince = now;
+                if (now - stuckSince < HOLE_STALL_MS) return;
+                const target = holeJumpTarget(video.buffered, position);
+                if (target === null) return;
+                stuckSince = 0;
+                console.info('[hls] hueco en el búfer, salto a', target.toFixed(2));
+                video.currentTime = target;
+              }, 500);
             }
             if (!live && !hadPlaybackRef.current) {
               startup = prepareHlsPlayback(hls, Hls.Events, video, setPreparing, () => {
@@ -883,6 +925,22 @@ export default function StreamPlayer({
             });
             hls.on(Hls.Events.ERROR, (_, data) => {
               if (!canContinue() || !data) return;
+              const missingCode = Number(data.response?.code) || 0;
+              if (!live && startedSource && data.fatal && data.frag && Number.isFinite(data.frag.start)
+                  && data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR && (missingCode === 404 || missingCode === 410)) {
+                // El origen ya no tiene este segmento: reintentarlo no sirve. Se sigue
+                // viendo lo descargado y luego se salta, en vez de congelar la imagen.
+                const now = performance.now();
+                missingSegments = missingSegments.filter(at => now - at < MISSING_SEGMENT_WINDOW);
+                missingSegments.push(now);
+                if (missingSegments.length > MISSING_SEGMENT_LIMIT) {
+                  failSource();
+                  return;
+                }
+                pendingSkip = Math.max(pendingSkip ?? 0, data.frag.start + data.frag.duration + 0.05);
+                clearDeadline();
+                return;
+              }
               if (!data.fatal) {
                 if (data.details === 'bufferStalledError') {
                   onWaiting();

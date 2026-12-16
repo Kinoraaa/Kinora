@@ -134,6 +134,23 @@ class StreamEfficiencyTests(TestCase):
         handler.send_header.assert_any_call("Content-Length", "8")
         self.assertEqual(handler.wfile.getvalue(), b"headbody")
 
+    def test_hls_proxy_reports_a_missing_origin_segment_as_404(self):
+        url = "https://cdn.example/segment.image"
+        for origin_status in (404, 410):
+            handler = Mock(headers={}, wfile=io.BytesIO())
+            upstream = Mock(url=url, status_code=origin_status, headers={"Content-Type": "text/plain"})
+            upstream.iter_content.return_value = iter([b"Not Found"])
+            with (
+                patch.object(hls_local, "open_media", return_value=((url, "", "vod"), 200)),
+                patch.object(hls_local, "_host_ok", return_value=(True, "")),
+                patch.object(hls_local, "_session_for") as session,
+                redirect_stdout(io.StringIO()),
+            ):
+                session.return_value.__enter__.return_value.get.return_value = upstream
+                hls_local.handle_hls(handler, {})
+            handler.send_response.assert_called_once_with(404)
+            self.assertEqual(json.loads(handler.wfile.getvalue()), {"error": "segment_missing"})
+
     def test_progressive_proxy_resumes_only_an_identical_remaining_range(self):
         url = "https://cdn.example/movie.mp4"
 
