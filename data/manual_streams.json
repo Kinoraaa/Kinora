@@ -1,0 +1,31 @@
+{
+  "1003596": {
+    "title": "Avengers: Doomsday",
+    "streams": {
+      "es": [
+        {
+          "hoster": "filemoon",
+          "url": "https://filemoon.org/es/Y2xm0BJazRO1/embed",
+          "label": "Filemoon (español)"
+        },
+        {
+          "hoster": "voe",
+          "url": "https://voe.sx/nljrbuyopkfd",
+          "label": "VOE (español)"
+        }
+      ],
+      "en": [
+        {
+          "hoster": "filemoon",
+          "url": "https://filemoon.org/en/E9Qz9M8VzOL2/embed",
+          "label": "Filemoon (inglés)"
+        },
+        {
+          "hoster": "voe",
+          "url": "https://voe.sx/fmlm0ivxiqqx",
+          "label": "VOE (inglés)"
+        }
+      ]
+    }
+  }
+}

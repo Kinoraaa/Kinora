@@ -119,6 +119,8 @@ FILEMOON_MIRRORS = (
     "bysekoze.com",
     "kerapoxy.cc",
 )
+# Dominio del player nuevo (rutas /es|en/<code>/embed y endpoint /stream).
+FILEMOON_NEW_HOSTS = ("filemoon.org",)
 
 FEMBED_MIRRORS = (
     "fembed.com",
@@ -295,7 +297,9 @@ def _host_family(url: str) -> str:
         return "vidhide"
     if any(h == domain or h.endswith("." + domain) for domain in VOE_ALIASES) or "voe" in h:
         return "voe"
-    if any(h.endswith(m) or h == m for m in FILEMOON_MIRRORS):
+    if any(h.endswith(m) or h == m for m in FILEMOON_MIRRORS) or any(
+        h == m or h.endswith("." + m) for m in FILEMOON_NEW_HOSTS
+    ):
         return "filemoon"
     if any(h.endswith(m) or h == m for m in HYDRAX_MIRRORS) or "hydrax" in h or "abyss" in h:
         return "hydrax"
@@ -509,7 +513,21 @@ def _voe_json_source(html: str) -> Optional[str]:
     return None
 
 
-_VOE_REDIRECT = re.compile(r"""window\.location\.href\s*=\s*['"](https://[^'"\s]+/e/[A-Za-z0-9]+)['"]""")
+_VOE_REDIRECT = re.compile(r"""window\.location\.href\s*=\s*['"](https://[^'"\s]+)['"]""")
+
+
+def _voe_code_from_url(url: str) -> Optional[str]:
+    """Código de archivo de VOE: /e/CODE o el formato nuevo /CODE."""
+    code = _file_code_from_url(url)
+    if code:
+        return code
+    segments = [part for part in urlparse(url).path.split("/") if part]
+    if not segments:
+        return None
+    candidate = segments[-1]
+    if candidate.lower() in ("embed", "watch"):
+        return None
+    return candidate if re.fullmatch(r"[A-Za-z0-9]{6,}", candidate) else None
 
 
 def voe_redirect(html: str, url: str) -> Optional[str]:
@@ -517,16 +535,21 @@ def voe_redirect(html: str, url: str) -> Optional[str]:
     if not html or len(html) > 5000:
         return None
     match = _VOE_REDIRECT.search(html)
-    code = _file_code_from_url(url)
-    if not match or (code and not match.group(1).endswith("/e/" + code)):
+    if not match:
         return None
-    return match.group(1)
+    target = match.group(1)
+    code = _voe_code_from_url(url)
+    if code:
+        segments = [part for part in urlparse(target).path.split("/") if part]
+        if not segments or segments[-1] != code:
+            return None
+    return target
 
 
 def resolve_voe(url: str, referer: str = "https://embed69.org/") -> List[str]:
     # Probar mirrors si el host principal 403
     hosts_to_try = [url]
-    code = _file_code_from_url(url)
+    code = _voe_code_from_url(url)
     if code:
         for m in VOE_MIRRORS:
             alt = f"https://{m}/e/{code}"
@@ -722,18 +745,100 @@ def resolve_streamtape(url: str, referer: str = "") -> List[str]:
     return [direct] if direct else []
 
 
+def _filemoon_code_from_url(url: str) -> Optional[str]:
+    """Código de Filemoon: /e/CODE, /embed-CODE o el formato nuevo /es|en/CODE/embed."""
+    code = _file_code_from_url(url)
+    if code:
+        return code
+    segments = [part for part in urlparse(url).path.split("/") if part]
+    if not segments:
+        return None
+    if segments[-1].lower() in ("embed", "watch") and len(segments) >= 2:
+        candidate = segments[-2]
+    else:
+        candidate = segments[-1]
+    return candidate if re.fullmatch(r"[A-Za-z0-9]{6,}", candidate) else None
+
+
+def _filemoon_page_stream(url: str, code: str) -> List[str]:
+    """Player nuevo (filemoon.org): el HTML trae `data-hls-url` y `/stream?hls=1`
+    entrega el manifiesto HLS (solo exige UA/Referer, sin cookies)."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return []
+    pages: List[str] = []
+    if parsed.path.lower().endswith("/embed"):
+        pages.append(url)
+    for lang in ("es", "en"):
+        candidate = f"https://{host}/{lang}/{code}/embed"
+        if candidate not in pages:
+            pages.append(candidate)
+    for page in pages:
+        try:
+            html = _get(page, f"https://{host}/")
+        except Exception:
+            continue
+        if not html:
+            continue
+        hls_url = ""
+        match = re.search(r"""data-hls-url=["']([^"']+)["']""", html, re.I)
+        if match:
+            hls_url = unescape(match.group(1))
+        if not hls_url:
+            quality = re.search(r"""data-quality-sources=['"]([^'"]+)['"]""", html, re.I)
+            if quality:
+                try:
+                    sources = json.loads(unescape(quality.group(1)))
+                except (ValueError, TypeError):
+                    sources = []
+                for source in sources or []:
+                    candidate = str((source or {}).get("url") or "")
+                    if candidate.startswith("https://"):
+                        hls_url = candidate
+                        break
+        if not hls_url:
+            continue
+        try:
+            response = http_client.get(
+                hls_url,
+                headers={"Accept": "*/*", "Referer": page},
+                timeout=_TIMEOUT,
+            )
+        except Exception:
+            continue
+        body = (response.text or "").lstrip() if response.status_code == 200 else ""
+        if body.startswith("#EXTM3U"):
+            return [hls_url]
+    return []
+
+
 def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[str]:
     """Filemoon: SPA + /api/videos/{code} con las fuentes cifradas (AES-256-GCM).
 
     Desde 2026 el embed sirve un HTML de Vite sin nada del vídeo: el player pide
     el JSON y descifra `playback` en el navegador. El HTML viejo (packer) queda
-    como respaldo para los mirrors que todavía lo usan.
+    como respaldo para los mirrors que todavía lo usan. En filemoon.org las
+    rutas nuevas (/es|en/<code>/embed) publican `data-hls-url` y /stream?hls=1.
     """
-    code = _file_code_from_url(url)
+    code = _filemoon_code_from_url(url)
     if code:
+        host = (urlparse(url).hostname or "").lower()
+        path = (urlparse(url).path or "").lower()
+        new_embed = any(host == m or host.endswith("." + m) for m in FILEMOON_NEW_HOSTS) or path.endswith(
+            ("/embed", "/watch")
+        )
+        if new_embed:
+            streams = _filemoon_page_stream(url, code)
+            if streams:
+                return _with_filemoon_mp4(streams)
         streams = _filemoon_api(url, code)
         if streams:
             return _with_filemoon_mp4(streams)
+        if not new_embed:
+            streams = _filemoon_page_stream(url, code)
+            if streams:
+                return _with_filemoon_mp4(streams)
     return _filemoon_html(url, referer)
 
 

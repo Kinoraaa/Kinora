@@ -15,7 +15,9 @@ Desde 2026-12 el player de stellar está gateado con Turnstile: `apiToken`
 llega vacío y `data.vidsrc.sh/api.php?...&stream_urls` responde 403
 `invalid api token` sin resolver el captcha. En ese caso se usa como fallback
 `vidsrc.party/api/play/{movie|tv}/...` (la misma fuente que usa vidsrc.win),
-que entrega un HLS directo sin captcha desde la VM.
+que entrega un HLS directo sin captcha desde la VM. Si falla, se prueba
+`vidsrc.work/api/scrape` (otro dominio de VidSrc con API abierta que devuelve
+MP4 por el proxy de youplex) y stellar queda como último recurso.
 """
 from __future__ import annotations
 
@@ -27,7 +29,7 @@ import tempfile
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urlencode, urljoin, urlparse
 
 from streams import guarded_requests as requests
 from streams.cancel import check as _cancel_check
@@ -49,6 +51,8 @@ _TIMEOUT = (8, max(HTTP_TIMEOUT, 30))
 _PLAYER_HOST = "https://stellarconductornexus.com"
 _VIDSRC_PARTY = "https://vidsrc.party"
 _VIDSRC_PARTY_API = _VIDSRC_PARTY + "/api/play"
+_VIDSRC_WORK = "https://vidsrc.work"
+_VIDSRC_WORK_API = _VIDSRC_WORK + "/api/scrape"
 # La familia vidsrc/ythd/hnembed/twoembed comparte el resolver y resuelve en
 # paralelo: sin esta caché los cuatro piden a la vez el mismo título a
 # vidsrc.party y el origen responde 503 por rate limit. Un candado por título
@@ -59,6 +63,11 @@ _PARTY_LOCKS: Dict[Tuple[str, str, int, int], threading.Lock] = {}
 _PARTY_LOCK = threading.Lock()
 _PARTY_TTL = 30.0
 _PARTY_FAIL_TTL = 20.0
+_WORK_CACHE: Dict[Tuple[str, str, int, int], Tuple[float, Optional[Dict[str, Any]]]] = {}
+_WORK_LOCKS: Dict[Tuple[str, str, int, int], threading.Lock] = {}
+_WORK_LOCK = threading.Lock()
+_WORK_TTL = 30.0
+_WORK_FAIL_TTL = 20.0
 _MISS = object()
 
 
@@ -74,11 +83,19 @@ def _unique(items: List[str]) -> List[str]:
 
 # Mirrors de vs_src (misma familia stellar / token vs=)
 # ythd.org = backend de cineb.st server 4; mismo JSON {src: stellar…?vs=}
+# Dic-2026: todos los mirrors oficiales que responden JSON (verificados desde la VM)
+# firman un token vs= que stellar acepta con el Referer de su propio dominio.
 _VS_SRC_MIRRORS = (
     "https://ythd.org/vs_src.php",  # cineb / ythd (verificado 2026-11)
     VS_SRC,  # vidsrc.sh
     "https://hnembed.cc/vs_src.php",  # hnembed
-    "https://vidsrc.sh/vs_src.php",
+    "https://vidsrc2.ru/vs_src.php",
+    "https://vidsrc.ir/vs_src.php",
+    "https://vsembed.ru/vs_src.php",
+    "https://vsembed.su/vs_src.php",
+    "https://vidsrc.app/vs_src.php",
+    "https://vidsrc.io/vs_src.php",
+    "https://vidsrc.tw/vs_src.php",
 )
 
 
@@ -313,36 +330,58 @@ def _vidsrc_party(
         return dict(out) if out else None
 
 
-def _party_cached(key: Tuple[str, str, int, int]) -> Any:
+def _cache_get(cache: Dict[Any, Any], guard: threading.Lock, key: Any) -> Any:
     """Resultado en caché (dict o None si falló hace poco) o `_MISS`."""
-    with _PARTY_LOCK:
-        cached = _PARTY_CACHE.get(key)
+    with guard:
+        cached = cache.get(key)
         if cached and cached[0] > time.time():
             return dict(cached[1]) if cached[1] else None
     return _MISS
 
 
-def _party_lock_for(key: Tuple[str, str, int, int]) -> threading.Lock:
-    with _PARTY_LOCK:
-        lock = _PARTY_LOCKS.get(key)
+def _lock_for(locks: Dict[Any, threading.Lock], guard: threading.Lock, key: Any) -> threading.Lock:
+    with guard:
+        lock = locks.get(key)
         if lock is None:
-            lock = _PARTY_LOCKS[key] = threading.Lock()
+            lock = locks[key] = threading.Lock()
         return lock
 
 
-def _party_store(key: Tuple[str, str, int, int], out: Optional[Dict[str, Any]]) -> None:
+def _cache_store(
+    cache: Dict[Any, Any],
+    locks: Dict[Any, threading.Lock],
+    guard: threading.Lock,
+    key: Any,
+    out: Optional[Dict[str, Any]],
+    ttl: float,
+    fail_ttl: float,
+) -> None:
     now = time.time()
-    with _PARTY_LOCK:
+    with guard:
         # Un fallo también se guarda (menos tiempo) para que los demás
-        # providers de la familia no repitan los 3 intentos contra el origen.
-        _PARTY_CACHE[key] = (now + (_PARTY_TTL if out else _PARTY_FAIL_TTL), out)
+        # providers de la familia no repitan los intentos contra el origen.
+        cache[key] = (now + (ttl if out else fail_ttl), out)
         # Limpia entradas vencidas y candados libres para que no crezcan sin límite.
-        for k, (exp, _v) in list(_PARTY_CACHE.items()):
+        for k, (exp, _v) in list(cache.items()):
             if exp <= now:
-                _PARTY_CACHE.pop(k, None)
-        for k, lock in list(_PARTY_LOCKS.items()):
-            if k not in _PARTY_CACHE and k != key and not lock.locked():
-                _PARTY_LOCKS.pop(k, None)
+                cache.pop(k, None)
+        for k, lock in list(locks.items()):
+            if k not in cache and k != key and not lock.locked():
+                locks.pop(k, None)
+
+
+def _party_cached(key: Tuple[str, str, int, int]) -> Any:
+    return _cache_get(_PARTY_CACHE, _PARTY_LOCK, key)
+
+
+def _party_lock_for(key: Tuple[str, str, int, int]) -> threading.Lock:
+    return _lock_for(_PARTY_LOCKS, _PARTY_LOCK, key)
+
+
+def _party_store(key: Tuple[str, str, int, int], out: Optional[Dict[str, Any]]) -> None:
+    _cache_store(
+        _PARTY_CACHE, _PARTY_LOCKS, _PARTY_LOCK, key, out, _PARTY_TTL, _PARTY_FAIL_TTL
+    )
 
 
 def _fetch_vidsrc_party(api_url: str) -> Optional[Dict[str, Any]]:
@@ -394,6 +433,167 @@ def _fetch_vidsrc_party(api_url: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _vidsrc_work(
+    content_type: str, content_id: str, season: int = 1, episode: int = 1
+) -> Optional[Dict[str, Any]]:
+    """MP4/HLS directo desde vidsrc.work/api/scrape (sin Turnstile)."""
+    cid = str(content_id or "").strip()
+    for prefix in ("tmdb:", "imdb:"):
+        if cid.lower().startswith(prefix):
+            cid = cid[len(prefix):].strip()
+            break
+    if not cid:
+        return None
+    key = (
+        content_type,
+        cid,
+        int(season) if content_type == "tv" else 0,
+        int(episode) if content_type == "tv" else 0,
+    )
+    cached = _cache_get(_WORK_CACHE, _WORK_LOCK, key)
+    if cached is not _MISS:
+        return cached
+    with _lock_for(_WORK_LOCKS, _WORK_LOCK, key):
+        cached = _cache_get(_WORK_CACHE, _WORK_LOCK, key)
+        if cached is not _MISS:
+            return cached
+        out = _fetch_vidsrc_work(content_type, cid, season, episode)
+        _cache_store(
+            _WORK_CACHE, _WORK_LOCKS, _WORK_LOCK, key, out, _WORK_TTL, _WORK_FAIL_TTL
+        )
+        return dict(out) if out else None
+
+
+def _probe_work(url: str) -> bool:
+    """Comprueba una fuente de vidsrc.work sin el Origin de stellar.
+
+    El proxy de youplex responde 403 si el Origin es stellarconductornexus y
+    200/206 `video/mp4` con el de vidsrc.work (o sin Origin). Si el
+    Content-Type ya es vídeo no hace falta leer el primer trozo (los MP4
+    grandes tardan en arrancar).
+    """
+    r = None
+    try:
+        r = _SESSION.get(
+            url,
+            headers={
+                **_BROWSER,
+                "Referer": _VIDSRC_WORK + "/",
+                "Origin": _VIDSRC_WORK,
+                "Accept": "*/*",
+            },
+            timeout=(5, 12),
+            stream=True,
+        )
+        if r.status_code >= 400:
+            return False
+        ctype = r.headers.get("Content-Type") or ""
+        if "video" in ctype:
+            return True
+        chunk = b""
+        for part in r.iter_content(400):
+            _cancel_check()
+            chunk += part
+            if len(chunk) >= 200:
+                break
+        text = chunk[:120].decode("utf-8", errors="ignore")
+        return "#EXTM3U" in text
+    except Exception:
+        return False
+    finally:
+        if r is not None:
+            r.close()
+
+
+def _fetch_vidsrc_work(
+    content_type: str, cid: str, season: int, episode: int
+) -> Optional[Dict[str, Any]]:
+    params: Dict[str, str] = {
+        "id": cid,
+        "type": "tv" if content_type == "tv" else "movie",
+    }
+    if content_type == "tv":
+        params["season"] = str(int(season))
+        params["episode"] = str(int(episode))
+    page = f"{_VIDSRC_WORK}/embed/{params['type']}/{quote(cid, safe='')}"
+    if content_type == "tv":
+        page += f"/{int(season)}/{int(episode)}"
+    api_url = _VIDSRC_WORK_API + "?" + urlencode(params)
+    try:
+        r = _SESSION.get(
+            _VIDSRC_WORK_API,
+            params=params,
+            headers={
+                **_BROWSER,
+                "Referer": page,
+                "Origin": _VIDSRC_WORK,
+                "Accept": "application/json",
+            },
+            timeout=(5, 45),
+        )
+        status = int(r.status_code or 0)
+        if status >= 400:
+            print(f"[VIDSRC] vidsrc.work API {status}")
+            return None
+        payload = r.json()
+    except Exception as exc:
+        print(f"[VIDSRC] vidsrc.work API error: {exc}")
+        return None
+    sources = payload.get("sources") if isinstance(payload, dict) else None
+    if not isinstance(sources, list):
+        return None
+    candidates: List[Tuple[str, str]] = []
+    for src in sources:
+        if not isinstance(src, dict):
+            continue
+        # `url` viene por el proxy de youplex: el CDN directo (`rawUrl`) da 429
+        # desde la VM, el proxy responde 206 video/mp4.
+        stream = str(src.get("url") or src.get("rawUrl") or "").strip()
+        if not stream.startswith("http"):
+            continue
+        stype = (
+            "hls"
+            if str(src.get("type") or "").lower() == "hls" or ".m3u8" in stream.lower()
+            else "mp4"
+        )
+        candidates.append((stream, stype))
+    for stream, stype in candidates[:4]:
+        if _probe_work(stream):
+            print(f"[VIDSRC] vidsrc.work OK {stream[:90]}")
+            return {"stream_url": stream, "stream_type": stype, "api_url": api_url}
+    print("[VIDSRC] vidsrc.work sin fuente viva")
+    return None
+
+
+def _use_vidsrc_work(
+    result: Dict[str, Any],
+    content_type: str,
+    content_id: str,
+    season: int,
+    episode: int,
+    reason: str,
+) -> bool:
+    fb = _vidsrc_work(content_type, content_id, season, episode)
+    if not fb:
+        return False
+    url = str(fb["stream_url"])
+    result["stream_url"] = url
+    result["stream_type"] = fb.get("stream_type") or "mp4"
+    result["candidates"] = _unique([url])
+    result["providers"].extend([fb["api_url"], url])
+    result["ref_url"] = _VIDSRC_WORK + "/"
+    result["error"] = None
+    result["via"] = "vidsrc.work"
+    print(f"[VIDSRC] fallback vidsrc.work ({reason}) OK")
+    try:
+        from streams.hls_local import trust_host
+
+        trust_host(url)
+    except Exception:
+        pass
+    return True
+
+
 def _use_vidsrc_party(
     result: Dict[str, Any],
     content_type: str,
@@ -423,7 +623,7 @@ def _use_vidsrc_party(
     return True
 
 
-def _probe(url: str, referer: str) -> bool:
+def _probe(url: str, referer: str, origin: Optional[str] = None) -> bool:
     r = None
     try:
         r = _SESSION.get(
@@ -431,7 +631,7 @@ def _probe(url: str, referer: str) -> bool:
             headers={
                 **_BROWSER,
                 "Referer": referer or _PLAYER_HOST + "/",
-                "Origin": _PLAYER_HOST,
+                "Origin": origin or _PLAYER_HOST,
                 "Accept": "*/*",
             },
             timeout=(4, 6),
@@ -473,6 +673,10 @@ def _resolve_chain(content_type: str, content_id: str, season: int = 1, episode:
     # abajo ya no vuelven a preguntarle (antes eran hasta 5 rondas de 3).
     if _use_vidsrc_party(
         result, content_type, content_id, season, episode, "primary"
+    ):
+        return result
+    if _use_vidsrc_work(
+        result, content_type, content_id, season, episode, "party_failed"
     ):
         return result
 

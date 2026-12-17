@@ -64,6 +64,7 @@ def _enabled_chain(chain):
 def _es_chain() -> List[str]:
     # Latino. Animeflv NO va aquí (solo si is_anime=True en chain_for_lang).
     chain = [
+        "manual",
         "videoapi",
         "cuevana4",
         "seriesmetro",
@@ -108,6 +109,7 @@ def _en_chain() -> List[str]:
     # token/expires/asn).
     # vidsrc/ythd/hnembed/twoembed = familia vs_src (a veces 403 desde DC).
     chain = [
+        "manual",
         "videoapi",
         "cinejoy",
         "yapgrid",
@@ -157,6 +159,7 @@ def _en_chain() -> List[str]:
 def _es_es_chain() -> List[str]:
     """Castellano (España)."""
     chain = [
+        "manual",
         "tioplus",
         "seriesmetro",
         "seriesgod",
@@ -361,6 +364,8 @@ def _load_builtin() -> Dict[str, type]:
         "okru": "streams.providers.okru:OkRuProvider",
         # LookMovie2: API JSON propia, audio original y HLS con CORS abierto.
         "lookmovie": "streams.providers.lookmovie:LookMovieProvider",
+        # Subidas propias (VOE/Filemoon) mapeadas a mano por TMDB id.
+        "manual": "streams.providers.manual:ManualUploadsProvider",
     }
     out: Dict[str, type] = {}
     for name, path in mapping.items():
@@ -549,6 +554,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "fastream",
         "videovoe",
         "okru",
+        "manual",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
         # y pisa un resultado bueno del id anterior.
@@ -741,7 +747,10 @@ def _ranked_chain(chain: List[str]) -> List[str]:
         _rank_decay(time.time())
         snap = {k: (v[0], v[1]) for k, v in _RANK.items()}
     primary, backup = [], []
+    pinned = [name for name in chain if name == "manual"]
     for name in chain:
+        if name == "manual":
+            continue
         wins, failures = snap.get(name, (0.0, 0.0))
         total = wins + failures
         if name in _LEGACY_BACKUPS or (total >= _RANK_MIN_SAMPLES and wins / total < 0.25):
@@ -750,7 +759,7 @@ def _ranked_chain(chain: List[str]) -> List[str]:
         priority = (wins + 1.0) / (total + 2.0) if total >= _RANK_MIN_SAMPLES else 0.0
         primary.append((name, priority))
     primary.sort(key=lambda item: -item[1])
-    return [name for name, _ in primary] + backup
+    return pinned + [name for name, _ in primary] + backup
 
 
 def _lang_mismatch(pname: Optional[str], lang: str) -> bool:
@@ -817,6 +826,8 @@ _ID_BASED_PROVIDERS = frozenset(
         # Match estricto propio contra títulos fr-FR: el guard ES/EN daría
         # falso negativo ("Intouchables" vs "Intocable").
         "wiflix",
+        # Mapeo manual por TMDB id: el embed no lleva el título en la URL.
+        "manual",
     }
 )
 
@@ -937,6 +948,10 @@ def _try_one_provider(
                 ok, error = validate_stream(url, stream_type=stype, ref=ref, probe=probe)
                 if not ok:
                     return url, False, False, error
+                if pname == "manual":
+                    # Subida propia: el dueño ya fijó el TMDB id; estrenos o copias
+                    # con otro metraje no deben descartarse por duración.
+                    return url, True, True, None
                 matches, _, _ = _content_check(
                     url, stream_type=stype, ref=ref, tmdb_id=content_id, is_tv=is_tv,
                     validated_duration=probe.duration if probe is not None else None,
@@ -1002,7 +1017,7 @@ def _try_one_provider(
 
 _TV_ONLY_PROVIDERS = {"seriesmetro", "seriesgod", "asiaflix", "smartpelis"}
 # Providers que sólo resuelven películas: se saltan en series para no gastar hilo.
-_MOVIE_ONLY_PROVIDERS = {"poseidonhd", "n1mwq", "vidmoly", "cuevana4"}
+_MOVIE_ONLY_PROVIDERS = {"poseidonhd", "n1mwq", "vidmoly", "cuevana4", "manual"}
 # Sitios que rotulan todo como "Español Latino" sin separar el audio por enlace y
 # a veces sirven la versión subtitulada (Pelisplus dio Anatomía según Grey 23x01
 # en inglés con subtítulos quemados). Si terminan primero, se espera un poco a

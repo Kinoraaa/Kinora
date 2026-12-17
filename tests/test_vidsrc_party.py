@@ -31,6 +31,8 @@ class VidsrcPartyTests(unittest.TestCase):
     def setUp(self):
         vs._PARTY_CACHE.clear()
         vs._PARTY_LOCKS.clear()
+        vs._WORK_CACHE.clear()
+        vs._WORK_LOCKS.clear()
 
     def _gated_chain(self, content_type="movie", content_id="385687", season=1, episode=1):
         landing = "https://stellarconductornexus.com/embed/movie/385687?vs=fixture"
@@ -92,6 +94,7 @@ class VidsrcPartyTests(unittest.TestCase):
         with (
             patch.object(vs, "_vs_src", return_value=(landing, "https://vidsrc.sh/")),
             patch.object(vs._SESSION, "get", side_effect=fake_get),
+            patch.object(vs, "_use_vidsrc_work", return_value=False),
         ):
             result = vs._resolve_chain("movie", "385687")
         self.assertIsNone(result["stream_url"])
@@ -160,6 +163,7 @@ class VidsrcPartyTests(unittest.TestCase):
             patch.object(vs, "_vs_src", return_value=(landing, "https://vidsrc.sh/")),
             patch.object(vs._SESSION, "get", side_effect=fake_get),
             patch.object(vs, "_vidsrc_party", return_value=None) as party,
+            patch.object(vs, "_use_vidsrc_work", return_value=False),
         ):
             result = vs._resolve_chain("movie", "385687")
         self.assertEqual(result["error"], "vidsrc_turnstile_gate")
@@ -209,8 +213,105 @@ class VidsrcPartyTests(unittest.TestCase):
             patch.object(vs, "_host_token", return_value="jwt"),
             patch.object(vs, "_probe", return_value=True),
             patch.object(vs, "_use_vidsrc_party", return_value=False) as party,
+            patch.object(vs, "_use_vidsrc_work", return_value=False),
         ):
             result = vs._resolve_chain("movie", "385687")
         self.assertEqual(result["stream_url"], "https://cdn.example/master.m3u8?token=jwt")
         party.assert_called_once()
         self.assertEqual(party.call_args.args[-1], "primary")
+
+    def test_work_api_returns_proxied_mp4(self):
+        payload = {
+            "success": True,
+            "sources": [
+                {"url": "https://api.youplex.site/proxy?url=x", "type": "mp4", "quality": "1080p"},
+            ],
+        }
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append((url, kwargs))
+            return FakeResponse(200, payload=payload)
+
+        with (
+            patch.object(vs._SESSION, "get", side_effect=fake_get),
+            patch.object(vs, "_probe_work", return_value=True) as probe,
+        ):
+            out = vs._vidsrc_work("movie", "550")
+        self.assertEqual(out["stream_url"], "https://api.youplex.site/proxy?url=x")
+        self.assertEqual(out["stream_type"], "mp4")
+        self.assertEqual(out["api_url"], "https://vidsrc.work/api/scrape?id=550&type=movie")
+        self.assertEqual(calls[0][1]["params"], {"id": "550", "type": "movie"})
+        probe.assert_called_once()
+
+    def test_work_maps_tv_params(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append((url, kwargs))
+            return FakeResponse(200, payload={"success": False, "sources": []})
+
+        with patch.object(vs._SESSION, "get", side_effect=fake_get):
+            self.assertIsNone(vs._vidsrc_work("tv", "1399", 2, 3))
+        self.assertEqual(
+            calls[0][1]["params"],
+            {"id": "1399", "type": "tv", "season": "2", "episode": "3"},
+        )
+        self.assertIn("https://vidsrc.work/embed/tv/1399/2/3", calls[0][1]["headers"]["Referer"])
+
+    def test_chain_uses_work_when_party_fails(self):
+        work = {
+            "stream_url": "https://api.youplex.site/proxy?url=x",
+            "stream_type": "mp4",
+            "api_url": "https://vidsrc.work/api/scrape?id=550&type=movie",
+        }
+        with (
+            patch.object(vs, "_vidsrc_party", return_value=None),
+            patch.object(vs, "_vidsrc_work", return_value=work),
+            patch.object(vs, "_vs_src") as vs_src,
+        ):
+            result = vs._resolve_chain("movie", "550")
+        self.assertEqual(result["stream_url"], work["stream_url"])
+        self.assertEqual(result["stream_type"], "mp4")
+        self.assertEqual(result["via"], "vidsrc.work")
+        self.assertIsNone(result["error"])
+        vs_src.assert_not_called()
+
+    def test_work_failure_is_cached(self):
+        calls = []
+
+        def fake_get(url, **kwargs):
+            calls.append(url)
+            return FakeResponse(200, payload={"success": False, "sources": []})
+
+        with patch.object(vs._SESSION, "get", side_effect=fake_get):
+            self.assertIsNone(vs._vidsrc_work("movie", "999"))
+            self.assertIsNone(vs._vidsrc_work("movie", "999"))
+        self.assertEqual(len(calls), 1)
+
+    def test_vs_src_falls_back_to_new_official_mirrors(self):
+        mirrors = set(vs._VS_SRC_MIRRORS)
+        for domain in (
+            "https://vidsrc2.ru/vs_src.php",
+            "https://vidsrc.ir/vs_src.php",
+            "https://vsembed.ru/vs_src.php",
+            "https://vsembed.su/vs_src.php",
+            "https://vidsrc.app/vs_src.php",
+            "https://vidsrc.io/vs_src.php",
+            "https://vidsrc.tw/vs_src.php",
+        ):
+            self.assertIn(domain, mirrors)
+
+        src = "https://stellarconductornexus.com/embed/movie/550?vs=abc"
+        seen = []
+
+        def fake_get(url, **kwargs):
+            seen.append(url)
+            if url.endswith("vidsrc2.ru/vs_src.php"):
+                return FakeResponse(200, payload={"src": src})
+            raise RuntimeError("down")
+
+        with patch.object(vs._SESSION, "get", side_effect=fake_get):
+            out = vs._vs_src("movie", "550")
+        self.assertEqual(out, (src, "https://vidsrc2.ru/"))
+        self.assertIn("https://vidsrc2.ru/vs_src.php", seen)
