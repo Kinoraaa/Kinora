@@ -4,13 +4,17 @@ Comparten la tabla `app_download_notices` con los avisos de nuevas versiones,
 así que la lectura y el contador de no leídas no cambian para el usuario.
 """
 
+import re
 import time
 from contextlib import closing
 from urllib.parse import urlsplit
 
 from streams.comments import _connect
 
-KINDS = ("changelog", "general")
+# premiere = estreno de una peli/serie ya disponible: portada de TMDB + enlace a su ficha.
+KINDS = ("changelog", "general", "premiere")
+# Solo pósters de TMDB (mismo CDN que las tarjetas): nada de URLs arbitrarias en la campana.
+_POSTER_RE = re.compile(r"^https://image\.tmdb\.org/t/p/(?:w\d{2,4}|original)/[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp)$")
 TITLE_LIMIT = 90
 MESSAGE_LIMIT = 2000
 LINK_LIMIT = 300
@@ -54,13 +58,26 @@ def internal_link(value):
     return path + (f"?{parts.query}" if parts.query else "")
 
 
+def poster_image(value):
+    """URL de póster de TMDB válida o '' (también para filas antiguas sin columna)."""
+    value = value.strip() if isinstance(value, str) else ""
+    return value if _POSTER_RE.match(value) else ""
+
+
+def row_image(row):
+    try:
+        return poster_image(row["image"])
+    except (IndexError, KeyError):
+        return ""
+
+
 def _item(row):
     kind = row["kind"] or "release"
     link = internal_link(row["link"] or "") or ""
     return {
         "id": row["id"], "kind": kind, "platform": row["platform"] if kind == "release" else "",
         "title": row["title"] or "", "message": row["message"], "link": link,
-        "created_at": row["created_at"],
+        "image": row_image(row), "created_at": row["created_at"],
     }
 
 
@@ -75,8 +92,14 @@ def list_recent():
 def publish(body):
     kind = body.get("kind")
     title, message, link = body.get("title", ""), body.get("message", ""), body.get("link", "")
-    if kind not in KINDS or not all(isinstance(value, str) for value in (title, message, link)):
+    image = body.get("image", "")
+    if kind not in KINDS or not all(isinstance(value, str) for value in (title, message, link, image)):
         return 400, {"ok": False, "error": "invalid_request"}
+    image = image.strip()
+    if image and not poster_image(image):
+        return 400, {"ok": False, "error": "invalid_image"}
+    if kind != "premiere":
+        image = ""
     title, message = title.strip(), message.strip()
     if not message:
         return 400, {"ok": False, "error": "message_required"}
@@ -87,6 +110,11 @@ def publish(body):
     link = internal_link(link)
     if link is None:
         return 400, {"ok": False, "error": "invalid_link"}
+    # Un estreno sin ficha ni portada sería un anuncio general: se exigen los dos.
+    if kind == "premiere" and not link:
+        return 400, {"ok": False, "error": "premiere_link_required"}
+    if kind == "premiere" and not image:
+        return 400, {"ok": False, "error": "premiere_image_required"}
 
     now = int(time.time())
     with closing(_connect()) as conn, conn:
@@ -98,9 +126,9 @@ def publish(body):
         ).fetchone():
             return 409, {"ok": False, "error": "duplicate"}
         cursor = conn.execute(
-            "INSERT INTO app_download_notices (platform, kind, title, message, link, created_at)"
-            " VALUES ('', ?, ?, ?, ?, ?)",
-            (kind, title, message, link, now),
+            "INSERT INTO app_download_notices (platform, kind, title, message, link, image, created_at)"
+            " VALUES ('', ?, ?, ?, ?, ?, ?)",
+            (kind, title, message, link, image, now),
         )
         row = conn.execute("SELECT * FROM app_download_notices WHERE id = ?", (cursor.lastrowid,)).fetchone()
     return 200, {"ok": True, "item": _item(row)}

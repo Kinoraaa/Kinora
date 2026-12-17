@@ -416,13 +416,24 @@ export default {
       tab: 'Announcements',
       new: 'New announcement',
       kind: 'Announcement type',
-      kinds: { changelog: 'Changelog', general: 'General', release: 'Download' },
+      kinds: { premiere: 'Premiere', changelog: 'Changelog', general: 'General', release: 'Download' },
       kindHints: {
+        premiere: 'A new movie or series on Kinora, with its poster and a “Watch now” button.',
         changelog: 'Changes in a release. Includes the “Give feedback” button.',
         general: 'News for everyone. You can link to a Kinora page.'
       },
       heading: 'Title (optional)',
-      headingPlaceholder: { changelog: 'Kinora 2.4: player improvements', general: 'New sagas section' },
+      headingPlaceholder: {
+        premiere: 'Dune: Part Two', changelog: 'Kinora 2.4: player improvements', general: 'New sagas section'
+      },
+      premiereSearch: 'Movie or series',
+      premiereSearchPlaceholder: 'Search by title…',
+      premiereSearchHint: 'Pick the title: the poster, message and link to its page fill in automatically.',
+      premiereNoResults: 'No titles with a poster match that search.',
+      premiereChange: 'Change title',
+      premiereMovie: 'movie',
+      premiereSeries: 'series',
+      premiereMessage: 'Now on Kinora! Watch the {media} {title} ({year}) whenever you like.',
       message: 'Message',
       link: 'Internal link (optional)',
       linkHint: 'A Kinora path, e.g. /sagas or /series/dune. It opens without reloading the page.',
@@ -440,6 +451,9 @@ export default {
         title_too_long: 'The title is too long.',
         message_too_long: 'The message is too long.',
         invalid_link: 'The link must be a Kinora path starting with / (e.g. /sagas).',
+        invalid_image: 'The cover must be a TMDB poster.',
+        premiere_link_required: 'A premiere needs the link to its page.',
+        premiere_image_required: 'Pick a title with a poster.',
         duplicate: 'That announcement was just published.',
         not_found: 'That announcement no longer exists.',
         forbidden: 'An administrator account is required.',
@@ -678,7 +692,10 @@ export default {
     changelog: 'What’s new',
     announcement: 'Announcement',
     giveFeedback: 'Give feedback',
-    openLink: 'Go now'
+    openLink: 'Go now',
+    premiere: 'New on Kinora',
+    watchNow: 'Watch now',
+    watchTitle: 'Watch {title}'
   },
   history: {
     eyebrow: 'Account',

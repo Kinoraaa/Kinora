@@ -243,6 +243,7 @@ export default function NotificationBell({ onOpen }) {
                     title={item.title}
                     message={item.snippet}
                     link={internalPath(item.link)}
+                    image={item.image}
                     time={relative(item.created_at)}
                     onFeedback={() => openItem(item, 'feedback')}
                     onLink={() => openItem(item, 'link')}

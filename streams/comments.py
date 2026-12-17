@@ -277,6 +277,8 @@ def init_db() -> None:
                 ("kind", "TEXT NOT NULL DEFAULT 'release'"),
                 ("title", "TEXT NOT NULL DEFAULT ''"),
                 ("link", "TEXT NOT NULL DEFAULT ''"),
+                # Portada (póster de TMDB) de los anuncios de estreno.
+                ("image", "TEXT NOT NULL DEFAULT ''"),
             ):
                 if name not in notice_cols:
                     conn.execute(f"ALTER TABLE app_download_notices ADD COLUMN {name} {ddl}")
@@ -1259,7 +1261,7 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
             (uid, limit),
         )
         # Los avisos tienen IDs negativos para convivir con las notificaciones personales.
-        from streams.announcements import internal_link
+        from streams.announcements import internal_link, row_image
 
         for row in notices:
             item = {"id": -row["id"], "snippet": row["message"], "read": bool(row["read"]),
@@ -1268,7 +1270,7 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
                 item.update(kind="app_release", platform=row["platform"])
             else:
                 item.update(kind="announcement", announcement=row["kind"], title=row["title"] or "",
-                            link=internal_link(row["link"] or "") or "")
+                            link=internal_link(row["link"] or "") or "", image=row_image(row))
             items.append(item)
         items.sort(key=lambda item: (item["created_at"], abs(item["id"])), reverse=True)
         celebrate = achievements.pending_celebrations(conn, uid, badge_of(uid, conn))
@@ -1279,7 +1281,7 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
 
 def public_notices(limit: int = 20) -> Dict[str, Any]:
     """Anuncios y versiones para quien no tiene sesión (lo leído se guarda en su navegador)."""
-    from streams.announcements import internal_link
+    from streams.announcements import internal_link, row_image
 
     limit = max(1, min(50, int(limit or 20)))
     conn = _connect()
@@ -1291,7 +1293,7 @@ def public_notices(limit: int = 20) -> Dict[str, Any]:
                 item.update(kind="app_release", platform=row["platform"])
             else:
                 item.update(kind="announcement", announcement=row["kind"], title=row["title"] or "",
-                            link=internal_link(row["link"] or "") or "")
+                            link=internal_link(row["link"] or "") or "", image=row_image(row))
             items.append(item)
         return {"ok": True, "guest": True, "items": items, "unread": len(items)}
     finally:

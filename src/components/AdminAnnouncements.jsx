@@ -1,15 +1,106 @@
 import { useEffect, useState } from 'react';
-import { BellRing, Megaphone, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
+import { BellRing, Clapperboard, Megaphone, RotateCcw, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { useT } from '../i18n';
 import { useRelativeTime } from '../lib/relativeTime';
 import { APP_RELEASE_PUBLISHED } from '../lib/appDownloads';
 import {
-  ANNOUNCEMENT_KINDS, ANNOUNCEMENT_LIMITS, internalPath, requestAnnouncements
+  ANNOUNCEMENT_KINDS, ANNOUNCEMENT_LIMITS, internalPath, posterImage, requestAnnouncements
 } from '../lib/announcements';
+import { api } from '../lib/media';
+import { mediaOf, pathFor } from '../lib/routes';
 import AnnouncementNotice from './AnnouncementNotice';
 
-const KIND_ICONS = { changelog: Sparkles, general: Megaphone };
+const KIND_ICONS = { changelog: Sparkles, general: Megaphone, premiere: Clapperboard };
+const SEARCH_DELAY = 350;
+const MAX_RESULTS = 8;
 const noop = () => {};
+
+/** Ruta de la ficha con el id de TMDB, para abrir siempre ese título exacto. */
+function premiereLink(item, t) {
+  if (!item?.id) return '';
+  return `${pathFor({ name: 'title', item }, t)}?id=${item.id}`;
+}
+
+/** Buscador de pelis/series para el anuncio de estreno: rellena portada, título y enlace. */
+function TitlePicker({ picked, onPick, onClear }) {
+  const t = useT();
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [state, setState] = useState('idle');
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setResults([]);
+      setState('idle');
+      return undefined;
+    }
+    const controller = new AbortController();
+    setState('loading');
+    const timer = setTimeout(() => {
+      api('/api/search', { q, type: 'all', audio: 'all', page: 1, mode: 'title' }, controller.signal)
+        .then(data => {
+          const items = (data?.results ?? []).filter(item => posterImage(item.poster)).slice(0, MAX_RESULTS);
+          setResults(items);
+          setState(items.length ? 'done' : 'empty');
+        })
+        .catch(() => { if (!controller.signal.aborted) setState('error'); });
+    }, SEARCH_DELAY);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
+
+  if (picked) {
+    return (
+      <div className="mod-announce__picked">
+        <img src={posterImage(picked.poster)} alt="" width="46" height="69" loading="lazy" />
+        <span>
+          <strong>{picked.title}</strong>
+          <small>{[t(mediaOf(picked) === 'tv' ? 'home.series' : 'home.movies'), picked.year].filter(Boolean).join(' · ')}</small>
+        </span>
+        <button type="button" className="mod__btn" onClick={() => { onClear(); setQuery(''); }}>
+          <X size={14} aria-hidden="true" />
+          {t('announcements.admin.premiereChange')}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mod-download__field">
+      <label htmlFor="mod-announce-title-search">{t('announcements.admin.premiereSearch')}</label>
+      <div className="mod-announce__search">
+        <Search size={15} aria-hidden="true" />
+        <input id="mod-announce-title-search" type="search" value={query} autoComplete="off"
+          placeholder={t('announcements.admin.premiereSearchPlaceholder')}
+          aria-describedby="mod-announce-title-search-hint" onChange={event => setQuery(event.target.value)} />
+      </div>
+      <p id="mod-announce-title-search-hint" className="mod-download__hint" role="status">
+        {t(state === 'loading' ? 'common.loading'
+          : state === 'empty' ? 'announcements.admin.premiereNoResults'
+            : state === 'error' ? 'announcements.admin.errors.unavailable'
+              : 'announcements.admin.premiereSearchHint')}
+      </p>
+      {results.length > 0 && (
+        <ul className="mod-announce__results">
+          {results.map(item => (
+            <li key={`${mediaOf(item)}:${item.id}`}>
+              <button type="button" onClick={() => onPick(item)}>
+                <img src={posterImage(item.poster)} alt="" width="46" height="69" loading="lazy" />
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>{[t(mediaOf(item) === 'tv' ? 'home.series' : 'home.movies'), item.year].filter(Boolean).join(' · ')}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 function errorKey(t, code) {
   const key = `announcements.admin.errors.${code}`;
@@ -18,16 +109,37 @@ function errorKey(t, code) {
 
 function Composer({ onPublished }) {
   const t = useT();
-  const [kind, setKind] = useState('changelog');
+  const [kind, setKind] = useState('premiere');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [link, setLink] = useState('');
+  const [picked, setPicked] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const premiere = kind === 'premiere';
+  const image = premiere && picked ? posterImage(picked.poster) : '';
   const linkPath = internalPath(link);
   const linkInvalid = Boolean(link.trim()) && !linkPath;
-  const ready = Boolean(message.trim()) && !linkInvalid;
+  const ready = Boolean(message.trim()) && !linkInvalid && (!premiere || (Boolean(image) && Boolean(linkPath)));
+
+  const pick = item => {
+    const media = t(mediaOf(item) === 'tv' ? 'announcements.admin.premiereSeries' : 'announcements.admin.premiereMovie');
+    setPicked(item);
+    setTitle(item.title.slice(0, ANNOUNCEMENT_LIMITS.title));
+    setMessage(t('announcements.admin.premiereMessage', { title: item.title, media, year: item.year || '' })
+      .replace(/\s*\(\)/, ''));
+    setLink(premiereLink(item, t));
+    setError('');
+    setStatus('');
+  };
+
+  const clearPick = () => {
+    setPicked(null);
+    setTitle('');
+    setMessage('');
+    setLink('');
+  };
 
   const edit = setter => event => {
     setter(event.target.value);
@@ -42,10 +154,11 @@ function Composer({ onPublished }) {
     setError('');
     setStatus('');
     try {
-      const result = await requestAnnouncements({ body: { action: 'publish', kind, title, message, link: linkPath } });
+      const result = await requestAnnouncements({ body: { action: 'publish', kind, title, message, link: linkPath, image } });
       setTitle('');
       setMessage('');
       setLink('');
+      setPicked(null);
       setStatus('published');
       onPublished(result.item);
       window.dispatchEvent(new Event(APP_RELEASE_PUBLISHED));
@@ -69,7 +182,12 @@ function Composer({ onPublished }) {
             return (
               <label key={value} className="mod-announce__kind" data-on={kind === value ? '' : undefined}>
                 <input type="radio" name="kind" value={value} checked={kind === value}
-                  onChange={() => { setKind(value); setError(''); setStatus(''); }} />
+                  onChange={() => {
+                    if (value !== kind) clearPick();
+                    setKind(value);
+                    setError('');
+                    setStatus('');
+                  }} />
                 <Icon size={16} aria-hidden="true" />
                 <span>
                   <strong>{t(`announcements.admin.kinds.${value}`)}</strong>
@@ -79,6 +197,8 @@ function Composer({ onPublished }) {
             );
           })}
         </div>
+        {premiere && <TitlePicker picked={picked} onPick={pick} onClear={clearPick} />}
+        {(!premiere || picked) && (<>
         <div className="mod-download__field">
           <div className="mod-download__label">
             <label htmlFor="mod-announce-heading">{t('announcements.admin.heading')}</label>
@@ -113,9 +233,10 @@ function Composer({ onPublished }) {
           <div className="mod-download__preview">
             <span>{t('download.admin.preview')}</span>
             <AnnouncementNotice kind={kind} title={title.trim()} message={message.trim()} link={linkPath}
-              onFeedback={noop} onLink={noop} />
+              image={image} onFeedback={noop} onLink={noop} />
           </div>
         )}
+        </>)}
         <div className="mod-download__actions">
           <button className="mod__btn mod__btn--primary mod-download__button" type="submit" disabled={!ready}>
             <BellRing size={16} aria-hidden="true" />
@@ -163,6 +284,9 @@ function RecentList({ items, onDeleted }) {
               <span className="mod-download__state" data-enabled={item.kind === 'changelog' ? '' : undefined}>
                 {t(`announcements.admin.kinds.${item.kind}`)}
               </span>
+              {posterImage(item.image) && (
+                <img className="mod-announce__thumb" src={posterImage(item.image)} alt="" loading="lazy" />
+              )}
               <span className="mod-announce__summary">
                 <strong>{item.title || item.message.split('\n')[0]}</strong>
                 <small>{relative(item.created_at)}{item.link ? ` · ${item.link}` : ''}</small>

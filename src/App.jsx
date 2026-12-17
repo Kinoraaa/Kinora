@@ -842,6 +842,7 @@ export default function App() {
         if (cancelled) return;
         const results = data?.results ?? [];
         const match =
+          (route.tmdbId && results.find(entry => entry.id === route.tmdbId && mediaOf(entry) === media)) ||
           results.find(entry => slugify(entry.title) === slug && mediaOf(entry) === media) ||
           results.find(entry => slugify(entry.title) === slug) ||
           results[0];
@@ -862,7 +863,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [route.name, route.item, route.slug, route.media, applyRoute, runSearch, writeUrl]);
+  }, [route.name, route.item, route.slug, route.media, route.tmdbId, applyRoute, runSearch, writeUrl]);
 
   // /series/slug/watch sin item: resolver título y abrir reproductor
   useEffect(() => {
@@ -880,6 +881,7 @@ export default function App() {
         if (cancelled) return;
         const results = data?.results ?? [];
         const match =
+          (route.tmdbId && results.find(entry => entry.id === route.tmdbId && mediaOf(entry) === media)) ||
           results.find(entry => slugify(entry.title) === slug && mediaOf(entry) === media) ||
           results.find(entry => slugify(entry.title) === slug) ||
           results[0];
@@ -904,7 +906,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [route.name, route.item, route.slug, route.media, applyRoute, activeRoom]);
+  }, [route.name, route.item, route.slug, route.media, route.tmdbId, applyRoute, activeRoom]);
 
   // /buscar?q=… también sobrevive a un refresco.
   useEffect(() => {

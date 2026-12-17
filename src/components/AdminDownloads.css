@@ -341,3 +341,120 @@
 .mod-download__feedback.is-error {
   color: #ffb8bd;
 }
+
+/* Anuncio de estreno: buscador de títulos y título elegido. */
+.mod-announce__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid rgba(138, 184, 255, 0.24);
+  border-radius: 9px;
+  background: #081c45;
+  color: #9fb9de;
+}
+
+.mod-announce__search:focus-within {
+  border-color: rgba(255, 196, 120, 0.6);
+  outline: 2px solid rgba(255, 196, 120, 0.25);
+  outline-offset: 1px;
+}
+
+.mod-announce__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: #eaf3ff;
+  font: inherit;
+  font-size: max(1rem, 1em);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.mod-announce__results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mod-announce__results button,
+.mod-announce__picked {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid rgba(138, 184, 255, 0.18);
+  border-radius: 10px;
+  background: rgba(7, 23, 57, 0.28);
+  color: #e6efff;
+  font: inherit;
+  text-align: start;
+}
+
+.mod-announce__results button {
+  cursor: pointer;
+}
+
+.mod-announce__results button:hover,
+.mod-announce__results button:focus-visible {
+  border-color: rgba(255, 196, 120, 0.5);
+  background: rgba(255, 170, 80, 0.1);
+}
+
+.mod-announce__results img,
+.mod-announce__picked img {
+  flex: none;
+  width: 46px;
+  height: 69px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.mod-announce__results span,
+.mod-announce__picked > span {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.mod-announce__results strong,
+.mod-announce__picked strong {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mod-announce__results small,
+.mod-announce__picked small {
+  color: #9fb9de;
+  font-size: 11px;
+}
+
+.mod-announce__picked {
+  border-color: rgba(255, 196, 120, 0.4);
+  background: rgba(255, 170, 80, 0.08);
+}
+
+.mod-announce__picked .mod__btn {
+  flex: none;
+}
+
+.mod-announce__thumb {
+  flex: none;
+  width: 30px;
+  height: 45px;
+  border-radius: 4px;
+  object-fit: cover;
+}

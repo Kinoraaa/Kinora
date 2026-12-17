@@ -1,6 +1,15 @@
 // Anuncios de la campana (changelog / general) y navegación interna sin recargar.
 export const ADMIN_ANNOUNCEMENTS_PATH = '/api/admin/announcements';
-export const ANNOUNCEMENT_KINDS = ['changelog', 'general'];
+export const ANNOUNCEMENT_KINDS = ['premiere', 'changelog', 'general'];
+
+// Misma regla que el servidor: solo pósters del CDN de TMDB.
+const POSTER_RE = /^https:\/\/image\.tmdb\.org\/t\/p\/(?:w\d{2,4}|original)\/[A-Za-z0-9_-]{1,80}\.(?:jpg|jpeg|png|webp)$/;
+
+/** Póster de TMDB válido o '' (nunca una URL arbitraria en la campana). */
+export function posterImage(value) {
+  const raw = String(value ?? '').trim();
+  return POSTER_RE.test(raw) ? raw : '';
+}
 export const ANNOUNCEMENT_LIMITS = { title: 90, message: 2000, link: 300 };
 export const NAVIGATE_EVENT = 'kinora:navigate';
 export const FEEDBACK_OPEN = 'kinora:feedback-open';

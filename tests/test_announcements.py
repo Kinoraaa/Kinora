@@ -93,6 +93,35 @@ class AnnouncementTests(TestCase):
         self.assertEqual(comments.notifications("alice")["items"][0]["link"], "")
         self.assertEqual(announcements.list_recent()["items"][0]["link"], "")
 
+    POSTER = "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg"
+
+    def test_premiere_carries_poster_and_title_link_to_every_bell(self):
+        status, result = self.publish(kind="premiere", title="Dune: Parte Dos", message="Ya disponible",
+                                      link="/peliculas/dune-parte-dos?id=693134", image=self.POSTER)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["item"]["image"], self.POSTER)
+        item = comments.notifications("alice")["items"][0]
+        self.assertEqual((item["announcement"], item["image"], item["link"]),
+                         ("premiere", self.POSTER, "/peliculas/dune-parte-dos?id=693134"))
+        self.assertEqual(comments.public_notices()["items"][0]["image"], self.POSTER)
+
+    def test_premiere_requires_a_tmdb_poster_and_a_link(self):
+        cases = (
+            ({"link": "/peliculas/x?id=1"}, "premiere_image_required"),
+            ({"image": self.POSTER}, "premiere_link_required"),
+            ({"link": "/peliculas/x", "image": "https://evil.com/p.jpg"}, "invalid_image"),
+            ({"link": "/peliculas/x", "image": "javascript:alert(1)"}, "invalid_image"),
+            ({"link": "/peliculas/x", "image": "https://image.tmdb.org/t/p/w500/../x.jpg"}, "invalid_image"),
+            ({"link": "/peliculas/x", "image": 5}, "invalid_request"),
+        )
+        for fields, error in cases:
+            with self.subTest(error=error, fields=str(fields)[:50]):
+                self.assertEqual(self.publish(kind="premiere", **fields)[1]["error"], error)
+
+    def test_general_announcements_drop_any_image(self):
+        item = self.publish(image=self.POSTER, message="Sin portada")[1]["item"]
+        self.assertEqual(item["image"], "")
+
     def test_release_notices_keep_their_own_kind(self):
         app_downloads.save_download({
             "platform": "desktop", "revision": 0, "enabled": True,

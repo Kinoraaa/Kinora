@@ -249,11 +249,15 @@ export function parsePath(pathname, search, t) {
     }
     const slug = slugify(parts[1]);
     if (!slug) return { name: 'notfound', path: `${pathname || '/'}${search || ''}` };
+    // ?id=<tmdb> (enlaces de anuncios de estreno): fija el título exacto aunque el
+    // nombre se repita (remakes, misma serie en varios años).
+    const tmdbId = /^\d{1,10}$/.test(params.get('id') || '') ? Number(params.get('id')) : 0;
+    const exact = tmdbId ? { tmdbId } : {};
     // /series/slug/watch → pantalla de reproducción (refresco / link compartido)
     if (parts.length >= 3 && slugify(parts[2]) === 'watch') {
-      return { name: 'watch', item: null, media, slug, loading: true };
+      return { name: 'watch', item: null, media, slug, loading: true, ...exact };
     }
-    return { name: 'title', item: null, media, slug };
+    return { name: 'title', item: null, media, slug, ...exact };
   }
 
   // Enlace que no corresponde a ninguna pantalla: página 404 (la URL se conserva).
