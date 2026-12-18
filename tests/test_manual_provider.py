@@ -22,7 +22,7 @@ class ManualProviderTests(TestCase):
         def fake_resolve(url, referer="https://embed69.org/"):
             if "filemoon.org/es/Y2xm0BJazRO1" in url:
                 return ["https://cdn.example/filemoon-es.m3u8"]
-            if "voe.sx/nljrbuyopkfd" in url:
+            if "voe.sx/cpzljqglndzc" in url:
                 return ["https://cdn.example/voe-es.m3u8"]
             return []
 
@@ -38,11 +38,11 @@ class ManualProviderTests(TestCase):
                 if result["stream_url"].endswith("filemoon-es.m3u8"):
                     self.assertEqual(result["ref_url"], "https://filemoon.org/es/Y2xm0BJazRO1/embed")
                 else:
-                    self.assertEqual(result["ref_url"], "https://voe.sx/nljrbuyopkfd")
+                    self.assertEqual(result["ref_url"], "https://voe.sx/cpzljqglndzc")
 
     def test_spanish_falls_back_to_voe_when_filemoon_fails(self):
         def fake_resolve(url, referer="https://embed69.org/"):
-            if "voe.sx/nljrbuyopkfd" in url:
+            if "voe.sx/cpzljqglndzc" in url:
                 return ["https://cdn.example/voe-es.m3u8"]
             return []
 
@@ -50,7 +50,7 @@ class ManualProviderTests(TestCase):
             result = self._resolve("es-MX")
         self.assertEqual(result["stream_url"], "https://cdn.example/voe-es.m3u8")
         self.assertEqual(result["candidates"], ["https://cdn.example/voe-es.m3u8"])
-        self.assertEqual(result["ref_url"], "https://voe.sx/nljrbuyopkfd")
+        self.assertEqual(result["ref_url"], "https://voe.sx/cpzljqglndzc")
 
     def test_english_uses_english_uploads(self):
         def fake_resolve(url, referer="https://embed69.org/"):

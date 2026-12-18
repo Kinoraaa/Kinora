@@ -76,11 +76,22 @@
       "url": "https://kinora.com.co/",
       "description": "Películas, series y anime online en español latino e inglés.",
       "inLanguage": ["es", "en"],
+      "publisher": { "@id": "https://kinora.com.co/#organization" },
       "potentialAction": {
         "@type": "SearchAction",
-        "target": "https://kinora.com.co/?q={search_term_string}",
+        "target": "https://kinora.com.co/buscar?q={search_term_string}",
         "query-input": "required name=search_term_string"
       }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "Organization",
+      "@id": "https://kinora.com.co/#organization",
+      "name": "Kinora",
+      "url": "https://kinora.com.co/",
+      "logo": "https://kinora.com.co/assets/kinora-logo.svg"
     }
     </script>
 </head>

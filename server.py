@@ -1751,10 +1751,12 @@ def _replace_meta(html: str, patterns) -> str:
     return html
 
 
-def _jsonld_script(data: dict) -> str:
+def _jsonld_script(data: dict, script_id: str = "") -> str:
     # The HTML parser still recognizes a closing tag inside a JSON-LD script.
     encoded = json.dumps(data, ensure_ascii=False).replace("<", r"\u003c")
-    return f'<script type="application/ld+json">{encoded}</script>'
+    # Mismos ids que src/lib/seo.js: la app reemplaza el bloque en vez de duplicarlo.
+    attr = f' id="{script_id}"' if script_id else ""
+    return f'<script type="application/ld+json"{attr}>{encoded}</script>'
 
 
 def _seo_title_meta(media: str, slug: str):
@@ -1892,17 +1894,9 @@ def _seo_for_path(path: str) -> dict:
         "sameAs": f"https://www.themoviedb.org/{'tv' if meta['media'] == 'tv' else 'movie'}/{meta['id']}",
     }
     if meta.get("year"):
-        jsonld["datePublished"] = meta["year"]
-    if meta.get("rating"):
-        try:
-            jsonld["aggregateRating"] = {
-                "@type": "AggregateRating",
-                "ratingValue": str(meta["rating"]),
-                "bestRating": "10",
-                "ratingCount": "1",
-            }
-        except Exception:
-            pass
+        jsonld["datePublished"] = str(meta["year"])
+    # Sin aggregateRating: la nota es de TMDB, y Google no admite valoraciones
+    # agregadas de otros sitios (además el ratingCount era inventado).
     if meta.get("genres"):
         jsonld["genre"] = meta["genres"]
     result = {
@@ -1912,6 +1906,15 @@ def _seo_for_path(path: str) -> dict:
         "canonical": f"{SITE_URL}{path_title}",
         "image": image,
         "jsonld": jsonld,
+        "og_type": "video.tv_show" if meta["media"] == "tv" else "video.movie",
+        "page": {
+            "heading": f"{meta['title']}{year_txt}",
+            "kind": kind_label,
+            "genres": [str(g) for g in (meta.get("genres") or [])][:6],
+            "overview": re.sub(r"\s+", " ", meta.get("overview") or "").strip(),
+            "poster": meta.get("poster") or "",
+            "section": {"name": "Series" if meta["media"] == "tv" else "Películas", "href": f"/{parts[0]}"},
+        },
         "breadcrumb": [
             {"@type": "ListItem", "position": 1, "name": "Inicio", "item": f"{SITE_URL}/"},
             {
@@ -1964,20 +1967,185 @@ def _render_index(path: str) -> str:
                 f'<meta name="twitter:description" content="{desc}" />',
             ),
             (r'<meta\s+name="twitter:image"[^>]*>', f'<meta name="twitter:image" content="{image}" />'),
+            (
+                r'<meta\s+property="og:type"[^>]*>',
+                f'<meta property="og:type" content="{esc(meta.get("og_type") or "website")}" />',
+            ),
         ],
     )
+    body = _ssr_body(meta, path)
+    if body:
+        raw = raw.replace('<div id="root"></div>', f'<div id="root">{body}</div>', 1)
     blocks = []
     if meta.get("jsonld"):
-        blocks.append(_jsonld_script(meta["jsonld"]))
+        blocks.append(_jsonld_script(meta["jsonld"], "kinora-jsonld-route"))
     if meta.get("breadcrumb"):
         blocks.append(
             _jsonld_script(
-                {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": meta["breadcrumb"]}
+                {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": meta["breadcrumb"]},
+                "kinora-jsonld-breadcrumb",
             )
         )
     if blocks:
         raw = raw.replace("</head>", "".join(blocks) + "\n</head>", 1)
     return raw
+
+
+# ── HTML previo al arranque de React ──────────────────────────────
+# `createRoot` reemplaza este contenido al montar, pero los crawlers que no
+# ejecutan JS (y Google antes de renderizar) ven un <h1>, la sinopsis y enlaces
+# internos reales en vez de un <div> vacío. Es el mismo texto que pinta la app.
+_SSR_STYLE = (
+    "max-width:960px;margin:0 auto;padding:32px 20px;color:#dbe4f3;"
+    "font:16px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif"
+)
+
+
+def _ssr_links(items, limit=40) -> str:
+    esc = lambda value: html_lib.escape(str(value or ""), quote=True)
+    links = []
+    for item in items[:limit]:
+        links.append(f'<li><a href="{esc(item["path"])}" style="color:#9cc3ff">{esc(item["title"])}</a></li>')
+    if not links:
+        return ""
+    return '<ul style="columns:2;padding-left:18px">' + "".join(links) + "</ul>"
+
+
+def _ssr_body(meta: dict, path: str) -> str:
+    esc = lambda value: html_lib.escape(str(value or ""), quote=True)
+    if "noindex" in str(meta.get("robots") or ""):
+        return ""
+    page = meta.get("page")
+    if page:
+        poster = ""
+        if page.get("poster"):
+            poster = (
+                f'<img src="{esc(page["poster"])}" alt="{esc(page["heading"])}" width="200" height="300" '
+                'style="float:left;margin:0 20px 12px 0;border-radius:10px;max-width:40%;height:auto" '
+                'fetchpriority="high" decoding="async" />'
+            )
+        genres = ", ".join(page.get("genres") or [])
+        facts = " · ".join(x for x in (page.get("kind"), genres) if x)
+        section = page.get("section") or {}
+        return (
+            f'<main style="{_SSR_STYLE}"><nav><a href="/" style="color:#9cc3ff">Kinora</a> › '
+            f'<a href="{esc(section.get("href"))}" style="color:#9cc3ff">{esc(section.get("name"))}</a></nav>'
+            f'<article>{poster}<h1 style="font-size:28px;margin:12px 0">{esc(page["heading"])}</h1>'
+            f'<p style="opacity:.8">{esc(facts)}</p><p>{esc(page.get("overview"))}</p></article></main>'
+        )
+    clean = path.strip("/")
+    first = _slugify(clean.split("/")[0]) if clean else ""
+    if clean and "/" in clean:
+        return ""
+    entries = _sitemap_entries(wait=False)
+    if first in _SERIES_WORDS:
+        items, heading = [e for e in entries if e["media"] == "tv"], "Series online"
+    elif first and first not in _TV_WORDS:
+        items, heading = [e for e in entries if e["media"] == "movie"], "Películas online"
+    elif not first:
+        items, heading = entries, "Kinora — Películas, series y anime online"
+    else:
+        return ""
+    return (
+        f'<main style="{_SSR_STYLE}"><h1 style="font-size:28px;margin:0 0 8px">{esc(heading)}</h1>'
+        f'<p>{esc(meta.get("description"))}</p>'
+        '<nav><a href="/peliculas" style="color:#9cc3ff">Películas</a> · '
+        '<a href="/series" style="color:#9cc3ff">Series</a> · '
+        '<a href="/tv" style="color:#9cc3ff">TV en vivo</a></nav>'
+        f"{_ssr_links(items)}</main>"
+    )
+
+
+# ── sitemap.xml dinámico ──────────────────────────────────────────
+# El estático solo listaba 3 URLs: ninguna ficha llegaba a Google salvo por
+# enlaces externos. Se arma con los listados de TMDB (mismo idioma y mismo
+# slug que resuelve `_seo_for_path`) y se refresca en segundo plano.
+_SITEMAP_TTL = 6 * 3600
+_SITEMAP_PAGES = 5
+_SITEMAP = {"at": 0.0, "entries": [], "xml": b"", "busy": False}
+_SITEMAP_LOCK = threading.Lock()
+
+
+def _build_sitemap_entries():
+    jobs = [
+        (media, category, page)
+        for media in ("movie", "tv")
+        for category in ("trending", "popular", "top_rated", "now")
+        for page in range(1, _SITEMAP_PAGES + 1)
+    ]
+
+    def fetch(job):
+        media, category, page = job
+        try:
+            return media, browse(media, category, page, "all").get("items") or []
+        except Exception:  # noqa: BLE001
+            return media, []
+
+    seen, entries = set(), []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for media, items in pool.map(fetch, jobs):
+            section = "series" if media == "tv" else "peliculas"
+            for item in items:
+                slug = _slugify(item.get("title"))
+                path = f"/{section}/{slug}"
+                if not slug or path in seen:
+                    continue
+                seen.add(path)
+                entries.append({"media": media, "title": item.get("title"), "path": path})
+    return entries
+
+
+def _sitemap_xml(entries) -> bytes:
+    esc = lambda value: html_lib.escape(str(value), quote=True)
+    static = [("/", "hourly", "1.0"), ("/peliculas", "daily", "0.8"), ("/series", "daily", "0.8"), ("/tv", "daily", "0.7")]
+    rows = [
+        f"<url><loc>{esc(SITE_URL + loc)}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
+        for loc, freq, prio in static
+    ]
+    rows += [
+        f"<url><loc>{esc(SITE_URL + quote(e['path']))}</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>"
+        for e in entries
+    ]
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + "\n".join(rows) + "\n</urlset>\n"
+    ).encode("utf-8")
+
+
+def _refresh_sitemap():
+    try:
+        entries = _build_sitemap_entries()
+        if entries:
+            with _SITEMAP_LOCK:
+                _SITEMAP.update({"at": time.time(), "entries": entries, "xml": _sitemap_xml(entries)})
+    except Exception as exc:  # noqa: BLE001
+        print(f"[sitemap] fallo al regenerar: {type(exc).__name__}", flush=True)
+    finally:
+        with _SITEMAP_LOCK:
+            _SITEMAP["busy"] = False
+
+
+def _sitemap_entries(wait: bool = False):
+    """Fichas del sitemap; si caducó lo regenera (en segundo plano salvo `wait`)."""
+    with _SITEMAP_LOCK:
+        fresh = _SITEMAP["entries"] and time.time() - _SITEMAP["at"] < _SITEMAP_TTL
+        start = not fresh and not _SITEMAP["busy"]
+        if start:
+            _SITEMAP["busy"] = True
+    if start:
+        if wait and not _SITEMAP["entries"]:
+            _refresh_sitemap()
+        else:
+            threading.Thread(target=_refresh_sitemap, daemon=True).start()
+    with _SITEMAP_LOCK:
+        return list(_SITEMAP["entries"])
+
+
+def sitemap_document():
+    """Bytes del sitemap dinámico o None (entonces se sirve el estático)."""
+    _sitemap_entries(wait=True)
+    with _SITEMAP_LOCK:
+        return _SITEMAP["xml"] or None
 
 
 # ── Sección TV: catálogo, SEO y portadas Open Graph ───────────────
@@ -2367,9 +2535,39 @@ class Handler(SimpleHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         if not path.startswith("/") or "\\" in path or any(ord(char) < 32 for char in path):
             return self.send_error(404)
-        if path == "/":
-            self.path = path = "/index.html"
+        if path == "/sitemap.xml":
+            xml = None
+            try:
+                xml = sitemap_document()
+            except Exception as exc:  # noqa: BLE001
+                print(f"[sitemap] {type(exc).__name__}", flush=True)
+            if xml:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/xml; charset=utf-8")
+                self.send_header("Content-Length", str(len(xml)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.end_headers()
+                return io.BytesIO(xml)
         root = Path(self.directory).resolve()
+        if path == "/":
+            # La portada también lleva el HTML previo con enlaces a fichas.
+            index = root / "index.html"
+            rendered = None
+            if index.is_file() and not index.is_symlink():
+                try:
+                    rendered = _render_index("/")
+                except Exception as exc:  # noqa: BLE001
+                    print(f"[seo] fallo al renderizar: {type(exc).__name__}", flush=True)
+            if rendered:
+                self._media_document = True
+                raw = rendered.encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Cache-Control", "private, no-store")
+                self.end_headers()
+                return io.BytesIO(raw)
+            self.path = path = "/index.html"
         if _is_public_asset(path):
             try:
                 target = Path(self.translate_path(self.path)).resolve()

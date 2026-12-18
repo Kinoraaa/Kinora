@@ -133,9 +133,9 @@ class PublicSecurityTests(TestCase):
 
         self.assertNotIn("<strong>", rendered)
         self.assertIn(r"Película &lt;/script&gt;&lt;strong&gt;Ejemplo&lt;/strong&gt; &amp; \g&lt;0&gt;", rendered)
-        blocks = rendered.split('<script type="application/ld+json">')[1:]
+        blocks = rendered.split('<script type="application/ld+json"')[1:]
         self.assertEqual(len(blocks), 2)
-        catalog, breadcrumbs = [json.loads(block.split("</script>", 1)[0]) for block in blocks]
+        catalog, breadcrumbs = [json.loads(block.split(">", 1)[1].split("</script>", 1)[0]) for block in blocks]
         self.assertEqual(catalog["name"], title)
         self.assertEqual(breadcrumbs["itemListElement"], [{"name": title}])
 

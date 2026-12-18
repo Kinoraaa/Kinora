@@ -39,10 +39,17 @@ const upsertCanonical = href => {
   node.setAttribute('href', href);
 };
 
+// El servidor inyecta los mismos ids: así la app reemplaza su bloque en vez de duplicarlo.
 const JSONLD_ID = 'kinora-jsonld-route';
+const BREADCRUMB_ID = 'kinora-jsonld-breadcrumb';
 
-const upsertJsonLd = data => {
+const upsertJsonLd = (data, canonical, pending = false) => {
   if (typeof document === 'undefined') return;
+  // Las migas del servidor solo valen para la ficha con la que se cargó la página.
+  const crumbs = document.getElementById(BREADCRUMB_ID);
+  if (crumbs && !pending && !crumbs.textContent.includes(JSON.stringify(canonical))) crumbs.remove();
+  // Mientras la ficha carga no hay datos: se conserva el bloque del servidor.
+  if (pending) return;
   const previous = document.getElementById(JSONLD_ID);
   if (previous) previous.remove();
   if (!data) return;
@@ -84,11 +91,15 @@ export function applySeo({ route, item, detail, channel, t, locale }) {
   let robots = 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
   let image = `${SITE_URL}/assets/og-kinora.jpg?v=1`;
   let jsonld = null;
+  let ogType = 'website';
+  let pending = false;
 
   if (route.name === 'title' || route.name === 'watch') {
     const target = detail && (!item || detail.id === item.id) ? detail : item || detail || {};
     const name = target.title || target.name || '';
-    const media = mediaOf(target);
+    // El detalle de TMDB no trae `media`: sin mirar la ruta o el item, toda
+    // serie salía como Movie y con canonical de /peliculas.
+    const media = [target, item, route].some(entry => mediaOf(entry) === 'tv') ? 'tv' : 'movie';
     const year = target.year || (target.release_date || target.first_air_date || '').slice(0, 4);
     const slug = slugify(name) || `titulo-${target.id || ''}`;
     const kind = media === 'tv' ? t?.('home.series') : t?.('home.movies');
@@ -101,6 +112,8 @@ export function applySeo({ route, item, detail, channel, t, locale }) {
     // Portada compuesta por el backend: logo Kinora + degradado azul.
     if (target.id) image = `${SITE_URL}/og/title/${media}/${target.id}.png`;
     if (route.name === 'watch') robots = 'noindex, follow';
+    pending = !name;
+    ogType = media === 'tv' ? 'video.tv_show' : 'video.movie';
 
     if (name) {
       jsonld = {
@@ -113,14 +126,8 @@ export function applySeo({ route, item, detail, channel, t, locale }) {
         inLanguage: ['es', 'en']
       };
       if (year) jsonld.datePublished = String(year);
-      if (target.rating) {
-        jsonld.aggregateRating = {
-          '@type': 'AggregateRating',
-          ratingValue: String(target.rating),
-          bestRating: '10',
-          ratingCount: '1'
-        };
-      }
+      // Sin aggregateRating: la nota es de TMDB y Google no acepta valoraciones de otros sitios.
+      if (target.id) jsonld.sameAs = `https://www.themoviedb.org/${media === 'tv' ? 'tv' : 'movie'}/${target.id}`;
       if (Array.isArray(target.genres) && target.genres.length) jsonld.genre = target.genres;
     }
   } else if (route.name === 'tv') {
@@ -192,13 +199,13 @@ export function applySeo({ route, item, detail, channel, t, locale }) {
   upsertMeta('property', 'og:description', description);
   upsertMeta('property', 'og:url', canonical);
   upsertMeta('property', 'og:image', image);
-  upsertMeta('property', 'og:type', route.name === 'title' || route.name === 'watch' ? 'video.movie' : 'website');
+  upsertMeta('property', 'og:type', ogType);
   upsertMeta('property', 'og:locale', locale || 'es_LA');
   upsertMeta('name', 'twitter:title', title);
   upsertMeta('name', 'twitter:description', description);
   upsertMeta('name', 'twitter:image', image);
   upsertCanonical(canonical);
-  upsertJsonLd(jsonld);
+  upsertJsonLd(jsonld, canonical, pending);
   return true;
 }
 
