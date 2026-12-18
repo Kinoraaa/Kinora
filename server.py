@@ -1995,9 +1995,11 @@ def _render_index(path: str) -> str:
 # `createRoot` reemplaza este contenido al montar, pero los crawlers que no
 # ejecutan JS (y Google antes de renderizar) ven un <h1>, la sinopsis y enlaces
 # internos reales en vez de un <div> vacío. Es el mismo texto que pinta la app.
+# Oculto a la vista (patrón «solo lectores»): el usuario no ve el destello de
+# texto sin estilos mientras carga React; buscadores y lectores sí lo leen.
 _SSR_STYLE = (
-    "max-width:960px;margin:0 auto;padding:32px 20px;color:#dbe4f3;"
-    "font:16px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif"
+    "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;"
+    "clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0"
 )
 
 
@@ -2005,10 +2007,10 @@ def _ssr_links(items, limit=40) -> str:
     esc = lambda value: html_lib.escape(str(value or ""), quote=True)
     links = []
     for item in items[:limit]:
-        links.append(f'<li><a href="{esc(item["path"])}" style="color:#9cc3ff">{esc(item["title"])}</a></li>')
+        links.append(f'<li><a href="{esc(item["path"])}">{esc(item["title"])}</a></li>')
     if not links:
         return ""
-    return '<ul style="columns:2;padding-left:18px">' + "".join(links) + "</ul>"
+    return '<ul>' + "".join(links) + "</ul>"
 
 
 def _ssr_body(meta: dict, path: str) -> str:
@@ -2021,17 +2023,16 @@ def _ssr_body(meta: dict, path: str) -> str:
         if page.get("poster"):
             poster = (
                 f'<img src="{esc(page["poster"])}" alt="{esc(page["heading"])}" width="200" height="300" '
-                'style="float:left;margin:0 20px 12px 0;border-radius:10px;max-width:40%;height:auto" '
-                'fetchpriority="high" decoding="async" />'
+                'loading="lazy" decoding="async" />'
             )
         genres = ", ".join(page.get("genres") or [])
         facts = " · ".join(x for x in (page.get("kind"), genres) if x)
         section = page.get("section") or {}
         return (
-            f'<main style="{_SSR_STYLE}"><nav><a href="/" style="color:#9cc3ff">Kinora</a> › '
-            f'<a href="{esc(section.get("href"))}" style="color:#9cc3ff">{esc(section.get("name"))}</a></nav>'
-            f'<article>{poster}<h1 style="font-size:28px;margin:12px 0">{esc(page["heading"])}</h1>'
-            f'<p style="opacity:.8">{esc(facts)}</p><p>{esc(page.get("overview"))}</p></article></main>'
+            f'<main style="{_SSR_STYLE}"><nav><a href="/">Kinora</a> › '
+            f'<a href="{esc(section.get("href"))}">{esc(section.get("name"))}</a></nav>'
+            f'<article>{poster}<h1>{esc(page["heading"])}</h1>'
+            f'<p>{esc(facts)}</p><p>{esc(page.get("overview"))}</p></article></main>'
         )
     clean = path.strip("/")
     first = _slugify(clean.split("/")[0]) if clean else ""
@@ -2047,11 +2048,11 @@ def _ssr_body(meta: dict, path: str) -> str:
     else:
         return ""
     return (
-        f'<main style="{_SSR_STYLE}"><h1 style="font-size:28px;margin:0 0 8px">{esc(heading)}</h1>'
+        f'<main style="{_SSR_STYLE}"><h1>{esc(heading)}</h1>'
         f'<p>{esc(meta.get("description"))}</p>'
-        '<nav><a href="/peliculas" style="color:#9cc3ff">Películas</a> · '
-        '<a href="/series" style="color:#9cc3ff">Series</a> · '
-        '<a href="/tv" style="color:#9cc3ff">TV en vivo</a></nav>'
+        '<nav><a href="/peliculas">Películas</a> · '
+        '<a href="/series">Series</a> · '
+        '<a href="/tv">TV en vivo</a></nav>'
         f"{_ssr_links(items)}</main>"
     )
 
