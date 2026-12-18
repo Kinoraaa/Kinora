@@ -67,3 +67,24 @@ class SeoTests(TestCase):
             rendered = server._render_index("/")
         self.assertIn('href="/peliculas/duna"', rendered)
         self.assertIn("<h1", rendered)
+
+
+class SagaSeoTests(TestCase):
+    def setUp(self):
+        server._SEO_CACHE.clear()
+
+    def test_saga_pages_are_not_resolved_as_movie_titles(self):
+        with patch.object(server, "_seo_title_meta", side_effect=AssertionError("no es una película")):
+            index = server._seo_for_path("/sagas")
+            bible = server._seo_for_path("/sagas/la-biblia")
+            unknown = server._seo_for_path("/sagas/no-existe")
+        self.assertEqual(index["canonical"], f"{server.SITE_URL}/sagas")
+        self.assertTrue(bible["title"].startswith("La Biblia:"))
+        self.assertEqual(bible["canonical"], f"{server.SITE_URL}/sagas/la-biblia")
+        self.assertTrue(bible["robots"].startswith("index"))
+        self.assertTrue(unknown["robots"].startswith("noindex"))
+
+    def test_sitemap_lists_sagas(self):
+        xml = server._sitemap_xml([]).decode()
+        self.assertIn("/sagas/el-senor-de-los-anillos</loc>", xml)
+        self.assertIn("/sagas/dune</loc>", xml)

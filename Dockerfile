@@ -36,6 +36,9 @@ COPY server.py ./
 COPY data ./data
 COPY streams ./streams
 COPY web ./web
+# Sagas: nombres para el SEO y títulos que el control parental no oculta
+COPY src/i18n/locales/es.js ./src/i18n/locales/es.js
+COPY src/lib/parentalAllow.json ./src/lib/parentalAllow.json
 
 # Frontend compilado
 COPY --from=frontend /app/dist ./dist

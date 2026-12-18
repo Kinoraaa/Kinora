@@ -18,6 +18,10 @@ export default {
     loading: 'サーガを読み込み中…',
     all: 'すべてのサーガ',
     none: '現在の設定では表示できるサーガがありません。',
+    noResults: '一致するシリーズはありません。',
+    searchPlaceholder: 'シリーズや作品を検索…',
+    searchLabel: 'シリーズを検索',
+    searchClear: '検索をクリア',
     missing: 'このサーガは利用できません。',
     order: '視聴順',
     release: '公開順',
@@ -75,7 +79,15 @@ export default {
       skywalker: 'スカイウォーカー・サーガ（エピソードI〜IX）',
       xmenOriginal: 'オリジナルの時間軸',
       xmenFirstClass: 'ファースト・ジェネレーションの時間軸',
-      deadpool: 'デッドプール'
+      deadpool: 'デッドプール',
+      originalCrew: 'オリジナルクルー',
+      nextGeneration: '新スタートレック',
+      kelvin: 'ケルヴィン・タイムライン（2009–2016）',
+      monsterverse: 'モンスターバース',
+      toho: '東宝の日本作品',
+      wholeBible: '聖書全体',
+      oldTestament: '旧約聖書',
+      newTestament: '新約聖書'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: 'X-MEN',
         description: 'チャールズ・エグゼビアのミュータントたちの2つの時間軸。ウルヴァリン、デッドプール、アニメシリーズも。'
-      }
+      },
+      'transformers': { name: 'トランスフォーマー', description: 'オートボット対ディセプティコン。サイバトロンとバンブルビーからマイケル・ベイ監督作まで、物語順に。' },
+      'las-cronicas-de-narnia': { name: 'ナルニア国物語', description: 'ペベンシー兄妹が衣装だんすを抜けてアスランの世界へ。3つの冒険。' },
+      'la-era-de-hielo': { name: 'アイス・エイジ', description: 'マニー、シド、ディエゴ、スクラットが氷解、恐竜、隕石を生き延びる。' },
+      'una-pareja-explosiva': { name: 'ラッシュアワー', description: 'カーター刑事とリー警部がロサンゼルスから香港、パリまで事件を解決。' },
+      'que-paso-ayer': { name: 'ハングオーバー!', description: '誰も覚えていない一夜を3人の仲間がたどり直す。ラスベガスからバンコクまで。' },
+      'shrek': { name: 'シュレック', description: 'いちばん有名な怪物シュレック、ドンキー、フィオナ、そして長ぐつをはいたネコの単独作も。' },
+      'mad-max': { name: 'マッドマックス', description: 'マックスとフュリオサが終末後の荒野を生き抜く。『フュリオサ』は『怒りのデス・ロード』の前日譚。' },
+      'jumanji': { name: 'ジュマンジ', description: '現実になるゲーム。元祖ボードゲームからビデオゲームのジャングルまで。' },
+      'bourne': { name: 'ボーン', description: '記憶を取り戻すジェイソン・ボーンがCIAの極秘計画を暴く。『ボーン・レガシー』も。' },
+      'james-bond': { name: 'ジェームズ・ボンド', description: 'ショーン・コネリーからダニエル・クレイグまで、007のすべての任務。' },
+      'star-trek': { name: 'スター・トレック', description: 'オリジナルクルー、新スタートレック、ケルヴィン・タイムラインの劇場版。' },
+      'godzilla': { name: 'ゴジラ', description: 'ゴジラとコングのモンスターバースとドラマ『モナーク』、そして東宝の日本作品。' },
+      'el-senor-de-los-anillos': { name: 'ロード・オブ・ザ・リング', description: '物語順の中つ国：『力の指輪』、『ホビット』、そして一つの指輪の三部作。' },
+      'crepusculo': { name: 'トワイライト', description: 'ヴァンパイアと人狼のあいだで揺れるベラ、エドワード、ジェイコブ。フォークスから『ブレイキング・ドーン』まで。' },
+      'avatar': { name: 'アバター', description: 'ジェームズ・キャメロンのサーガで、ジェイク・サリーとナヴィがパンドラを守る。' },
+      'los-juegos-del-hambre': { name: 'ハンガー・ゲーム', description: 'キャピトルに立ち向かうカットニス。スノーとヘイミッチの前日譚も。' },
+      'la-biblia': { name: '聖書', description: '天地創造、モーセ、ダビデ王から、イエスの生涯と死と復活、そして最初の使徒たちまで、聖書の物語を順番に。' }
     }
   },
   auth: {

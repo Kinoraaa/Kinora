@@ -140,6 +140,57 @@
   line-height: 1.55;
 }
 
+/* Buscador de sagas dentro del banner de la galería. */
+.sagas__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-inline-size: 440px;
+  margin-block-start: 16px;
+  padding: 0 14px;
+  border: 1px solid #8fb4ff4d;
+  border-radius: 999px;
+  background: #0a1638cc;
+  color: var(--saga-muted);
+  backdrop-filter: blur(8px);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sagas__search:focus-within {
+  border-color: #9fc0ffb3;
+  box-shadow: 0 0 0 3px #5c8dff33;
+}
+
+.sagas__search input {
+  flex: 1;
+  min-width: 0;
+  block-size: 44px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--saga-ink);
+  font: inherit;
+  font-size: 0.98rem;
+}
+
+.sagas__search input::placeholder { color: #9fb1d6; }
+.sagas__search input::-webkit-search-cancel-button { display: none; }
+
+.sagas__search button {
+  display: grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff14;
+  color: var(--saga-ink);
+  cursor: pointer;
+}
+
+.sagas__search button:hover { background: #ffffff26; }
+
 .sagas__grid {
   --saga-columns: 5;
   margin-block-start: clamp(19px, 2.8vw, 32px);

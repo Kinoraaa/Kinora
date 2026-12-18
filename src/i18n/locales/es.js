@@ -18,6 +18,10 @@ export default {
     loading: 'Cargando sagas…',
     all: 'Todas las sagas',
     none: 'No hay sagas visibles con tu configuración actual.',
+    noResults: 'No hay sagas que coincidan con tu búsqueda.',
+    searchPlaceholder: 'Busca una saga o película…',
+    searchLabel: 'Buscar sagas',
+    searchClear: 'Borrar búsqueda',
     missing: 'Esta saga no está disponible.',
     order: 'Orden de visionado',
     release: 'Por estreno',
@@ -68,7 +72,15 @@ export default {
       skywalker: 'Saga Skywalker (episodios I–IX)',
       xmenOriginal: 'Línea original',
       xmenFirstClass: 'Línea de Primera generación',
-      deadpool: 'Deadpool'
+      deadpool: 'Deadpool',
+      originalCrew: 'Tripulación original',
+      nextGeneration: 'La nueva generación',
+      kelvin: 'Línea temporal Kelvin (2009–2016)',
+      monsterverse: 'MonsterVerse',
+      toho: 'Películas japonesas de Toho',
+      wholeBible: 'Toda la Biblia',
+      oldTestament: 'Antiguo Testamento',
+      newTestament: 'Nuevo Testamento'
     },
     entries: {
       dune: { name: 'Dune', description: 'Casas rivales, profecías y el destino de Arrakis a través de tres adaptaciones.' },
@@ -90,7 +102,24 @@ export default {
       'rapido-y-furioso': { name: 'Rápido y furioso', description: 'Dom Toretto y su familia, de las carreras callejeras a misiones por todo el mundo, en orden de historia.' },
       'star-wars': { name: 'Star Wars', description: 'La saga Skywalker y toda la galaxia: películas y series ordenadas desde la Alta República hasta la Primera Orden.' },
       'matrix': { name: 'Matrix', description: 'Neo, Trinity y Morfeo contra las máquinas, con los cortos animados de Animatrix.' },
-      'x-men': { name: 'X-Men', description: 'Los mutantes de Charles Xavier en sus dos líneas temporales, Wolverine, Deadpool y la serie animada.' }
+      'x-men': { name: 'X-Men', description: 'Los mutantes de Charles Xavier en sus dos líneas temporales, Wolverine, Deadpool y la serie animada.' },
+      'transformers': { name: 'Transformers', description: 'Autobots contra Decepticons, desde Cybertron y Bumblebee hasta las películas de Michael Bay, en orden de historia.' },
+      'las-cronicas-de-narnia': { name: 'Las crónicas de Narnia', description: 'Los hermanos Pevensie cruzan el ropero hacia el mundo de Aslan en tres aventuras.' },
+      'la-era-de-hielo': { name: 'La era de hielo', description: 'Manny, Sid, Diego y la ardilla Scrat sobreviven a deshielos, dinosaurios y meteoritos.' },
+      'una-pareja-explosiva': { name: 'Una pareja explosiva', description: 'El detective Carter y el inspector Lee resuelven casos entre Los Ángeles, Hong Kong y París.' },
+      'que-paso-ayer': { name: '¿Qué pasó ayer?', description: 'Tres amigos intentan reconstruir noches de fiesta que nadie recuerda, de Las Vegas a Bangkok.' },
+      'shrek': { name: 'Shrek', description: 'El ogro más famoso, Burro, Fiona y el Gato con Botas, con sus propias películas.' },
+      'mad-max': { name: 'Mad Max', description: 'Max Rockatansky y Furiosa sobreviven en un páramo postapocalíptico, con Furiosa antes de Furia en el camino.' },
+      'jumanji': { name: 'Jumanji', description: 'El juego que cobra vida: del tablero original a la selva de los videojuegos.' },
+      'bourne': { name: 'Bourne', description: 'Jason Bourne recupera su memoria y destapa los programas secretos de la CIA, junto a El legado Bourne.' },
+      'james-bond': { name: 'James Bond', description: 'Todas las misiones del agente 007, de Sean Connery a Daniel Craig.' },
+      'star-trek': { name: 'Star Trek', description: 'La tripulación original, La nueva generación y la línea temporal Kelvin en el cine.' },
+      'godzilla': { name: 'Godzilla', description: 'El MonsterVerse de Godzilla y Kong con la serie Monarch, junto a los clásicos japoneses de Toho.' },
+      'el-senor-de-los-anillos': { name: 'El señor de los anillos', description: 'La Tierra Media en orden de historia: Los Anillos de Poder, El Hobbit y la trilogía del Anillo Único.' },
+      'crepusculo': { name: 'Crepúsculo', description: 'Bella, Edward y Jacob entre vampiros y lobos, de Forks a Amanecer.' },
+      'avatar': { name: 'Avatar', description: 'Jake Sully y los Na’vi defienden Pandora en la saga de James Cameron.' },
+      'los-juegos-del-hambre': { name: 'Los juegos del hambre', description: 'Katniss desafía al Capitolio, con las precuelas de Snow y de Haymitch.' },
+      'la-biblia': { name: 'La Biblia', description: 'Las historias de la Biblia en orden: de la Creación, Moisés y el rey David a la vida, muerte y resurrección de Jesús y los primeros apóstoles.' }
     }
   },
   auth: {

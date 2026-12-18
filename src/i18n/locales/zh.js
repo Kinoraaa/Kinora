@@ -18,6 +18,10 @@ export default {
     loading: '正在加载系列…',
     all: '全部系列',
     none: '当前设置下没有可显示的系列。',
+    noResults: '没有符合搜索的系列。',
+    searchPlaceholder: '搜索系列或电影…',
+    searchLabel: '搜索系列',
+    searchClear: '清除搜索',
     missing: '该系列暂不可用。',
     order: '观看顺序',
     release: '上映顺序',
@@ -75,7 +79,15 @@ export default {
       skywalker: '天行者传奇（第一至九部）',
       xmenOriginal: '原版时间线',
       xmenFirstClass: '第一战时间线',
-      deadpool: '死侍'
+      deadpool: '死侍',
+      originalCrew: '原初舰员',
+      nextGeneration: '下一代',
+      kelvin: '开尔文时间线（2009–2016）',
+      monsterverse: '怪兽宇宙',
+      toho: '东宝日本电影',
+      wholeBible: '整本圣经',
+      oldTestament: '旧约',
+      newTestament: '新约'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: 'X战警',
         description: '查尔斯·泽维尔的变种人横跨两条时间线，另含金刚狼、死侍和动画剧集。'
-      }
+      },
+      'transformers': { name: '变形金刚', description: '汽车人对决霸天虎，从赛博坦和大黄蜂到迈克尔·贝的系列电影，按故事顺序排列。' },
+      'las-cronicas-de-narnia': { name: '纳尼亚传奇', description: '佩文西兄妹穿过衣橱进入阿斯兰的世界，共三段冒险。' },
+      'la-era-de-hielo': { name: '冰川时代', description: '曼尼、希德、迪亚哥和松鼠奎特挺过冰川融化、恐龙和陨石。' },
+      'una-pareja-explosiva': { name: '尖峰时刻', description: '卡特警探和李督察从洛杉矶到香港、巴黎联手破案。' },
+      'que-paso-ayer': { name: '宿醉', description: '三个好友拼凑起没人记得的疯狂之夜，从拉斯维加斯到曼谷。' },
+      'shrek': { name: '怪物史瑞克', description: '最有名的怪物史瑞克、驴子、菲奥娜和穿靴子的猫，以及猫的独立电影。' },
+      'mad-max': { name: '疯狂的麦克斯', description: '麦克斯与芙莉欧莎在末日荒原求生；《芙莉欧莎》发生在《狂暴之路》之前。' },
+      'jumanji': { name: '勇敢者的游戏', description: '活过来的游戏，从最初的棋盘到电子游戏丛林。' },
+      'bourne': { name: '谍影重重', description: '杰森·伯恩找回记忆，揭开中情局的秘密计划，另含《谍影重重4》。' },
+      'james-bond': { name: '詹姆斯·邦德', description: '从肖恩·康纳利到丹尼尔·克雷格，007的全部任务。' },
+      'star-trek': { name: '星际迷航', description: '原初舰员、下一代以及开尔文时间线的电影。' },
+      'godzilla': { name: '哥斯拉', description: '哥斯拉与金刚的怪兽宇宙及剧集《帝王计划》，另有东宝的日本经典。' },
+      'el-senor-de-los-anillos': { name: '指环王', description: '按故事顺序的中土世界：《力量之戒》《霍比特人》和至尊魔戒三部曲。' },
+      'crepusculo': { name: '暮光之城', description: '贝拉、爱德华和雅各布在吸血鬼与狼人之间，从福克斯镇到《破晓》。' },
+      'avatar': { name: '阿凡达', description: '在詹姆斯·卡梅隆的史诗中，杰克·萨利与纳美人守护潘多拉。' },
+      'los-juegos-del-hambre': { name: '饥饿游戏', description: '凯妮丝反抗都城，另含斯诺与黑密斯的前传。' },
+      'la-biblia': { name: '圣经', description: '按顺序讲述圣经故事：从创世、摩西和大卫王，到耶稣的生平、受难与复活，以及最初的使徒。' }
     }
   },
   auth: {

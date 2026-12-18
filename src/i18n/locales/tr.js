@@ -18,6 +18,10 @@ export default {
     loading: 'Seriler yükleniyor…',
     all: 'Tüm seriler',
     none: 'Mevcut ayarlarınızla görünür bir seri yok.',
+    noResults: 'Aramanızla eşleşen seri yok.',
+    searchPlaceholder: 'Bir seri ya da film ara…',
+    searchLabel: 'Serilerde ara',
+    searchClear: 'Aramayı temizle',
     missing: 'Bu seri kullanılamıyor.',
     order: 'İzleme sırası',
     release: 'Çıkış sırası',
@@ -75,7 +79,15 @@ export default {
       skywalker: 'Skywalker Destanı (I–IX. bölümler)',
       xmenOriginal: 'Orijinal zaman çizgisi',
       xmenFirstClass: 'Birinci Sınıf zaman çizgisi',
-      deadpool: 'Deadpool'
+      deadpool: 'Deadpool',
+      originalCrew: 'Orijinal mürettebat',
+      nextGeneration: 'Yeni Nesil',
+      kelvin: 'Kelvin zaman çizgisi (2009–2016)',
+      monsterverse: 'MonsterVerse',
+      toho: 'Toho’nun Japon filmleri',
+      wholeBible: 'Kutsal Kitap’ın tamamı',
+      oldTestament: 'Eski Ahit',
+      newTestament: 'Yeni Ahit'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: 'X-Men',
         description: 'Charles Xavier’in mutantları iki zaman çizgisinde; Wolverine, Deadpool ve animasyon dizisi de burada.'
-      }
+      },
+      'transformers': { name: 'Transformers', description: 'Autobotlar ile Decepticonlar: Cybertron ve Bumblebee’den Michael Bay filmlerine, hikâye sırasıyla.' },
+      'las-cronicas-de-narnia': { name: 'Narnia Günlükleri', description: 'Pevensie kardeşler gardıroptan Aslan’ın dünyasına geçiyor; üç macera.' },
+      'la-era-de-hielo': { name: 'Buz Devri', description: 'Manny, Sid, Diego ve Scrat buz erimelerine, dinozorlara ve meteorlara karşı hayatta kalıyor.' },
+      'una-pareja-explosiva': { name: 'Bitirim İkili', description: 'Dedektif Carter ve Müfettiş Lee, Los Angeles’tan Hong Kong ve Paris’e davalar çözüyor.' },
+      'que-paso-ayer': { name: 'Felekten Bir Gece', description: 'Üç arkadaş, kimsenin hatırlamadığı çılgın geceleri Las Vegas’tan Bangkok’a kadar yeniden kuruyor.' },
+      'shrek': { name: 'Shrek', description: 'En ünlü dev Shrek, Eşek, Fiona ve kendi filmleriyle Çizmeli Kedi.' },
+      'mad-max': { name: 'Mad Max', description: 'Max Rockatansky ve Furiosa kıyamet sonrası çölde hayatta kalıyor; Furiosa, Fury Road’dan önce.' },
+      'jumanji': { name: 'Jumanji', description: 'Canlanan oyun: orijinal tahtadan video oyunu ormanına.' },
+      'bourne': { name: 'Bourne', description: 'Jason Bourne hafızasını geri kazanıp CIA’in gizli programlarını ortaya çıkarıyor; Bourne Efsanesi de dahil.' },
+      'james-bond': { name: 'James Bond', description: 'Sean Connery’den Daniel Craig’e tüm 007 görevleri.' },
+      'star-trek': { name: 'Star Trek', description: 'Orijinal mürettebat, Yeni Nesil ve Kelvin zaman çizgisi beyazperdede.' },
+      'godzilla': { name: 'Godzilla', description: 'Godzilla ve Kong’un MonsterVerse’ü ve Monarch dizisi, Toho’nun Japon klasikleriyle birlikte.' },
+      'el-senor-de-los-anillos': { name: 'Yüzüklerin Efendisi', description: 'Hikâye sırasıyla Orta Dünya: Güç Yüzükleri, Hobbit ve Tek Yüzük üçlemesi.' },
+      'crepusculo': { name: 'Alacakaranlık', description: 'Bella, Edward ve Jacob vampirler ile kurt adamlar arasında, Forks’tan Şafak Vakti’ne.' },
+      'avatar': { name: 'Avatar', description: 'Jake Sully ve Na’viler, James Cameron’ın destanında Pandora’yı savunuyor.' },
+      'los-juegos-del-hambre': { name: 'Açlık Oyunları', description: 'Katniss Capitol’e meydan okuyor; Snow ve Haymitch öncül filmleriyle.' },
+      'la-biblia': { name: 'Kutsal Kitap', description: 'Kutsal Kitap’ın öyküleri sırasıyla: Yaratılış, Musa ve Kral Davut’tan İsa’nın yaşamına, ölümüne, dirilişine ve ilk havarilere.' }
     }
   },
   auth: {

@@ -18,6 +18,10 @@ export default {
     loading: 'Memuat saga…',
     all: 'Semua saga',
     none: 'Tidak ada saga yang terlihat dengan pengaturanmu saat ini.',
+    noResults: 'Tidak ada saga yang cocok dengan pencarian Anda.',
+    searchPlaceholder: 'Cari saga atau film…',
+    searchLabel: 'Cari saga',
+    searchClear: 'Hapus pencarian',
     missing: 'Saga ini tidak tersedia.',
     order: 'Urutan tonton',
     release: 'Urutan rilis',
@@ -75,7 +79,15 @@ export default {
       skywalker: 'Saga Skywalker (Episode I–IX)',
       xmenOriginal: 'Linimasa orisinal',
       xmenFirstClass: 'Linimasa First Class',
-      deadpool: 'Deadpool'
+      deadpool: 'Deadpool',
+      originalCrew: 'Kru asli',
+      nextGeneration: 'The Next Generation',
+      kelvin: 'Linimasa Kelvin (2009–2016)',
+      monsterverse: 'MonsterVerse',
+      toho: 'Film Jepang Toho',
+      wholeBible: 'Seluruh Alkitab',
+      oldTestament: 'Perjanjian Lama',
+      newTestament: 'Perjanjian Baru'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: 'X-Men',
         description: 'Para mutan Charles Xavier di dua linimasa, plus Wolverine, Deadpool, dan serial animasinya.'
-      }
+      },
+      'transformers': { name: 'Transformers', description: 'Autobot melawan Decepticon, dari Cybertron dan Bumblebee hingga film-film Michael Bay, sesuai urutan cerita.' },
+      'las-cronicas-de-narnia': { name: 'The Chronicles of Narnia', description: 'Pevensie bersaudara melewati lemari menuju dunia Aslan dalam tiga petualangan.' },
+      'la-era-de-hielo': { name: 'Ice Age', description: 'Manny, Sid, Diego, dan Scrat bertahan dari pencairan es, dinosaurus, dan meteor.' },
+      'una-pareja-explosiva': { name: 'Rush Hour', description: 'Detektif Carter dan Inspektur Lee memecahkan kasus dari Los Angeles hingga Hong Kong dan Paris.' },
+      'que-paso-ayer': { name: 'The Hangover', description: 'Tiga sahabat merangkai kembali malam pesta yang tak diingat siapa pun, dari Las Vegas hingga Bangkok.' },
+      'shrek': { name: 'Shrek', description: 'Raksasa paling terkenal, Donkey, Fiona, dan Puss in Boots dengan film-filmnya sendiri.' },
+      'mad-max': { name: 'Mad Max', description: 'Max Rockatansky dan Furiosa bertahan di gurun pascakiamat; Furiosa sebelum Fury Road.' },
+      'jumanji': { name: 'Jumanji', description: 'Permainan yang menjadi nyata, dari papan asli hingga hutan video game.' },
+      'bourne': { name: 'Bourne', description: 'Jason Bourne memulihkan ingatannya dan membongkar program rahasia CIA, ditambah The Bourne Legacy.' },
+      'james-bond': { name: 'James Bond', description: 'Semua misi agen 007, dari Sean Connery hingga Daniel Craig.' },
+      'star-trek': { name: 'Star Trek', description: 'Kru asli, The Next Generation, dan linimasa Kelvin di layar lebar.' },
+      'godzilla': { name: 'Godzilla', description: 'MonsterVerse Godzilla dan Kong dengan serial Monarch, bersama film klasik Jepang dari Toho.' },
+      'el-senor-de-los-anillos': { name: 'The Lord of the Rings', description: 'Dunia Tengah sesuai urutan cerita: The Rings of Power, The Hobbit, dan trilogi Cincin Utama.' },
+      'crepusculo': { name: 'Twilight', description: 'Bella, Edward, dan Jacob di antara vampir dan manusia serigala, dari Forks hingga Breaking Dawn.' },
+      'avatar': { name: 'Avatar', description: 'Jake Sully dan bangsa Na’vi mempertahankan Pandora dalam saga James Cameron.' },
+      'los-juegos-del-hambre': { name: 'The Hunger Games', description: 'Katniss melawan Capitol, ditambah prekuel tentang Snow dan Haymitch.' },
+      'la-biblia': { name: 'Alkitab', description: 'Kisah-kisah Alkitab secara berurutan: dari Penciptaan, Musa, dan Raja Daud hingga kehidupan, kematian, dan kebangkitan Yesus serta para rasul pertama.' }
     }
   },
   auth: {

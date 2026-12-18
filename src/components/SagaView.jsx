@@ -1,8 +1,9 @@
-import { ArrowLeft, Play } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Play, Search, X } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { isUpcoming } from '../lib/release';
 import { pathFor } from '../lib/routes';
-import { SAGAS, filterSagaEntries, sagaCover, sagaEntries, sagaFilterOptions, sagaImage, visibleSagaTitles } from '../lib/sagas';
+import { SAGAS, filterSagaEntries, sagaCover, sagaEntries, sagaFilterOptions, sagaImage, sagaMatches, visibleSagaTitles } from '../lib/sagas';
 import { useTvMode } from '../lib/tvMode';
 import { ResponsiveBanner } from './AdPanel';
 import AnimatedList from './AnimatedList';
@@ -57,7 +58,8 @@ function PosterWall({ cards }) {
 }
 
 function Gallery({ cards, onSaga, t, missing }) {
-  const items = cards.map(({ saga, ids, art }) => ({
+  const [query, setQuery] = useState('');
+  const items = cards.filter(({ saga, ids }) => sagaMatches(t(`sagas.entries.${saga.slug}.name`), ids, query)).map(({ saga, ids, art }) => ({
     id: saga.slug,
     url: pathFor({ name: 'sagas', slug: saga.slug }),
     title: t(`sagas.entries.${saga.slug}.name`),
@@ -73,6 +75,23 @@ function Gallery({ cards, onSaga, t, missing }) {
         <div className="sagas__banner-copy">
           <h1>{t('sagas.title')}</h1>
           <p>{t('sagas.intro')}</p>
+          <form className="sagas__search" role="search" onSubmit={event => event.preventDefault()}>
+            <Search size={18} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder={t('sagas.searchPlaceholder')}
+              aria-label={t('sagas.searchLabel')}
+              enterKeyHint="search"
+              autoComplete="off"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery('')} aria-label={t('sagas.searchClear')}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            )}
+          </form>
         </div>
       </header>
       {missing && <p className="sagas__notice" role="status">{t('sagas.missing')}</p>}
@@ -88,7 +107,7 @@ function Gallery({ cards, onSaga, t, missing }) {
           adEvery={10}
           onNavigate={item => onSaga(item.id)}
         />
-      ) : <p className="sagas__notice">{t('sagas.none')}</p>}
+      ) : <p className="sagas__notice">{t(query.trim() ? 'sagas.noResults' : 'sagas.none')}</p>}
     </main>
   );
 }

@@ -18,6 +18,10 @@ export default {
     loading: 'Loading sagas…',
     all: 'All sagas',
     none: 'No sagas are visible with your current settings.',
+    noResults: 'No sagas match your search.',
+    searchPlaceholder: 'Search a saga or movie…',
+    searchLabel: 'Search sagas',
+    searchClear: 'Clear search',
     missing: 'This saga is unavailable.',
     order: 'Watch order',
     release: 'Release order',
@@ -68,7 +72,15 @@ export default {
       skywalker: 'Skywalker Saga (Episodes I–IX)',
       xmenOriginal: 'Original timeline',
       xmenFirstClass: 'First Class timeline',
-      deadpool: 'Deadpool'
+      deadpool: 'Deadpool',
+      originalCrew: 'Original crew',
+      nextGeneration: 'The Next Generation',
+      kelvin: 'Kelvin timeline (2009–2016)',
+      monsterverse: 'MonsterVerse',
+      toho: 'Toho’s Japanese films',
+      wholeBible: 'The whole Bible',
+      oldTestament: 'Old Testament',
+      newTestament: 'New Testament'
     },
     entries: {
       dune: { name: 'Dune', description: 'Rival houses, prophecies, and the fate of Arrakis across three adaptations.' },
@@ -90,7 +102,24 @@ export default {
       'rapido-y-furioso': { name: 'Fast & Furious', description: 'Dom Toretto and his family, from street racing to missions around the world, in story order.' },
       'star-wars': { name: 'Star Wars', description: 'The Skywalker Saga and the whole galaxy: movies and series ordered from the High Republic to the First Order.' },
       'matrix': { name: 'The Matrix', description: 'Neo, Trinity, and Morpheus against the machines, plus the animated shorts of The Animatrix.' },
-      'x-men': { name: 'X-Men', description: 'Charles Xavier’s mutants across both timelines, plus Wolverine, Deadpool, and the animated series.' }
+      'x-men': { name: 'X-Men', description: 'Charles Xavier’s mutants across both timelines, plus Wolverine, Deadpool, and the animated series.' },
+      'transformers': { name: 'Transformers', description: 'Autobots versus Decepticons, from Cybertron and Bumblebee to the Michael Bay films, in story order.' },
+      'las-cronicas-de-narnia': { name: 'The Chronicles of Narnia', description: 'The Pevensie siblings step through the wardrobe into Aslan’s world across three adventures.' },
+      'la-era-de-hielo': { name: 'Ice Age', description: 'Manny, Sid, Diego, and Scrat survive meltdowns, dinosaurs, and meteors.' },
+      'una-pareja-explosiva': { name: 'Rush Hour', description: 'Detective Carter and Inspector Lee crack cases from Los Angeles to Hong Kong and Paris.' },
+      'que-paso-ayer': { name: 'The Hangover', description: 'Three friends piece together wild nights nobody remembers, from Las Vegas to Bangkok.' },
+      'shrek': { name: 'Shrek', description: 'The most famous ogre, Donkey, Fiona, and Puss in Boots, including his own films.' },
+      'mad-max': { name: 'Mad Max', description: 'Max Rockatansky and Furiosa survive a post-apocalyptic wasteland, with Furiosa before Fury Road.' },
+      'jumanji': { name: 'Jumanji', description: 'The game that comes to life, from the original board to the video game jungle.' },
+      'bourne': { name: 'Bourne', description: 'Jason Bourne recovers his memory and uncovers the CIA’s secret programs, plus The Bourne Legacy.' },
+      'james-bond': { name: 'James Bond', description: 'Every 007 mission, from Sean Connery to Daniel Craig.' },
+      'star-trek': { name: 'Star Trek', description: 'The original crew, The Next Generation, and the Kelvin timeline on the big screen.' },
+      'godzilla': { name: 'Godzilla', description: 'Godzilla and Kong’s MonsterVerse with the Monarch series, alongside Toho’s Japanese classics.' },
+      'el-senor-de-los-anillos': { name: 'The Lord of the Rings', description: 'Middle-earth in story order: The Rings of Power, The Hobbit, and the One Ring trilogy.' },
+      'crepusculo': { name: 'Twilight', description: 'Bella, Edward, and Jacob between vampires and werewolves, from Forks to Breaking Dawn.' },
+      'avatar': { name: 'Avatar', description: 'Jake Sully and the Na’vi defend Pandora in James Cameron’s saga.' },
+      'los-juegos-del-hambre': { name: 'The Hunger Games', description: 'Katniss defies the Capitol, plus the Snow and Haymitch prequels.' },
+      'la-biblia': { name: 'The Bible', description: 'The stories of the Bible in order: from Creation, Moses, and King David to the life, death, and resurrection of Jesus and the first apostles.' }
     }
   },
   auth: {

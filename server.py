@@ -619,6 +619,8 @@ def _title_certification(mid, media) -> dict:
 
 
 def _rating_ok(mid, media) -> bool:
+    if parental_allowed(mid, media):
+        return True
     return not _mature_certifications(_title_certification(mid, media))
 
 
@@ -652,6 +654,8 @@ def _parental_rating_prune(items, enabled=True, limit=24):
 
 def _parental_blocked(item):
     if not isinstance(item, dict):
+        return False
+    if parental_allowed(item.get("id"), item.get("media")):
         return False
     if item.get("adult"):
         return True
@@ -1641,8 +1645,30 @@ def _mature_certification(cert: str) -> bool:
     return bool(numeric and int(numeric.group(1)) >= 18)
 
 
+_PARENTAL_ALLOW: dict = {}
+
+
+def parental_allowed(mid, media) -> bool:
+    """Títulos que el control parental nunca oculta (la saga La Biblia).
+
+    La lista la comparte el frontend: src/lib/parentalAllow.json.
+    """
+    if not _PARENTAL_ALLOW:
+        try:
+            raw = json.loads((ROOT / "src" / "lib" / "parentalAllow.json").read_text(encoding="utf-8"))
+            _PARENTAL_ALLOW.update({k: {int(i) for i in raw.get(k, [])} for k in ("movie", "tv")})
+        except (OSError, ValueError, TypeError):
+            _PARENTAL_ALLOW.update({"movie": set(), "tv": set()})
+    try:
+        return int(mid) in _PARENTAL_ALLOW["tv" if media == "tv" else "movie"]
+    except (TypeError, ValueError):
+        return False
+
+
 def title_restricted(mid, media) -> bool:
     """Chequeo ligero (1 llamada) antes de resolver un stream con parental on."""
+    if parental_allowed(mid, media):
+        return False
     base = "tv" if media == "tv" else "movie"
     extra = "release_dates" if base == "movie" else "content_ratings"
     data = tmdb(f"{base}/{mid}", append_to_response=extra)
@@ -1803,6 +1829,52 @@ def _seo_title_meta(media: str, slug: str):
     return None
 
 
+_SAGA_NAMES: dict = {}
+_SAGA_ENTRY_RE = re.compile(
+    r"^\s+'?([a-z0-9-]+)'?: \{ name: '((?:[^'\\]|\\.)*)', description: '((?:[^'\\]|\\.)*)' \}", re.M
+)
+
+
+def _saga_names() -> dict:
+    """{slug: (nombre, descripción)} de las sagas, leído de los textos en español.
+
+    Las sagas viven en el frontend (src/lib/sagas.js). Si src/ no está (imagen
+    Docker solo con dist/), queda vacío y se usa el slug como nombre.
+    """
+    if not _SAGA_NAMES:
+        try:
+            text = (ROOT / "src" / "i18n" / "locales" / "es.js").read_text(encoding="utf-8")
+            block = text[text.index("  sagas: {"):]
+            block = block[block.index("    entries: {"):block.index("\n  },")]
+            for slug, name, desc in _SAGA_ENTRY_RE.findall(block):
+                _SAGA_NAMES[slug] = (name.replace("\\'", "'"), desc.replace("\\'", "'"))
+        except (OSError, ValueError):
+            pass
+    return _SAGA_NAMES
+
+
+def _saga_seo(parts, base) -> dict:
+    """/sagas y /sagas/<slug>. Antes caían en la búsqueda de películas: /sagas/dune
+    se indexaba como «Dűne (2020)» y /sagas/la-biblia como «La biblia negra»."""
+    if len(parts) == 1:
+        base.update({
+            "title": f"Sagas completas en orden — {SITE_NAME}",
+            "description": "Las grandes sagas del cine y la televisión con todas sus películas y series, "
+                           "en orden de estreno o cronológico.",
+            "canonical": f"{SITE_URL}/sagas",
+        })
+        return base
+    slug = _slugify(parts[1])
+    names = _saga_names()
+    base["canonical"] = f"{SITE_URL}/sagas/{slug}"
+    if names and slug not in names:
+        base["robots"] = "noindex, follow"
+    name, desc = names.get(slug) or (slug.replace("-", " ").capitalize(), "")
+    base["title"] = f"{name}: todas las películas y series en orden — {SITE_NAME}"
+    base["description"] = desc or f"La saga {name} completa en Kinora, en orden de estreno o cronológico."
+    return base
+
+
 def _seo_for_path(path: str) -> dict:
     """Devuelve {title, description, robots, canonical, image, jsonld} para la ruta."""
     clean = "/" + path.strip("/")
@@ -1824,6 +1896,8 @@ def _seo_for_path(path: str) -> dict:
     first = _slugify(parts[0])
     if first in _TV_WORDS:
         return _tv_seo(parts, base)
+    if first == "sagas":
+        return _saga_seo(parts, base)
     if first in _NOINDEX_PREFIX:
         base["robots"] = "noindex, follow"
         base["canonical"] = f"{SITE_URL}/{parts[0]}"
@@ -2098,7 +2172,9 @@ def _build_sitemap_entries():
 
 def _sitemap_xml(entries) -> bytes:
     esc = lambda value: html_lib.escape(str(value), quote=True)
-    static = [("/", "hourly", "1.0"), ("/peliculas", "daily", "0.8"), ("/series", "daily", "0.8"), ("/tv", "daily", "0.7")]
+    static = [("/", "hourly", "1.0"), ("/peliculas", "daily", "0.8"), ("/series", "daily", "0.8"), ("/tv", "daily", "0.7"),
+              ("/sagas", "weekly", "0.7")]
+    static += [(f"/sagas/{slug}", "monthly", "0.6") for slug in _saga_names()]
     rows = [
         f"<url><loc>{esc(SITE_URL + loc)}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
         for loc, freq, prio in static

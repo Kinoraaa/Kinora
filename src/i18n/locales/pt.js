@@ -18,6 +18,10 @@ export default {
     loading: 'Carregando sagas…',
     all: 'Todas as sagas',
     none: 'Nenhuma saga está visível com suas configurações atuais.',
+    noResults: 'Nenhuma saga corresponde à sua busca.',
+    searchPlaceholder: 'Busque uma saga ou filme…',
+    searchLabel: 'Buscar sagas',
+    searchClear: 'Limpar busca',
     missing: 'Esta saga não está disponível.',
     order: 'Ordem para assistir',
     release: 'Ordem de lançamento',
@@ -75,7 +79,15 @@ export default {
       skywalker: 'Saga Skywalker (episódios I–IX)',
       xmenOriginal: 'Linha do tempo original',
       xmenFirstClass: 'Linha do tempo de Primeira Classe',
-      deadpool: 'Deadpool'
+      deadpool: 'Deadpool',
+      originalCrew: 'Tripulação original',
+      nextGeneration: 'A Nova Geração',
+      kelvin: 'Linha do tempo Kelvin (2009–2016)',
+      monsterverse: 'MonsterVerse',
+      toho: 'Filmes japoneses da Toho',
+      wholeBible: 'A Bíblia inteira',
+      oldTestament: 'Antigo Testamento',
+      newTestament: 'Novo Testamento'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: 'X-Men',
         description: 'Os mutantes de Charles Xavier nas duas linhas do tempo, com Wolverine, Deadpool e a série animada.'
-      }
+      },
+      'transformers': { name: 'Transformers', description: 'Autobots contra Decepticons, de Cybertron e Bumblebee aos filmes de Michael Bay, em ordem cronológica.' },
+      'las-cronicas-de-narnia': { name: 'As Crônicas de Nárnia', description: 'Os irmãos Pevensie atravessam o guarda-roupa até o mundo de Aslam em três aventuras.' },
+      'la-era-de-hielo': { name: 'A Era do Gelo', description: 'Manny, Sid, Diego e Scrat sobrevivem a degelos, dinossauros e meteoros.' },
+      'una-pareja-explosiva': { name: 'A Hora do Rush', description: 'O detetive Carter e o inspetor Lee resolvem casos de Los Angeles a Hong Kong e Paris.' },
+      'que-paso-ayer': { name: 'Se Beber, Não Case!', description: 'Três amigos tentam reconstruir noitadas que ninguém lembra, de Las Vegas a Bangkok.' },
+      'shrek': { name: 'Shrek', description: 'O ogro mais famoso, Burro, Fiona e o Gato de Botas, com seus próprios filmes.' },
+      'mad-max': { name: 'Mad Max', description: 'Max Rockatansky e Furiosa sobrevivem em um deserto pós-apocalíptico, com Furiosa antes de Estrada da Fúria.' },
+      'jumanji': { name: 'Jumanji', description: 'O jogo que ganha vida, do tabuleiro original à selva dos videogames.' },
+      'bourne': { name: 'Bourne', description: 'Jason Bourne recupera a memória e descobre os programas secretos da CIA, com O Legado Bourne.' },
+      'james-bond': { name: 'James Bond', description: 'Todas as missões do agente 007, de Sean Connery a Daniel Craig.' },
+      'star-trek': { name: 'Star Trek', description: 'A tripulação original, A Nova Geração e a linha do tempo Kelvin no cinema.' },
+      'godzilla': { name: 'Godzilla', description: 'O MonsterVerse de Godzilla e Kong com a série Monarch, ao lado dos clássicos japoneses da Toho.' },
+      'el-senor-de-los-anillos': { name: 'O Senhor dos Anéis', description: 'A Terra-média em ordem cronológica: Os Anéis de Poder, O Hobbit e a trilogia do Um Anel.' },
+      'crepusculo': { name: 'Crepúsculo', description: 'Bella, Edward e Jacob entre vampiros e lobisomens, de Forks a Amanhecer.' },
+      'avatar': { name: 'Avatar', description: 'Jake Sully e os Na’vi defendem Pandora na saga de James Cameron.' },
+      'los-juegos-del-hambre': { name: 'Jogos Vorazes', description: 'Katniss desafia a Capital, com as prequelas de Snow e de Haymitch.' },
+      'la-biblia': { name: 'A Bíblia', description: 'As histórias da Bíblia em ordem: da Criação, Moisés e o rei Davi à vida, morte e ressurreição de Jesus e aos primeiros apóstolos.' }
     }
   },
   auth: {

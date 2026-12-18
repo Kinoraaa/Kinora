@@ -18,6 +18,10 @@ export default {
     loading: '사가 불러오는 중…',
     all: '모든 사가',
     none: '현재 설정으로는 표시할 사가가 없습니다.',
+    noResults: '검색과 일치하는 시리즈가 없습니다.',
+    searchPlaceholder: '시리즈나 영화를 검색…',
+    searchLabel: '시리즈 검색',
+    searchClear: '검색 지우기',
     missing: '이 사가는 이용할 수 없습니다.',
     order: '시청 순서',
     release: '개봉 순서',
@@ -75,7 +79,15 @@ export default {
       skywalker: '스카이워커 사가(에피소드 I–IX)',
       xmenOriginal: '오리지널 타임라인',
       xmenFirstClass: '퍼스트 클래스 타임라인',
-      deadpool: '데드풀'
+      deadpool: '데드풀',
+      originalCrew: '오리지널 승무원',
+      nextGeneration: '넥스트 제너레이션',
+      kelvin: '켈빈 타임라인 (2009–2016)',
+      monsterverse: '몬스터버스',
+      toho: '도호 일본 영화',
+      wholeBible: '성경 전체',
+      oldTestament: '구약',
+      newTestament: '신약'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: '엑스맨',
         description: '두 타임라인에 걸친 찰스 자비에의 뮤턴트들. 울버린, 데드풀, 애니메이션 시리즈도 함께.'
-      }
+      },
+      'transformers': { name: '트랜스포머', description: '오토봇 대 디셉티콘. 사이버트론과 범블비부터 마이클 베이 영화까지 이야기 순서로.' },
+      'las-cronicas-de-narnia': { name: '나니아 연대기', description: '페번시 남매가 옷장을 지나 아슬란의 세계로 떠나는 세 번의 모험.' },
+      'la-era-de-hielo': { name: '아이스 에이지', description: '매니, 시드, 디에고, 스크랫이 해빙, 공룡, 운석에서 살아남는다.' },
+      'una-pareja-explosiva': { name: '러시 아워', description: '카터 형사와 리 경감이 LA에서 홍콩, 파리까지 사건을 해결한다.' },
+      'que-paso-ayer': { name: '행오버', description: '아무도 기억하지 못하는 밤을 세 친구가 되짚는다. 라스베이거스에서 방콕까지.' },
+      'shrek': { name: '슈렉', description: '가장 유명한 괴물 슈렉, 동키, 피오나, 그리고 장화 신은 고양이의 단독 영화까지.' },
+      'mad-max': { name: '매드 맥스', description: '맥스와 퓨리오사가 종말 이후의 황무지에서 살아남는다. 퓨리오사는 분노의 도로보다 앞선 이야기.' },
+      'jumanji': { name: '쥬만지', description: '현실이 되는 게임. 원조 보드게임부터 비디오게임 정글까지.' },
+      'bourne': { name: '본 시리즈', description: '기억을 되찾은 제이슨 본이 CIA의 비밀 프로그램을 파헤친다. 본 레거시 포함.' },
+      'james-bond': { name: '제임스 본드', description: '숀 코너리부터 다니엘 크레이그까지 007의 모든 임무.' },
+      'star-trek': { name: '스타트렉', description: '오리지널 승무원, 넥스트 제너레이션, 켈빈 타임라인 극장판.' },
+      'godzilla': { name: '고질라', description: '고질라와 콩의 몬스터버스와 드라마 모나크, 그리고 도호의 일본 고전.' },
+      'el-senor-de-los-anillos': { name: '반지의 제왕', description: '이야기 순서로 보는 중간계: 힘의 반지, 호빗, 그리고 절대반지 3부작.' },
+      'crepusculo': { name: '트와일라잇', description: '뱀파이어와 늑대인간 사이의 벨라, 에드워드, 제이콥. 포크스에서 브레이킹 던까지.' },
+      'avatar': { name: '아바타', description: '제임스 카메론의 사가에서 제이크 설리와 나비족이 판도라를 지킨다.' },
+      'los-juegos-del-hambre': { name: '헝거 게임', description: '캐피톨에 맞서는 캣니스. 스노우와 헤이미치의 프리퀄까지.' },
+      'la-biblia': { name: '성경', description: '천지창조, 모세, 다윗 왕부터 예수의 생애와 죽음과 부활, 그리고 첫 사도들까지 성경 이야기를 순서대로.' }
     }
   },
   auth: {

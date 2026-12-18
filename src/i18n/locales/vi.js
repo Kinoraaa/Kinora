@@ -18,6 +18,10 @@ export default {
     loading: 'Đang tải loạt phim…',
     all: 'Tất cả loạt phim',
     none: 'Không có loạt phim nào hiển thị với cài đặt hiện tại của bạn.',
+    noResults: 'Không có loạt phim nào khớp với tìm kiếm.',
+    searchPlaceholder: 'Tìm loạt phim hoặc phim…',
+    searchLabel: 'Tìm loạt phim',
+    searchClear: 'Xóa tìm kiếm',
     missing: 'Loạt phim này không khả dụng.',
     order: 'Thứ tự xem',
     release: 'Thứ tự ra mắt',
@@ -75,7 +79,15 @@ export default {
       skywalker: 'Saga Skywalker (Tập I–IX)',
       xmenOriginal: 'Dòng thời gian gốc',
       xmenFirstClass: 'Dòng thời gian Thế hệ thứ nhất',
-      deadpool: 'Deadpool'
+      deadpool: 'Deadpool',
+      originalCrew: 'Phi hành đoàn gốc',
+      nextGeneration: 'The Next Generation',
+      kelvin: 'Dòng thời gian Kelvin (2009–2016)',
+      monsterverse: 'MonsterVerse',
+      toho: 'Phim Nhật Bản của Toho',
+      wholeBible: 'Toàn bộ Kinh Thánh',
+      oldTestament: 'Cựu Ước',
+      newTestament: 'Tân Ước'
     },
     entries: {
       dune: {
@@ -157,7 +169,24 @@ export default {
       'x-men': {
         name: 'Dị nhân',
         description: 'Các dị nhân của Charles Xavier qua hai dòng thời gian, kèm Wolverine, Deadpool và loạt phim hoạt hình.'
-      }
+      },
+      'transformers': { name: 'Transformers', description: 'Autobot đối đầu Decepticon, từ Cybertron và Bumblebee đến các phim của Michael Bay, theo thứ tự câu chuyện.' },
+      'las-cronicas-de-narnia': { name: 'Biên Niên Sử Narnia', description: 'Anh em nhà Pevensie bước qua tủ quần áo đến thế giới của Aslan trong ba cuộc phiêu lưu.' },
+      'la-era-de-hielo': { name: 'Kỷ Băng Hà', description: 'Manny, Sid, Diego và Scrat sống sót qua băng tan, khủng long và thiên thạch.' },
+      'una-pareja-explosiva': { name: 'Giờ Cao Điểm', description: 'Thám tử Carter và thanh tra Lee phá án từ Los Angeles đến Hồng Kông và Paris.' },
+      'que-paso-ayer': { name: 'The Hangover', description: 'Ba người bạn chắp nối những đêm tiệc không ai nhớ nổi, từ Las Vegas đến Bangkok.' },
+      'shrek': { name: 'Shrek', description: 'Gã chằn tinh nổi tiếng nhất, Lừa, Fiona và Mèo đi hia với các phim riêng.' },
+      'mad-max': { name: 'Mad Max', description: 'Max Rockatansky và Furiosa sinh tồn giữa hoang mạc hậu tận thế; Furiosa trước Con đường tử thần.' },
+      'jumanji': { name: 'Jumanji', description: 'Trò chơi sống dậy, từ bàn cờ gốc đến khu rừng trò chơi điện tử.' },
+      'bourne': { name: 'Bourne', description: 'Jason Bourne lấy lại trí nhớ và phơi bày các chương trình bí mật của CIA, kèm The Bourne Legacy.' },
+      'james-bond': { name: 'James Bond', description: 'Mọi nhiệm vụ của điệp viên 007, từ Sean Connery đến Daniel Craig.' },
+      'star-trek': { name: 'Star Trek', description: 'Phi hành đoàn gốc, The Next Generation và dòng thời gian Kelvin trên màn ảnh rộng.' },
+      'godzilla': { name: 'Godzilla', description: 'Vũ trụ quái vật của Godzilla và Kong cùng loạt phim Monarch, bên cạnh các phim kinh điển Nhật Bản của Toho.' },
+      'el-senor-de-los-anillos': { name: 'Chúa Tể Những Chiếc Nhẫn', description: 'Trung Địa theo thứ tự câu chuyện: Những Chiếc Nhẫn Quyền Năng, Người Hobbit và bộ ba Nhẫn Chúa.' },
+      'crepusculo': { name: 'Chạng Vạng', description: 'Bella, Edward và Jacob giữa ma cà rồng và người sói, từ Forks đến Hừng Đông.' },
+      'avatar': { name: 'Avatar', description: 'Jake Sully và người Na’vi bảo vệ Pandora trong loạt phim của James Cameron.' },
+      'los-juegos-del-hambre': { name: 'Đấu Trường Sinh Tử', description: 'Katniss thách thức Capitol, cùng các phần tiền truyện về Snow và Haymitch.' },
+      'la-biblia': { name: 'Kinh Thánh', description: 'Các câu chuyện Kinh Thánh theo thứ tự: từ Sáng Thế, Môi-se và vua Đa-vít đến cuộc đời, cái chết, sự phục sinh của Chúa Giê-su và các tông đồ đầu tiên.' }
     }
   },
   auth: {
