@@ -53,6 +53,9 @@ _PREFETCH_PROVIDER_POOL = ThreadPoolExecutor(
 # salvo que se pidan con STREAM_EXPERIMENTAL_PROVIDERS.
 _EXPERIMENTAL_PROVIDERS = {"cinejoy", "yapgrid", "vidfast", "vidlink", "aether", "vidapi", "videasy"}
 _LEGACY_BACKUPS = {"unlimplay", "playlatinsrc", "vidsrc", "ythd", "hnembed", "twoembed"}
+# Responden desde una IP residencial pero no desde la VM (dic-2026): siempre al
+# final de la cadena, aunque el ranking los vea sanos en otra red.
+_LAST_RESORT = ("playlatinsrc", "vixsrc")
 _VIDSRC_FAMILY = frozenset({"vidsrc", "ythd", "hnembed", "twoembed"})
 
 
@@ -128,9 +131,8 @@ def _en_chain() -> List[str]:
         "lookmovie",
         # `videasy` y `aether` salen de la cadena (2026-12): Cloudflare/429 desde
         # la VM, solo gastaban tiempo. Siguen registrados por si vuelven.
-        # `vixsrc` también queda fuera (2026-12): 403 desde la VM y desde WARP y
-        # sus playlists viven en vixsrc.to. Sigue registrado por si se usa un
-        # dominio custom de VixSrc.
+        # `vixsrc` da 403 desde la VM y desde WARP: va al final de la cadena
+        # (_LAST_RESORT) porque desde una IP residencial sí responde.
         "vidapi",
         "vidmoly",
         "vpn84",
@@ -146,6 +148,9 @@ def _en_chain() -> List[str]:
         # MegaPlay (megaplay.buzz): anime EN sub/dub, por MyAnimeList; al final
         # porque solo aporta en anime.
         "megaplay",
+        # Responde desde una IP residencial pero no desde la VM (403): en
+        # ejecución `_LAST_RESORT` lo deja detrás de todos.
+        "vixsrc",
         # Cine clásico subido a OK.ru: último recurso, solo películas.
         "okru",
     ]
@@ -196,7 +201,8 @@ def _es_es_chain() -> List[str]:
 
 def _sub_chain() -> List[str]:
     """Subtitulado / multi: cuevana / tioplus / vidsrc / twoembed."""
-    return ["seriesmetro", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "doramasyt"]
+    # embed69 trae su propio grupo SUB (audio original + subtítulos en español).
+    return ["seriesmetro", "embed69", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "doramasyt"]
 
 
 def _de_chain() -> List[str]:
@@ -762,7 +768,8 @@ def _ranked_chain(chain: List[str]) -> List[str]:
         priority = (wins + 1.0) / (total + 2.0) if total >= _RANK_MIN_SAMPLES else 0.0
         primary.append((name, priority))
     primary.sort(key=lambda item: -item[1])
-    return pinned + [name for name, _ in primary] + backup
+    ordered = pinned + [name for name, _ in primary] + backup
+    return [name for name in ordered if name not in _LAST_RESORT] + [n for n in _LAST_RESORT if n in ordered]
 
 
 def _lang_mismatch(pname: Optional[str], lang: str) -> bool:

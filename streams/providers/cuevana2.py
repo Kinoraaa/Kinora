@@ -62,7 +62,9 @@ def _hoster_url(html):
 def _players(entry, lang):
     groups = (entry or {}).get("players") or {}
     found = []
-    for group in _GROUPS.get(lang, _GROUPS["es-MX"]):
+    # Idioma sin grupo propio (fr/de/pt…): nada. Antes caía al latino y
+    # servía audio en español a quien pedía otro idioma.
+    for group in _GROUPS.get(lang, ()):
         found.extend(p for p in groups.get(group) or [] if isinstance(p, dict) and p.get("result"))
 
     def rank(player):

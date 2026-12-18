@@ -68,6 +68,12 @@ class Cuevana2Tests(TestCase):
             self.assertEqual(prov.resolve_tv("999", 1, 1)["error"], "not_in_catalog")
         finally:
             cancel.audio_language.reset(token)
+        # Francés no tiene grupo: no debe caer al latino ni al castellano.
+        token = cancel.audio_language.set("fr")
+        try:
+            self.assertEqual(prov.resolve_tv("343835", 1, 1)["error"], "cuevana2_no_lang")
+        finally:
+            cancel.audio_language.reset(token)
 
     def test_hoster_url_skips_trackers_and_own_domain(self):
         html = ('<a href="https://player.cuevana2.lat/e/x"></a>'
@@ -91,5 +97,13 @@ class SmartPelisFallbackTests(TestCase):
         try:
             with patch.object(smartpelis, "details", return_value={"original_language": "en"}):
                 self.assertEqual(prov.resolve_tv("1", 1, 1)["error"], "smartpelis_latino_only")
+        finally:
+            cancel.audio_language.reset(token)
+
+    def test_other_languages_get_nothing(self):
+        prov = smartpelis.SmartPelisProvider()
+        token = cancel.audio_language.set("de")
+        try:
+            self.assertEqual(prov.resolve_tv("1", 1, 1)["error"], "smartpelis_latino_only")
         finally:
             cancel.audio_language.reset(token)

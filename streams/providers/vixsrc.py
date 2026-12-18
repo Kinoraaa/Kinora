@@ -44,7 +44,9 @@ def _headers(referer: str = _BASE + "/") -> Dict[str, str]:
 def _master_url(playlist: str, token: str, expires: str) -> str:
     """Manifiesto firmado con los params actuales del player (sin `h=1`)."""
     sep = "&" if "?" in playlist else "?"
-    return f"{playlist}{sep}token={token}&expires={expires}&asn="
+    # Sin `lang=en` el master marca el italiano como pista por defecto y el
+    # reproductor sonaba en italiano dentro de la cadena inglesa.
+    return f"{playlist}{sep}token={token}&expires={expires}&asn=&lang=en"
 
 
 def _api_url(tmdb: str, season: Optional[int], episode: Optional[int]) -> str:

@@ -297,7 +297,8 @@ _DATA_LINK_RE = re.compile(
 
 # Grupo de dataLink que corresponde a cada audio pedido. SUB es el audio
 # original con subtítulos: nunca se sirve como español.
-_GROUP_LANGS = {"es-MX": ("LAT",), "es": ("LAT",), "es-ES": ("ESP",)}
+# SUB = audio original con subtítulos en español: solo para la cadena «sub».
+_GROUP_LANGS = {"es-MX": ("LAT",), "es": ("LAT",), "es-ES": ("ESP",), "sub": ("SUB",)}
 
 
 def _group_lang(group: Dict[str, Any]) -> str:
@@ -512,7 +513,7 @@ def resolve_embed_url(url: str) -> Optional[Dict[str, Any]]:
 
 class Embed69Provider(BaseProvider):
     name = "embed69"
-    langs = ("es",)
+    langs = ("es", "es-MX", "es-ES", "sub")
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         imdb = _imdb(content_id)

@@ -41,6 +41,12 @@ class Embed69LanguageTests(unittest.TestCase):
     def test_castellano_uses_only_the_esp_group(self):
         self.assertEqual(self._links("es-ES"), [("vidhide", "ESP:vidhide"), ("voe", "ESP:voe")])
 
+    def test_subtitled_uses_only_the_sub_group(self):
+        self.assertEqual(self._links("sub"), [("vidhide", "SUB:vidhide"), ("voe", "SUB:voe")])
+
+    def test_other_languages_get_nothing(self):
+        self.assertEqual(self._links("fr"), [])
+
     def test_missing_language_group_gives_no_links(self):
         only_sub = _page([("SUB", ["vidhide"])])
         self.assertEqual(self._links("es-MX", only_sub), [])

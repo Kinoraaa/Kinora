@@ -97,7 +97,11 @@ class SmartPelisProvider(BaseProvider):
     def resolve_tv(self, content_id, season=1, episode=1):
         # El catálogo es latino; en Castellano solo sirve si la serie es española
         # (su único audio es el original).
-        if cancel.audio_language.get() == "es-ES" and not _spanish_original(content_id):
+        lang = cancel.audio_language.get()
+        # Fuera del español no tiene nada: antes devolvía el latino para cualquier idioma.
+        if lang not in ("es", "es-MX", "es-ES"):
+            return empty_result(self.name, error="smartpelis_latino_only")
+        if lang == "es-ES" and not _spanish_original(content_id):
             return empty_result(self.name, error="smartpelis_latino_only")
         titles = self.titles(content_id, is_tv=True)
         if not titles:
