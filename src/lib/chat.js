@@ -830,6 +830,9 @@ export class ChatPoll {
   }
 
   async loop() {
+    // Errores seguidos (sala llena, límite, red caída): la espera crece hasta
+    // 30 s. Con 1,5 s fijos una pestaña olvidada martillaba el servidor.
+    let failures = 0;
     while (!this.closed) {
       if (!this.room) {
         await sleep(150);
@@ -859,14 +862,21 @@ export class ChatPoll {
           return;
         }
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) throw new Error(data.error || 'poll');
+        if (!res.ok || !data.ok) {
+          throw Object.assign(new Error(data.error || 'poll'), {
+            retryAfter: Number(res.headers.get('Retry-After')) || 0,
+          });
+        }
+        failures = 0;
         events = data.events || [];
         if (events.some(event => event.t === 'joined')) this.joined = true;
         this.onStatus('online');
-      } catch {
+      } catch (error) {
         if (this.closed) return;
         this.onStatus('offline');
-        await sleep(1500);
+        failures = Math.min(failures + 1, 6);
+        const backoff = Math.min(30000, 1500 * 2 ** (failures - 1));
+        await sleep(Math.max(backoff, (error?.retryAfter || 0) * 1000));
         continue;
       }
       for (const event of events) this.onEvent(event);

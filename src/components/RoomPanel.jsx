@@ -50,6 +50,7 @@ export default function RoomPanel({ room, onLeave, onBurned }) {
   useEffect(() => {
     if (!room?.room_id || !room?.token) return undefined;
     let stopped = false;
+    let iv = 0;
     const sid = sidRef.current;
 
     const tick = async (action = 'ping') => {
@@ -58,6 +59,10 @@ export default function RoomPanel({ room, onLeave, onBurned }) {
         if (stopped) return;
         if (!data.ok) {
           if (data.burned || data.error === 'burned' || data.error === 'expired') {
+            // Sala cerrada o caducada: no hay nada más que avisar. Antes el
+            // ping seguía cada 20 s para siempre (410 en bucle en los logs).
+            stopped = true;
+            window.clearInterval(iv);
             setBurned(true);
             onBurned?.(data);
           }
@@ -70,9 +75,10 @@ export default function RoomPanel({ room, onLeave, onBurned }) {
     };
 
     tick('join');
-    const iv = window.setInterval(() => tick('ping'), 20000);
+    iv = window.setInterval(() => tick('ping'), 20000);
 
     const onUnload = () => {
+      if (stopped) return;
       try {
         navigator.sendBeacon?.(
           '/api/room/presence',
@@ -88,10 +94,11 @@ export default function RoomPanel({ room, onLeave, onBurned }) {
     window.addEventListener('pagehide', onUnload);
 
     return () => {
+      const alive = !stopped;
       stopped = true;
       window.clearInterval(iv);
       window.removeEventListener('pagehide', onUnload);
-      presence(room, 'leave', sid);
+      if (alive) presence(room, 'leave', sid);
     };
   }, [room?.room_id, room?.token]);
 
