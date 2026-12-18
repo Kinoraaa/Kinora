@@ -10,10 +10,7 @@ from streams.providers.hosters import UQLOAD_MIRRORS, VOE_ALIASES, looks_like_st
 
 
 _BASES = (
-    "https://frembed.rest",
-    "https://frembed.shop",
-    "https://frembed.bar",
-    "https://frembed.click",
+    "https://frembed.cv",
 )
 _EMBED_HOSTS = frozenset((*UQLOAD_MIRRORS, *VOE_ALIASES))
 _MEDIA_DOMAINS = (*UQLOAD_MIRRORS, "voe-network.net")
@@ -26,10 +23,9 @@ _FIELDS = (
 def _bases():
     """Dominios del player, en orden de prueba.
 
-    Frembed rota de dominio (pics → shop/bar/click → rest) y la API sólo acepta
-    el Referer del host FINAL de la redirección: pedir `/api/series` con el
-    Referer de un TLD viejo devuelve 403 «Invalid Referer». Por eso se prueban
-    los candidatos hasta que uno responde 200 con su propio Referer.
+    Los dominios viejos (rest/shop/bar/click) solo muestran el aviso de cambio
+    de dirección; el dominio activo es frembed.cv. La API exige el Referer del
+    host que responde, por eso cada candidato usa su propio Referer.
     """
     extra = [base.strip().rstrip("/") for base in (os.environ.get("FREMBED_BASE_URL") or "").split(",") if base.strip()]
     return tuple(dict.fromkeys([*extra, *_BASES]))

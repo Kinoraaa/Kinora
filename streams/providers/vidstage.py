@@ -199,6 +199,12 @@ def fetch(
         if url.startswith("http") and url not in urls:
             name = str((server or {}).get("name") or "").strip()
             print(f"[{tag.upper()}] OK server={name or '?'}", flush=True)
+            try:
+                from streams.hls_local import trust_host
+
+                trust_host(url)
+            except Exception:  # noqa: BLE001 - el proxy mantiene su allowlist base
+                pass
             urls.append(url)
 
     if not urls:

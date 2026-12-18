@@ -11,7 +11,7 @@ Flujo verificado:
        vf|vostfr.{episode}.{host} → embed URLs
   6) hosters.resolve_hoster_url (vidzy / fsvid packer / uqload / …) → m3u8
 
-Dominios: french-stream.pink, french-stream.one
+Dominios: french-stream.net, french-stream.pink
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ from streams.providers.hosters import resolve_embeds
 from streams.title_match import tmdb_titles
 
 _BASES = (
+    "https://french-stream.net",
     "https://french-stream.pink",
-    "https://french-stream.one",
 )
 _UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

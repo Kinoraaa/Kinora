@@ -172,6 +172,19 @@ _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
     # VidRift / Orion
     ("vidrift.net", "https://embed.vidrift.in/"),
     ("vidrift.in", "https://embed.vidrift.in/"),
+    # VidFast: su CDN rota de host y exige el Referer del reproductor.
+    ("goldenkite.top", "https://vidfast.vc/"),
+    ("boldpalace.top", "https://vidfast.vc/"),
+    ("finalsignal.top", "https://vidfast.vc/"),
+    ("steelpeak.top", "https://vidfast.vc/"),
+    ("rapidmesa.top", "https://vidfast.vc/"),
+    ("mildtrail.top", "https://vidfast.vc/"),
+    ("trueatom.top", "https://vidfast.vc/"),
+    ("warmsquare.top", "https://vidfast.vc/"),
+    ("liquidrocket.top", "https://vidfast.vc/"),
+    ("fleetbadge.top", "https://vidfast.vc/"),
+    ("royalpine.top", "https://vidfast.vc/"),
+    ("ultramoss.top", "https://vidfast.vc/"),
 )
 
 # Allowlist de CDNs conocidos (además del chequeo anti-SSRF de IP privada).
@@ -228,10 +241,21 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "goldenkite.top",
     "boldpalace.top",
     "finalsignal.top",
+    "steelpeak.top",
+    "rapidmesa.top",
+    "mildtrail.top",
+    "trueatom.top",
+    "warmsquare.top",
+    "liquidrocket.top",
+    "fleetbadge.top",
+    "royalpine.top",
+    "ultramoss.top",
     "vidfast.vc",
     "vidfast",
     "rapid-cloud",
     "vrapid",
+    # VPN84 (player.vpn84.xyz): HLS por IMDb sin Referer.
+    "vpn84.xyz",
     # Vidsrc / embed family
     "brightpathsignals.com",
     "stellarconductornexus.com",

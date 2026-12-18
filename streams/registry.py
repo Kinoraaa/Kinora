@@ -133,6 +133,7 @@ def _en_chain() -> List[str]:
         # dominio custom de VixSrc.
         "vidapi",
         "vidmoly",
+        "vpn84",
         "vidsrc",
         "ythd",
         "hnembed",
@@ -323,6 +324,7 @@ def _load_builtin() -> Dict[str, type]:
         "vixsrc": "streams.providers.vixsrc:VixSrcProvider",
         "vidapi": "streams.providers.vidapi:VidApiProvider",
         "vidfast": "streams.providers.vidfast:VidFastProvider",
+        "vpn84": "streams.providers.vpn84:Vpn84Provider",
         "vidup": "streams.providers.vidup:VidUpProvider",
         "hexa": "streams.providers.hexa:HexaProvider",
         "castletv": "streams.providers.castletv:CastleTvProvider",
@@ -446,6 +448,7 @@ def normalize_source(source: str) -> str:
         "vidzee": "vidzee",
         "vidnest": "vidnest", "vidnest.fun": "vidnest", "promox": "vidnest",
         "vidfast": "vidfast",
+        "vpn84": "vpn84", "player.vpn84.xyz": "vpn84",
         "sololatino": "sololatino", "seriesmetro": "sololatino", "seriesgod": "seriesgod", "cinecalidad": "cinecalidad", "animeav1": "animeav1", "animeav": "animeav1", "monoschinos": "monoschinos", "monos": "monoschinos", "latanime": "latanime", "lata": "latanime", "henaojara": "henaojara", "henao": "henaojara", "doramasyt": "doramasyt", "doramas": "doramasyt",
         "pelisser": "pelisserieshoy", "pelismart": "smartpelis",
         "pelisplus": "pelisplus", "pelisplushd": "pelisplus", "pelis+": "pelisplus",
@@ -505,7 +508,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         add(cid)
         if alt:
             add(alt)
-    elif pname in ("vaplayer", "stremio"):
+    elif pname in ("vaplayer", "stremio", "vpn84"):
         # El addon Stremio busca por IMDb; el tmdb numérico es el último recurso.
         if cid.startswith("tt"):
             add(cid)
@@ -818,6 +821,7 @@ _ID_BASED_PROVIDERS = frozenset(
         "aether",
         "videasy",
         "stremio",
+        "vpn84",
         "cinepro",
         "unlimplay",
         "pelisserieshoy",
@@ -1017,7 +1021,7 @@ def _try_one_provider(
 
 _TV_ONLY_PROVIDERS = {"seriesmetro", "seriesgod", "asiaflix", "smartpelis"}
 # Providers que sólo resuelven películas: se saltan en series para no gastar hilo.
-_MOVIE_ONLY_PROVIDERS = {"poseidonhd", "n1mwq", "vidmoly", "cuevana4", "manual"}
+_MOVIE_ONLY_PROVIDERS = {"poseidonhd", "n1mwq", "vidmoly", "cuevana4", "manual", "vpn84"}
 # Sitios que rotulan todo como "Español Latino" sin separar el audio por enlace y
 # a veces sirven la versión subtitulada (Pelisplus dio Anatomía según Grey 23x01
 # en inglés con subtítulos quemados). Si terminan primero, se espera un poco a

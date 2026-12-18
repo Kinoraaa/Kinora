@@ -1,15 +1,15 @@
 """
 Provider ES-MX: PelisPlusHD — películas y series latinas.
 
-Flujo verificado (live 2026-10):
+Flujo verificado (live 2026-12):
   1) Título vía TMDB (es-MX) o title_hint
   2) Slugify → /serie/{slug} o /pelicula/{slug}
-  3) Fallback búsqueda ?s= si el slug directo falla
-  4) TV: /serie/{slug}/temporada/{S}/capitulo/{E}
-  5) Página episodio/película → embeds (StreamWish, VidHide, VOE, …)
-  6) hosters.resolve_hoster_url → m3u8
+  3) Fallback búsqueda /search?s= si el slug directo falla
+  4) TV: AJAX /serie/{slug}/episodio/{S}/{E} (payload data.html)
+  5) Ficha → embeds (Embed69, StreamWish, VidHide, VOE, …)
+  6) embed69.resolve_embed_url o hosters.resolve_hoster_url → m3u8
 
-Dominios: pelisplushd.la / pelisplushd.mx
+Dominio activo: pelisplushd.bz (los .la/.mx/.to están muertos o con Cloudflare)
 """
 from __future__ import annotations
 
@@ -32,9 +32,7 @@ from streams.http_client import browser_headers, get
 from streams.providers.hosters import resolve_embeds
 
 _BASES = (
-    "https://pelisplushd.la",
-    "https://www.pelisplushd.la",
-    "https://pelisplushd.mx",
+    "https://pelisplushd.bz",
 )
 _TIMEOUT = 18
 _HDR = {"Accept-Encoding": "gzip, deflate"}
@@ -136,16 +134,40 @@ def _find_content_url(titles: List[str], is_tv: bool) -> Optional[str]:
     return None
 
 
-def _episode_url(serie_url: str, season: int, episode: int) -> str:
-    # patrón canónico
+def _episode_html(serie_url: str, season: int, episode: int) -> tuple[str, str]:
+    """Devuelve (html de la ficha de serie, html del episodio vía AJAX)."""
     base = serie_url.rstrip("/")
-    return f"{base}/temporada/{season}/capitulo/{episode}"
+    serie_html = _fetch(base, ref=base)
+    if not serie_html:
+        return "", ""
+    endpoint = f"{base}/episodio"
+    tag = re.search(r"<[^>]*id=[\"']episode-area[\"'][^>]*>", serie_html, re.I)
+    m = re.search(r"data-endpoint=[\"']([^\"']+)[\"']", tag.group(0), re.I) if tag else None
+    if m:
+        endpoint = unescape(m.group(1)).rstrip("/")
+    h = browser_headers(**_HDR, Referer=base)
+    h.update({"Accept": "application/json", "X-Requested-With": "XMLHttpRequest"})
+    r = get(f"{endpoint}/{int(season)}/{int(episode)}", headers=h, timeout=_TIMEOUT)
+    if getattr(r, "status_code", 0) >= 400:
+        return serie_html, ""
+    try:
+        data = r.json()
+    except Exception:  # noqa: BLE001
+        return serie_html, ""
+    if not isinstance(data, dict) or not data.get("success"):
+        return serie_html, ""
+    html = (data.get("data") or {}).get("html") if isinstance(data.get("data"), dict) else ""
+    return serie_html, unescape(html or "")
 
 
 def _extract_embeds(html: str) -> List[str]:
     found: List[str] = []
     for m in _HOSTER_RE.finditer(html):
         u = m.group(1).replace("&amp;", "&")
+        if u not in found:
+            found.append(u)
+    for m in re.finditer(r"https?://(?:www\.)?embed69\.org/f/[A-Za-z0-9_-]+/?", html, re.I):
+        u = m.group(0).replace("&amp;", "&")
         if u not in found:
             found.append(u)
     # iframe src genérico
@@ -163,6 +185,7 @@ def _extract_embeds(html: str) -> List[str]:
                 "streamtape",
                 "uqload",
                 "dood",
+                "embed69",
             )
         ):
             if u not in found:
@@ -170,21 +193,20 @@ def _extract_embeds(html: str) -> List[str]:
     return found
 
 
-def _resolve_from_page(
-    page_url: str, ref: str = "", content_id: str = "", is_tv: bool = False
-) -> Dict[str, Any]:
-    html = _fetch(page_url, ref=ref or page_url)
-    if not html:
-        return empty_result("pelisplus", error="page_empty", ref_url=page_url)
-    # La ficha manda: el slug puede existir y ser de otra película del catálogo.
-    if content_id and not ficha_matches(
-        content_id, is_tv, html, provider="pelisplus", page_url=page_url
-    ):
-        return empty_result("pelisplus", error="title_mismatch", ref_url=page_url)
+def _resolve_html(html: str, page_url: str) -> Dict[str, Any]:
     embeds = _extract_embeds(html)
     if not embeds:
         return empty_result("pelisplus", error="no_embeds", ref_url=page_url)
     print(f"[PELISPLUS] embeds={len(embeds)} first={embeds[0][:70]}", flush=True)
+    for emb in embeds:
+        if "embed69.org" in emb:
+            from streams.providers.embed69 import resolve_embed_url
+
+            direct = resolve_embed_url(emb)
+            if direct:
+                direct["provider"] = direct["source"] = "pelisplus"
+                direct["ref_url"] = page_url
+                return direct
     base_ref = f"{urlparse(page_url).scheme}://{urlparse(page_url).netloc}/"
     candidates = resolve_embeds(embeds[:8], referer=base_ref)
     if not candidates:
@@ -220,6 +242,20 @@ def _resolve_from_page(
     )
 
 
+def _resolve_from_page(
+    page_url: str, ref: str = "", content_id: str = "", is_tv: bool = False
+) -> Dict[str, Any]:
+    html = _fetch(page_url, ref=ref or page_url)
+    if not html:
+        return empty_result("pelisplus", error="page_empty", ref_url=page_url)
+    # La ficha manda: el slug puede existir y ser de otra película del catálogo.
+    if content_id and not ficha_matches(
+        content_id, is_tv, html, provider="pelisplus", page_url=page_url
+    ):
+        return empty_result("pelisplus", error="title_mismatch", ref_url=page_url)
+    return _resolve_html(html, page_url)
+
+
 def _resolve_tv(
     content_id: str, season: int, episode: int, title_hint: str = ""
 ) -> Dict[str, Any]:
@@ -240,9 +276,13 @@ def _resolve_tv(
         print("[PELISPLUS] serie search miss", flush=True)
         return empty_result("pelisplus", error="not_in_catalog", ref_url=_BASES[0] + "/")
     print(f"[PELISPLUS] serie={serie}", flush=True)
-    ep_url = _episode_url(serie, season, episode)
-    print(f"[PELISPLUS] episode={ep_url}", flush=True)
-    return _resolve_from_page(ep_url, ref=serie, content_id=str(content_id), is_tv=True)
+    serie_html, ep_html = _episode_html(serie, season, episode)
+    if not serie_html or not ep_html:
+        print("[PELISPLUS] episode empty", flush=True)
+        return empty_result("pelisplus", error="page_empty", ref_url=serie)
+    if not ficha_matches(str(content_id), True, serie_html, provider="pelisplus", page_url=serie):
+        return empty_result("pelisplus", error="title_mismatch", ref_url=serie)
+    return _resolve_html(ep_html, serie)
 
 
 def _resolve_movie(content_id: str, title_hint: str = "") -> Dict[str, Any]:

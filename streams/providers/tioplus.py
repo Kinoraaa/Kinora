@@ -27,9 +27,7 @@ from streams.title_match import (
 )
 
 _MIRRORS = [
-    "https://tioplus.app",
-    "https://tioplus.net",
-    "https://tioplus.vip",
+    "https://tioplus.cc",
 ]
 _TIMEOUT = 12
 # Tiempo máximo probando variantes de título en el buscador (todos los mirrors).
@@ -92,6 +90,35 @@ def _resolve_tapecontent_direct(url: str, referer: str = "") -> Optional[str]:
     return None
 
 
+def _dooplay_embeds(base: str, html: str, page_url: str) -> List[str]:
+    """Opciones DooPlay (data-post/nume/type) → embed por admin-ajax."""
+    options = []
+    for tag in re.findall(r"<li[^>]*dooplay_player_option[^>]*>", html or "", re.I):
+        if "trailer" in tag.lower():
+            continue
+        post = re.search(r"data-post=['\"](\d+)['\"]", tag, re.I)
+        nume = re.search(r"data-nume=['\"]([^'\"]+)['\"]", tag, re.I)
+        kind = re.search(r"data-type=['\"]([^'\"]+)['\"]", tag, re.I)
+        if post and nume and kind:
+            options.append((post.group(1), nume.group(1), kind.group(1)))
+    embeds: List[str] = []
+    for post, nume, kind in options[:6]:
+        try:
+            r = requests.post(
+                f"{base}/wp-admin/admin-ajax.php",
+                data={"action": "doo_player_ajax", "post": post, "nume": nume, "type": kind},
+                headers=_headers(page_url),
+                timeout=_TIMEOUT,
+            )
+            data = r.json() if r.status_code == 200 else {}
+        except Exception:  # noqa: BLE001
+            continue
+        embed = str((data or {}).get("embed_url") or "").strip()
+        if embed.startswith("http") and embed not in embeds:
+            embeds.append(embed)
+    return embeds
+
+
 def _resolve(content_id: str, is_tv: bool = False, season: int = 1, episode: int = 1) -> Dict[str, Any]:
     # Todas las formas de llamar al título (latino, castellano, original, alternativos).
     titles = titles_for(str(content_id), is_tv) or TitleVariants([content_id])
@@ -137,8 +164,17 @@ def _resolve(content_id: str, is_tv: bool = False, season: int = 1, episode: int
             ):
                 continue
 
-            embeds = _extract_tapecontent(r.text, post_url)
+            embeds = _dooplay_embeds(base, r.text, post_url) + _extract_tapecontent(r.text, post_url)
             for emb in embeds:
+                # El único server de tioplus.cc suele ser embed69: se resuelve ahí.
+                if "embed69.org" in emb:
+                    from streams.providers.embed69 import resolve_embed_url
+
+                    direct = resolve_embed_url(emb)
+                    if direct:
+                        direct["provider"] = direct["source"] = "tioplus"
+                        direct["ref_url"] = post_url
+                        return direct
                 # 1. Probar extracción tapecontent directo
                 if "tapecontent" in emb or "streamtape" in emb:
                     direct = _resolve_tapecontent_direct(emb, referer=post_url)

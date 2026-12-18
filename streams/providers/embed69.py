@@ -496,6 +496,20 @@ def _resolve(imdb: str, season: Optional[int] = None, episode: Optional[int] = N
     )
 
 
+_EMBED_URL_RE = re.compile(r"embed69\.org/f/(tt\d+)(?:-(\d+)x(\d+))?", re.I)
+
+
+def resolve_embed_url(url: str) -> Optional[Dict[str, Any]]:
+    """Resuelve una URL /f/tt... de embed69 (la usan providers que lo incrustan)."""
+    m = _EMBED_URL_RE.search(url or "")
+    if not m:
+        return None
+    season = int(m.group(2)) if m.group(2) else None
+    episode = int(m.group(3)) if m.group(3) else None
+    result = _resolve(m.group(1), season, episode)
+    return result if result.get("stream_url") else None
+
+
 class Embed69Provider(BaseProvider):
     name = "embed69"
     langs = ("es",)
