@@ -73,14 +73,42 @@ image_url = db.image_url
 avatar_of = db._avatar_of
 
 
+MAX_PIXELS = 25_000_000
+# Firma real de cada formato aceptado: se mira el contenido, nunca un nombre o
+# una extensión (el navegador manda base64 en JSON, sin nombre de archivo).
+_MAGIC = {
+    "JPEG": lambda b: b[:3] == b"\xff\xd8\xff",
+    "PNG": lambda b: b[:8] == b"\x89PNG\r\n\x1a\n",
+    "WEBP": lambda b: b[:4] == b"RIFF" and b[8:12] == b"WEBP",
+}
+
+
+def _is_webp(data: bytes) -> bool:
+    return bool(data) and _MAGIC["WEBP"](data)
+
+
 def _encode(raw: bytes, kind: str) -> Optional[bytes]:
+    """Re-codifica a WebP desde los píxeles: nada del archivo original sobrevive.
+
+    Un «imagen.php.jpg», un JPEG con un script pegado al final o un PNG con
+    chunks de texto quedan reducidos a sus píxeles; metadatos, comentarios y
+    bytes sobrantes se pierden al dibujar la imagen de nuevo.
+    """
     try:
         from PIL import Image, ImageOps
 
-        Image.MAX_IMAGE_PIXELS = 25_000_000
+        Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+        if not any(check(raw) for check in _MAGIC.values()):
+            return None
         with Image.open(io.BytesIO(raw)) as img:
-            if img.format not in {"JPEG", "PNG", "WEBP"}:
+            if img.format not in _MAGIC or not _MAGIC[img.format](raw):
                 return None
+            # La cabecera basta para saber el tamaño: una «bomba» de
+            # descompresión se rechaza antes de reservar memoria para ella.
+            width, height = img.size
+            if width < 1 or height < 1 or width * height > MAX_PIXELS:
+                return None
+            img.seek(0)  # animaciones: solo el primer fotograma
             img = ImageOps.exif_transpose(img).convert("RGB")
             if kind == "avatar":
                 img = ImageOps.fit(img, SIZES[kind], method=Image.Resampling.LANCZOS)
@@ -88,7 +116,8 @@ def _encode(raw: bytes, kind: str) -> Optional[bytes]:
                 img.thumbnail(SIZES[kind], Image.Resampling.LANCZOS)
             out = io.BytesIO()
             img.save(out, "WEBP", quality=78 if kind == "banner" else 82, method=4)
-            return out.getvalue()
+            data = out.getvalue()
+            return data if _is_webp(data) else None
     except Exception as exc:
         print(f"[profile] imagen inválida ({kind}, {len(raw)} B): {type(exc).__name__}: {exc}", flush=True)
         return None
@@ -105,10 +134,19 @@ def _pillow_ready() -> bool:
         return False
 
 
+# gif entra aquí solo para responder «gif_giphy_only» más abajo.
+_DATA_URL_RE = re.compile(r"^data:image/(?:jpeg|png|webp|gif);base64$")
+
+
 def _decode_upload(value: Any) -> Optional[bytes]:
-    text = str(value or "")
+    if not isinstance(value, str):
+        return None
+    text = value
     if "," in text[:80]:
-        text = text.split(",", 1)[1]
+        prefix, text = text.split(",", 1)
+        # Un data URL que se declara otra cosa (svg, html, php…) no entra.
+        if not _DATA_URL_RE.match(prefix.strip().lower()):
+            return None
     if not text or len(text) > MAX_UPLOAD * 4 // 3 + 8:
         return None
     try:

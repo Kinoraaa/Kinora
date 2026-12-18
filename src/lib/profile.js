@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { requestAchievementCheck } from './achievements';
+import { isSafeImageName } from './imageName.js';
 
 export const BADGES = ['pioneer', 'veteran', 'mythic'];
 const MAX_FAVORITES = 100;
@@ -204,6 +205,7 @@ async function decode(file) {
 export async function shrinkImage(file, kind) {
   if (file?.type === 'image/gif' || /\.gif$/i.test(file?.name || '')) throw new Error('gif_giphy_only');
   if (!file || !/^image\//.test(file.type) || file.size > 40_000_000) throw new Error('bad_image');
+  if (file.name && !isSafeImageName(file.name)) throw new Error('bad_image');
   const [maxWidth, maxHeight] = SIZES[kind];
   const img = await decode(file);
   const iw = img.width || img.naturalWidth;

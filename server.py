@@ -3090,6 +3090,9 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 print(f"[sgif] {type(exc).__name__}", flush=True)
                 return self.send_error(502)
+            # Se sirve como image/webp: solo si de verdad lo es.
+            if not (data[:4] == b"RIFF" and data[8:12] == b"WEBP"):
+                return self.send_error(502)
             _GIF_CACHE.put(f"{gif_id}/{size}", data)
         self.send_response(200)
         self.send_header("Content-Type", "image/webp")
@@ -3157,6 +3160,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if size <= 0:
                     self.rfile.readline(65536)  # CRLF final
                     break
+                # El tamaño lo declara el cliente: sin este tope un solo bloque
+                # de 1 GB se leía entero en memoria antes de mirar el total.
+                if total + size > 2_000_000:
+                    self.close_connection = True
+                    return b"{}"
                 chunk = self.rfile.read(size)
                 if not chunk:
                     break
