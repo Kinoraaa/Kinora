@@ -193,14 +193,22 @@ def validate_stream(
         return False, ERR_DEAD
 
 
-def _probe_bytes(url: str, headers: dict, timeout: float) -> Tuple[bool, Optional[str]]:
+def _probe_bytes(
+    url: str, headers: dict, timeout: float, *, use_range: bool = True
+) -> Tuple[bool, Optional[str]]:
     """Probe real GET con Range: bytes=0-1 y lectura acotada.
 
     stream=True es obligatorio: si el CDN ignora Range, con una GET normal se
     descarga el archivo entero antes de responder.
+
+    Algunos CDN cortan la conexión si llega Range (Rumble, que sirve el segmento
+    como trozo de un .tar con `r_range=` en el query: cinebel, dic-2026). El
+    reproductor no manda Range en los segmentos HLS, así que se reintenta una
+    vez sin él leyendo solo el primer trozo.
     """
     hdrs = dict(headers)
-    hdrs["Range"] = "bytes=0-1"
+    if use_range:
+        hdrs["Range"] = "bytes=0-1"
     r = None
     try:
         r = get(url, headers=hdrs, timeout=timeout, stream=True)
@@ -231,13 +239,16 @@ def _probe_bytes(url: str, headers: dict, timeout: float) -> Tuple[bool, Optiona
         if "timeout" in msg or "timed out" in msg:
             _mark_host(url, False)
             return False, ERR_DOWN
-        return False, ERR_DEAD
+        retry_without_range = use_range
     finally:
         if r is not None:
             try:
                 r.close()
             except Exception:
                 pass
+    if retry_without_range:
+        return _probe_bytes(url, headers, timeout, use_range=False)
+    return False, ERR_DEAD
 
 
 def validate_candidates(
