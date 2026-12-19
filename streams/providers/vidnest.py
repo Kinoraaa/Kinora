@@ -25,12 +25,14 @@ import base64
 import hashlib
 import json
 import os
+from contextlib import closing
 from typing import Any, Dict, List, Tuple
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from streams import cancel
 from streams.base import BaseProvider, empty_result, ok_result
+from streams.concurrent_lookup import discovery
 from streams.http_client import get
 
 _API = "https://promox.vidnest.fun"
@@ -39,6 +41,7 @@ _REF = "https://vidnest.fun/"
 _SALT = "K3p8vQ2mX9rL5wZ0fN7bG1sH4tJ6dC9_y8S3wM1nQ5pL2"
 _TIMEOUT = 7.0
 _ATTEMPTS = 4
+_MAX_CANDIDATES = 6
 
 # (nombre, ruta) en orden de prueba. Los dos últimos solo aportan películas.
 _BACKENDS = (
@@ -123,39 +126,53 @@ def _streams(payload: Any) -> List[Tuple[int, str, str]]:
 
 
 def _resolve(tmdb: str, *, is_tv: bool = False, season: int = 1, episode: int = 1) -> Dict[str, Any]:
+    """Consulta los backends en paralelo y junta sus streams.
+
+    Antes se quedaba con el primero que respondía: si catflix devolvía un HLS
+    muerto (dic-2026, Deadpool y Wolverine: segmentos 404 en tiktokcdn), el
+    registro lo descartaba y vidnest fallaba aunque beta y alfa sí servían.
+    Ahora el registro valida los candidatos en orden y se queda con el vivo.
+    """
     label = f"tv {tmdb} S{season}E{episode}" if is_tv else f"movie {tmdb}"
     print(f"[VIDNEST] resolve {label}", flush=True)
-    error = "vidnest_no_streams"
+    backends = _BACKENDS[:_ATTEMPTS]
 
-    for name, route in _BACKENDS[:_ATTEMPTS]:
-        cancel.check()
+    def lookup(backend):
+        name, route = backend
         try:
             payload = _fetch(route, tmdb, season=season, episode=episode, is_tv=is_tv)
+        except cancel.ChainCancelled:
+            raise
         except Exception as exc:  # noqa: BLE001
             print(f"[VIDNEST] {name} fail: {type(exc).__name__}", flush=True)
-            continue
-        streams = _streams(payload)
-        if not streams:
-            detail = payload.get("detail") if isinstance(payload, dict) else ""
-            error = f"vidnest_{name}_empty" if not detail else f"vidnest_{name}_error"
-            continue
-        best = streams[0]
-        print(f"[VIDNEST] {name} OK {best[2]} streams={len(streams)}", flush=True)
-        return ok_result(
-            "vidnest",
-            best[1],
-            stream_type=best[2],
-            candidates=[url for _, url, _ in streams],
-            ref_url=_REF,
-        )
+            return name, [], ""
+        detail = payload.get("detail") if isinstance(payload, dict) else ""
+        return name, _streams(payload), detail
 
-    return empty_result("vidnest", error=error, ref_url=_REF)
+    found: Dict[str, List[Tuple[int, str, str]]] = {}
+    error = "vidnest_no_streams"
+    with closing(discovery.results(lookup, backends, limit=len(backends))) as results:
+        for name, streams, detail in results:
+            if streams:
+                found[name] = streams
+                print(f"[VIDNEST] {name} OK {streams[0][2]} streams={len(streams)}", flush=True)
+            else:
+                error = f"vidnest_{name}_error" if detail else f"vidnest_{name}_empty"
+
+    # Orden de _BACKENDS; dentro de cada backend, su mejor calidad primero.
+    ordered = [item for name, _ in backends for item in found.get(name, [])]
+    if not ordered:
+        return empty_result("vidnest", error=error, ref_url=_REF)
+    # El registro valida todos los candidatos con un solo tipo: HLS si lo hay.
+    stream_type = "hls" if any(t == "hls" for _, _, t in ordered) else ordered[0][2]
+    urls = list(dict.fromkeys(url for _, url, t in ordered if t == stream_type))[:_MAX_CANDIDATES]
+    return ok_result("vidnest", urls[0], stream_type=stream_type, candidates=urls, ref_url=_REF)
 
 
 class VidNestProvider(BaseProvider):
     name = "vidnest"
     langs = ("en",)
-    # Cuatro backends como máximo: 4 × 7 s deja aire dentro del presupuesto.
+    # Cuatro backends en paralelo (7 s cada uno) más la validación de candidatos.
     lookup_timeout = 26.0
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:

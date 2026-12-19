@@ -14,10 +14,12 @@ un `master.m3u8` de `img1.fcxmb.com` que valida con `Referer: https://meowtv.ru/
 from __future__ import annotations
 
 import json
+from contextlib import closing
 from typing import Any, Dict, List
 
-from streams import http_client
+from streams import cancel, http_client
 from streams.base import BaseProvider, empty_result, ok_result
+from streams.concurrent_lookup import discovery
 
 _API = "https://enc-dec.app/api"
 _BASE = "https://api.meowtv.ru"
@@ -26,6 +28,9 @@ _ORIGIN = "https://meowtv.ru"
 _SERVERS = ("english", "acme", "dcloud", "tik")
 _SERVERS_TO_TRY = 2
 _TIMEOUT = 20.0
+# Dos intentos de descifrado de 10 s caben en el lookup_timeout (26 s).
+_DECRYPT_TIMEOUT = 10.0
+_DECRYPT_TRIES = 2
 # El CDN a veces etiqueta el archivo con el audio real: si el nombre delata otro
 # idioma, no sirve para la cadena EN aunque `language` diga "English".
 _WRONG_AUDIO = (
@@ -66,7 +71,7 @@ def _decrypt(data: Any) -> Dict[str, Any]:
             f"{_API}/dec-meowtv",
             data=json.dumps({"data": data}).encode(),
             headers={"User-Agent": _ua(), "Content-Type": "application/json"},
-            timeout=_TIMEOUT,
+            timeout=_DECRYPT_TIMEOUT,
         )
         payload = response.json() or {}
     except Exception as exc:  # noqa: BLE001
@@ -79,6 +84,49 @@ def _decrypt(data: Any) -> Dict[str, Any]:
     return result if isinstance(result, dict) else {}
 
 
+def _server_stream(path: str, server: str) -> Dict[str, Any]:
+    """{url, lang} de un servidor o {} si no da un stream en inglés.
+
+    enc-dec.app a veces no contesta (dic-2026: ~1 de cada 3 descifrados se
+    quedaba en el timeout de 20 s); se reintenta una vez con ticket nuevo,
+    porque el ticket es de un solo uso.
+    """
+    for attempt in range(_DECRYPT_TRIES):
+        cancel.check()
+        ticket = _ticket()
+        if not ticket:
+            return {}
+        headers = _headers()
+        headers["X-Stream-Ticket"] = ticket
+        try:
+            response = http_client.get(f"{_BASE}{path}?s={server}", headers=headers, timeout=_TIMEOUT)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[MEOWTV] {server} fail: {type(exc).__name__}", flush=True)
+            return {}
+        if response.status_code != 200:
+            print(f"[MEOWTV] {server} HTTP {response.status_code}", flush=True)
+            return {}
+        try:
+            data = response.json()
+        except Exception:  # noqa: BLE001
+            return {}
+        result = _decrypt(data)
+        if not result:
+            continue  # descifrado caído: otro intento
+        url = str(result.get("url") or "").strip()
+        if not url.startswith("http"):
+            return {}
+        lang = str(result.get("language") or "").lower()
+        if lang and "english" not in lang:
+            print(f"[MEOWTV] {server}: idioma {lang}, no vale para la cadena EN", flush=True)
+            return {}
+        if any(mark in url.lower() for mark in _WRONG_AUDIO):
+            print(f"[MEOWTV] {server}: audio {lang or '?'} en un archivo de otro idioma", flush=True)
+            return {}
+        return {"url": url, "lang": lang}
+    return {}
+
+
 def _resolve(tmdb: str, *, is_tv: bool, season: int = 1, episode: int = 1) -> Dict[str, Any]:
     label = f"tv {tmdb} S{season}E{episode}" if is_tv else f"movie {tmdb}"
     print(f"[MEOWTV] resolve {label}", flush=True)
@@ -87,50 +135,20 @@ def _resolve(tmdb: str, *, is_tv: bool, season: int = 1, episode: int = 1) -> Di
         if is_tv
         else f"/streams/movie/{tmdb}"
     )
-
-    for server in _SERVERS[:_SERVERS_TO_TRY]:
-        ticket = _ticket()
-        if not ticket:
-            return empty_result("meowtv", error="meowtv_ticket", ref_url=_ORIGIN + "/")
-        headers = _headers()
-        headers["X-Stream-Ticket"] = ticket
-        try:
-            response = http_client.get(
-                f"{_BASE}{path}?s={server}", headers=headers, timeout=_TIMEOUT
-            )
-        except Exception as exc:  # noqa: BLE001
-            print(f"[MEOWTV] {server} fail: {type(exc).__name__}", flush=True)
-            continue
-        if response.status_code != 200:
-            print(f"[MEOWTV] {server} HTTP {response.status_code}", flush=True)
-            continue
-        try:
-            data = response.json()
-        except Exception:  # noqa: BLE001
-            continue
-
-        result = _decrypt(data)
-        url = str(result.get("url") or "").strip()
-        if not url.startswith("http"):
-            continue
-        lang = str(result.get("language") or "").lower()
-        if lang and "english" not in lang:
-            print(f"[MEOWTV] {server}: idioma {lang}, no vale para la cadena EN", flush=True)
-            continue
-        if any(mark in url.lower() for mark in _WRONG_AUDIO):
-            print(f"[MEOWTV] {server}: audio {lang or '?'} en un archivo de otro idioma", flush=True)
-            continue
-        print(f"[MEOWTV] OK server={server} lang={lang or '?'}", flush=True)
-        return ok_result(
-            "meowtv",
-            url,
-            stream_type="hls",
-            candidates=[url],
-            ref_url=_ORIGIN + "/",
-            audio="en" if (not lang or "english" in lang) else lang,
-        )
-
-    return empty_result("meowtv", error="meowtv_no_stream", ref_url=_ORIGIN + "/")
+    servers = _SERVERS[:_SERVERS_TO_TRY]
+    # En paralelo: antes un descifrado colgado de "english" gastaba 20 s y el
+    # siguiente servidor ya no cabía (o era hindi en series), y meowtv fallaba.
+    found: Dict[str, Dict[str, Any]] = {}
+    with closing(discovery.results(lambda srv: (srv, _server_stream(path, srv)), servers,
+                                   limit=len(servers))) as results:
+        for server, stream in results:
+            if stream:
+                found[server] = stream
+    urls = list(dict.fromkeys(found[srv]["url"] for srv in servers if srv in found))
+    if not urls:
+        return empty_result("meowtv", error="meowtv_no_stream", ref_url=_ORIGIN + "/")
+    print(f"[MEOWTV] OK servers={','.join(srv for srv in servers if srv in found)}", flush=True)
+    return ok_result("meowtv", urls[0], stream_type="hls", candidates=urls, ref_url=_ORIGIN + "/", audio="en")
 
 
 class MeowTvProvider(BaseProvider):

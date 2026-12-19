@@ -21,14 +21,14 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urljoin, urlparse
 
 from streams import guarded_requests as requests
+from streams.http_client import UA as SHARED_UA
 
 from .constants import BASE_URL, EMBED_MOVIE, EMBED_TV, HTTP_TIMEOUT, RESOLVE_API
 
-_UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/131.0.0.0 Safari/537.36"
-)
+# El MP4 de mixdrop (mxcontent.net) queda atado al User-Agent con el que se
+# leyó el embed: con Chrome/131 aquí y Chrome/137 en la validación y el proxy,
+# el CDN respondía 403 y las películas de playlatinsrc nunca pasaban.
+_UA = SHARED_UA
 _TIMEOUT = (10, max(HTTP_TIMEOUT, 30))
 
 _MIXDROP_HOSTS = (

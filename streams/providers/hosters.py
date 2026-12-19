@@ -1314,6 +1314,9 @@ def resolve_gamovideo(url: str, referer: str = "https://gamovideo.com/") -> List
     return extract_stream_urls(html, page)
 
 
+_NETU_HOSTS = ("hqq.tv", "hqq.to", "hqq.ac", "netu.tv", "netu.ac", "waaw.tv", "waaw.to", "waaw1.tv")
+
+
 def resolve_hoster_url(
     url: str, referer: str = "https://embed69.org/"
 
@@ -1377,6 +1380,11 @@ def resolve_hoster_url(
     if family == "gamovideo":
         # gamovideo exige su propio Referer, no el de la página que lo embebe.
         return resolve_gamovideo(url)
+    # netu/hqq: la página trae un m3u8 señuelo fijo (caducado en 2020 y atado a
+    # otra IP) y el real exige su reproductor JS. El genérico lo daba por bueno
+    # y la validación perdía tiempo con un enlace que nunca reproduce.
+    if parsed and (parsed.hostname or "").lower().removeprefix("www.") in _NETU_HOSTS:
+        return []
     # genérico: GET + packer
     try:
         html = _get(url, referer)
