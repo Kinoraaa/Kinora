@@ -156,6 +156,7 @@ def validate_stream(
     ref: str = "",
     timeout: float = 6,
     probe: Optional[MediaProbe] = None,
+    headers: Optional[dict] = None,
 ) -> Tuple[bool, Optional[str]]:
 
     """
@@ -173,14 +174,16 @@ def validate_stream(
         return False, ERR_DOWN
 
     ref = _auto_ref_for_stream(url, ref)
-    headers = _ref_headers(ref)
+    request_headers = _ref_headers(ref)
+    if isinstance(headers, dict):
+        request_headers.update({k: v for k, v in headers.items() if isinstance(k, str) and isinstance(v, str) and v})
 
     try:
         if st == "mp4" or url.lower().split("?")[0].endswith(".mp4"):
-            return _validate_mp4(url, headers, timeout)
+            return _validate_mp4(url, request_headers, timeout)
         if st == "ts" or url.lower().split("?")[0].endswith(".ts"):
-            return _validate_ts(url, headers, timeout)
-        return _validate_hls(url, headers, timeout, probe)
+            return _validate_ts(url, request_headers, timeout)
+        return _validate_hls(url, request_headers, timeout, probe)
     except Exception as exc:
         msg = str(exc).lower()
         if "timed out" in msg or "timeout" in msg:

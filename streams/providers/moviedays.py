@@ -62,9 +62,9 @@ def _embed_tokens(sess: requests.Session) -> Tuple[Optional[str], Optional[str]]
     return _token_cache["ts"], _token_cache["sig"]
 
 
-def _resolve_servers(servers: List[Dict[str, Any]]) -> List[str]:
+def _resolve_servers(servers: List[Dict[str, Any]]):
     from itertools import groupby
-    from streams.providers.hosters import resolve_embeds
+    from streams.providers.hosters import resolve_embeds_ex
 
     def audio_rank(server):
         lang = (server.get("lang") or server.get("audio") or "").lower()
@@ -79,10 +79,10 @@ def _resolve_servers(servers: List[Dict[str, Any]]) -> List[str]:
 
     for _, group in groupby(sorted(servers or [], key=priority), key=audio_rank):
         urls = [(server.get("url") or server.get("embed") or "").strip() for server in group]
-        streams = resolve_embeds((url for url in urls if url.startswith("http")), referer=_BASE + "/", accept=playable)
+        streams, headers = resolve_embeds_ex((url for url in urls if url.startswith("http")), referer=_BASE + "/", accept=playable)
         if streams:
-            return streams
-    return []
+            return streams, headers
+    return [], {}
 
 
 def _resolve(
@@ -135,7 +135,7 @@ def _resolve(
     if not servers:
         return empty_result("moviedays", error="moviedays_no_servers", ref_url=_BASE + "/")
 
-    streams = _resolve_servers(servers)
+    streams, source_headers = _resolve_servers(servers)
     if not streams:
         # devolver al menos el embed crudo no sirve al player; reportar fallo limpio
         print("[MOVIEDAYS] servers sin m3u8/mp4 resoluble")
@@ -148,7 +148,8 @@ def _resolve(
         streams[0],
         stream_type=st,
         candidates=streams,
-        ref_url=_BASE + "/",
+        ref_url="https://vimeos.net/" if source_headers else _BASE + "/",
+        stream_headers=source_headers,
     )
 
 

@@ -80,6 +80,7 @@ def _es_chain() -> List[str]:
         "unlimplay",
         "pelisplus",
         "cinecalidad",
+        "cinebel",
         "poseidonhd",
         "cuevana",
         "moviedays",
@@ -175,6 +176,7 @@ def _es_es_chain() -> List[str]:
         "seriesgod",
         "pelisplus",
         "cinecalidad",
+        "cinebel",
         "cuevana4",
         "sololatino",
         "pelisserieshoy",
@@ -325,6 +327,7 @@ def _load_builtin() -> Dict[str, type]:
         "seriesgod": "streams.providers.seriesgod:SeriesGodProvider",
         "pelisplus": "streams.providers.pelisplus:PelisPlusProvider",
         "cinecalidad": "streams.providers.cinecalidad:CineCalidadProvider",
+        "cinebel": "streams.providers.cinebel:CineBelProvider",
         "animeav1": "streams.providers.animeav1:AnimeAv1Provider",
         "monoschinos": "streams.providers.monoschinos:MonosChinosProvider",
         "latanime": "streams.providers.latanime:LatanimeProvider",
@@ -461,7 +464,7 @@ def normalize_source(source: str) -> str:
         "vidnest": "vidnest", "vidnest.fun": "vidnest", "promox": "vidnest",
         "vidfast": "vidfast",
         "vpn84": "vpn84", "player.vpn84.xyz": "vpn84",
-        "sololatino": "sololatino", "seriesmetro": "sololatino", "seriesgod": "seriesgod", "cinecalidad": "cinecalidad", "animeav1": "animeav1", "animeav": "animeav1", "monoschinos": "monoschinos", "monos": "monoschinos", "latanime": "latanime", "lata": "latanime", "henaojara": "henaojara", "henao": "henaojara", "doramasyt": "doramasyt", "doramas": "doramasyt",
+        "sololatino": "sololatino", "seriesmetro": "sololatino", "seriesgod": "seriesgod", "cinecalidad": "cinecalidad", "cinebel": "cinebel", "animeav1": "animeav1", "animeav": "animeav1", "monoschinos": "monoschinos", "monos": "monoschinos", "latanime": "latanime", "lata": "latanime", "henaojara": "henaojara", "henao": "henaojara", "doramasyt": "doramasyt", "doramas": "doramasyt",
         "pelisser": "pelisserieshoy", "pelismart": "smartpelis",
         "pelisplus": "pelisplus", "pelisplushd": "pelisplus", "pelis+": "pelisplus",
         "lamovie": "lamovie", "moviedays": "moviedays", "md": "moviedays",
@@ -552,10 +555,13 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "frenchstream",
         "frembed",
         "wiflix",
+        "aniworld",
+        "voiranime",
         "moviedays",
         "lamovie",
         "pelisplus",
         "cinecalidad",
+        "cinebel",
         "seriesmetro",
         "smartpelis",
         "seriesgod",
@@ -967,7 +973,10 @@ def _try_one_provider(
 
             def probe_candidate(url):
                 probe = None if is_tv else MediaProbe()
-                ok, error = validate_stream(url, stream_type=stype, ref=ref, probe=probe)
+                ok, error = validate_stream(
+                    url, stream_type=stype, ref=ref, probe=probe,
+                    headers=data.get("stream_headers") if isinstance(data.get("stream_headers"), dict) else None,
+                )
                 if not ok:
                     return url, False, False, error
                 if pname == "manual":

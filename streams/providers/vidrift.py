@@ -1,8 +1,8 @@
 """
-Provider EN: VidRift (embed.vidrift.in)
+Provider EN: VidRift (embed.vidrift.net)
 
 El embed SSR mete orionStreams en el HTML para títulos en caché:
-  - HLS relativos: /api/orion/{hash}/master.m3u8  → https://embed.vidrift.in/...
+  - HLS relativos: /api/orion/{hash}/master.m3u8  → https://embed.vidrift.net/...
   - MP4 absolutos: https://mb.vidrift.net/api/orion/{hash}/video.mp4
 
 Preferimos MP4 directo cuando exista; si no, el primer HLS.
@@ -18,7 +18,7 @@ from streams import http_client
 
 from streams.base import BaseProvider, empty_result, ok_result
 
-_EMBED = "https://embed.vidrift.in"
+_EMBED = "https://embed.vidrift.net"
 # El embed exige huella TLS de navegador: con `requests` responde 403.
 _SITE = "https://vidrift.net"
 _UA = (
@@ -38,6 +38,11 @@ def _headers() -> Dict[str, str]:
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9",
         "Referer": f"{_SITE}/",
+        "Origin": _SITE,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Sec-Fetch-Dest": "iframe",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Site": "cross-site",
     }
 
 

@@ -195,10 +195,10 @@ def _player_embeds(sess: requests.Session, post_id: str) -> List[str]:
     return urls
 
 
-def _resolve_embeds(urls: List[str]) -> List[str]:
-    from streams.providers.hosters import resolve_embeds
+def _resolve_embeds(urls: List[str]):
+    from streams.providers.hosters import resolve_embeds_ex
 
-    return resolve_embeds(urls, referer=_BASE + "/")
+    return resolve_embeds_ex(urls, referer=_BASE + "/")
 
 
 def _resolve(
@@ -232,7 +232,7 @@ def _resolve(
     if not embeds:
         return empty_result("lamovie", error="lamovie_no_embeds", ref_url=_BASE + "/")
 
-    streams = _resolve_embeds(embeds)
+    streams, source_headers = _resolve_embeds(embeds)
     if not streams:
         return empty_result("lamovie", error="lamovie_no_stream", ref_url=_BASE + "/")
 
@@ -243,7 +243,8 @@ def _resolve(
         streams[0],
         stream_type=st,
         candidates=streams,
-        ref_url=_BASE + "/",
+        ref_url="https://vimeos.net/" if source_headers else _BASE + "/",
+        stream_headers=source_headers,
     )
 
 

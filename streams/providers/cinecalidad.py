@@ -29,7 +29,7 @@ from streams.title_match import (
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers, get
 from streams.providers.henaojara import with_iframes
-from streams.providers.hosters import resolve_embeds
+from streams.providers.hosters import resolve_embeds_ex
 from streams.validate import validate_stream
 
 _BASES = (
@@ -160,7 +160,8 @@ def _resolve_from_page(page_url: str, content_id: str = "") -> Dict[str, Any]:
         return empty_result("cinecalidad", error="no_embeds", ref_url=page_url)
     print(f"[CINECALIDAD] embeds={len(embeds)} first={embeds[0][:70]}", flush=True)
     base_ref = f"{urlparse(page_url).scheme}://{urlparse(page_url).netloc}/"
-    candidates = resolve_embeds(embeds[:8], referer=base_ref)
+    candidates, source_headers = resolve_embeds_ex(embeds[:8], referer=base_ref)
+    source_ref = "https://vimeos.net/" if source_headers else base_ref
     if not candidates:
         # vimeos pide una verificación que solo pasa el navegador del usuario.
         return with_iframes(empty_result("cinecalidad", error="hoster_empty", ref_url=page_url), embeds, base_ref)
@@ -169,7 +170,7 @@ def _resolve_from_page(page_url: str, content_id: str = "") -> Dict[str, Any]:
     ordered = m3u8s + [c for c in candidates if c not in m3u8s]
     best = ordered[0]
     for c in ordered:
-        ok, _ = validate_stream(c, ref=base_ref)
+        ok, _ = validate_stream(c, ref=source_ref, headers=source_headers)
         if ok:
             best = c
             break
@@ -178,7 +179,8 @@ def _resolve_from_page(page_url: str, content_id: str = "") -> Dict[str, Any]:
         "cinecalidad",
         best,
         candidates=ordered,
-        ref_url=base_ref,
+        ref_url=source_ref,
+        stream_headers=source_headers,
     )
 
 

@@ -1,47 +1,43 @@
 """
-Provider FR anime: Voiranime (voiranime.rip) — VOSTFR (audio japonés + subtítulos
-en francés) y VF.
+Provider FR anime: Voiranime (voiranime.rip) — VOSTFR / VF.
 
-Flujo verificado (live 2026-12):
-  1) GET /search.php?q=<título> → tarjetas `class="card-base"` con `/slug/`.
-     (La ruta /search?q= devuelve el buscador, pero el canónico es search.php.)
-  2) /{slug}/saison-{S}/episode-{E}/{vostfr|vf}/ → <option value="https://host/embed-ID.html">
-     de cada lector.
-  3) El id del vídeo es el mismo en todos los mirrors (ansembed, voembed, vidmoly,
-     uqload): se pide https://ansembed.net/embed-<id>.html y el HTML ya trae la
-     URL del master.m3u8 (CDN prx-*.vmptp.online, token en la query, TTL 12 h).
-  4) Sin cookies y sin Referer propio: streams/validate confirma master, variante
-     y segmento.
-
-Audio: VOSTFR primero (es lo que pide la cadena FR); si el vídeo está caído se
-prueba VF. Solo series: las fichas de película del sitio no exponen lector en el
-HTML (se resuelven con JS).
+Flujo verificado (live 2026-12, sitio nuevo):
+  1) GET /search.php?q=<título> → tarjetas `class="card-base"` por temporada
+     (ej. One Piece Saison 1 = /one-piece-1/, Saison 2 = /one-piece-saison-2/).
+  2) /{card}/saison-{N}/episode-{E}/{vostfr|vf}/
+     El {N} interno se lee del JSON-LD `containsSeason` de la ficha (algunas
+     temporadas largas usan numeración interna distinta, p. ej. One Piece 2 → 29).
+  3) La página trae `#epLecteurSelect` con <option value="https://..."> de cada
+     lector (ansembed, voembed, vidmoly, sibnet…).
+  4) ansembed/voembed: el id del vídeo vale en ambos mirrors y el embed expone
+     el master.m3u8. Otros hosters se resuelven con hosters.resolve_hoster_url;
+     Sibnet se extrae de su shell.
 """
 from __future__ import annotations
 
+import html as html_lib
 import re
 import urllib.parse
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers, get
+from streams.providers.hosters import resolve_hoster_url, resolve_voe
 from streams.title_match import pick_search_result, titles_for
 
 _ORIGIN = "https://voiranime.rip"
 _LANG_PREF = ("vostfr", "vf")
-# El id del vídeo vale en cualquiera de los mirrors; ansembed es el más estable.
 _EMBED_MIRRORS = ("https://ansembed.net", "https://voembed.net")
-_MAX_EMBEDS = 4
+_EMBED_HOSTS = ("ansembed", "asnembed", "voembed", "vidmoly", "uqload")
+_MAX_OPTIONS = 6
 
 _STREAM_RE = re.compile(r"https?://[^\"'\s<>]+\.m3u8[^\"'\s<>]*")
 _FILE_RE = re.compile(
     r"(?:sources\s*:\s*\[\s*\{\s*file\s*:\s*['\"]|['\"]file['\"]\s*:\s*['\"])(https?://[^'\"]+)"
 )
-_EMBED_ID_RE = re.compile(
-    r"https?://[a-z0-9.\-]*?(?:ansembed|voembed|vidmoly|uqload)\.[a-z]+/embed-([a-z0-9]+)\.html",
-    re.I,
+_OPTION_RE = re.compile(
+    r'<select\b[^>]*\bid=["\']epLecteurSelect["\'][^>]*>(.*?)</select>', re.I | re.S
 )
-_SLUG_RE = re.compile(r"^/[a-z0-9][a-z0-9\-]*/$")
 
 
 def _headers(ref: Optional[str] = None) -> Dict[str, str]:
@@ -64,53 +60,102 @@ def _get(url: str, ref: Optional[str] = None) -> str:
     return r.text or ""
 
 
-def _search(query: str) -> List[str]:
-    """Enlaces de ficha que devuelve el buscador del sitio."""
+def _norm(text: str) -> str:
+    s = (text or "").lower()
+    rep = {"á": "a", "à": "a", "â": "a", "ä": "a", "é": "e", "è": "e", "ê": "e",
+           "í": "i", "ì": "i", "î": "i", "ó": "o", "ò": "o", "ô": "o", "ö": "o",
+           "ú": "u", "ù": "u", "û": "u", "ü": "u", "ç": "c", "ñ": "n"}
+    s = "".join(rep.get(ch, ch) for ch in s)
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", s)).strip()
+
+
+def _cards(query: str) -> List[Dict[str, str]]:
+    """Tarjetas del buscador: {href, title}."""
     html = _get(f"{_ORIGIN}/search.php?q={urllib.parse.quote(query)}")
     if not html:
         return []
-    out: List[str] = []
-    for tag in re.findall(r"<a[^>]*>", html):
-        if "card-base" not in tag:
+    out: List[Dict[str, str]] = []
+    for m in re.finditer(r"<a\b([^>]*)>(.*?)</a>", html, re.S | re.I):
+        attrs, body = m.group(1), m.group(2)
+        if "card-base" not in attrs:
             continue
-        m = re.search(r'href="([^"]+)"', tag)
-        if not m:
+        hm = re.search(r'href=["\']([^"\']+)["\']', attrs)
+        if not hm:
             continue
-        path = m.group(1)
-        if _SLUG_RE.match(path) and path not in out:
-            out.append(path)
-    return [_ORIGIN + path for path in out]
-
-
-def _guessed(titles: List[str]) -> List[str]:
-    """El slug del sitio es predecible; evita que el buscador devuelva otra ficha
-    de la misma franquicia (p. ej. /cyberpunk-edgerunners-2 para la S1)."""
-    out: List[str] = []
-    for title in titles[:2]:
-        slug = BaseProvider.slug(title)
-        if len(slug) < 3:
+        href = hm.group(1)
+        if href.startswith("/"):
+            href = _ORIGIN + href
+        if href in {c["href"] for c in out}:
             continue
-        url = f"{_ORIGIN}/{slug}/"
-        if url not in out:
-            out.append(url)
+        title = html_lib.unescape(re.sub(r"<[^>]+>", " ", body))
+        title = re.sub(r"\s+", " ", title).strip()
+        out.append({"href": href, "title": title})
     return out
 
 
-def _pick(titles: List[str]) -> Optional[str]:
+def _card_season(card: Dict[str, str]) -> Optional[int]:
+    m = re.search(r"\bsaison\s+(\d+)\b", _norm(card.get("title")))
+    if m:
+        return int(m.group(1))
+    slug = card.get("href", "").rstrip("/").rsplit("/", 1)[-1]
+    m = re.search(r"-saison-(\d+)$", slug)
+    if m:
+        return int(m.group(1))
+    return None
+
+
+def _pick(titles: List[str], season: int) -> Optional[str]:
+    """Elige la tarjeta de la serie para la temporada pedida."""
     for query in titles[:2]:
-        links = _search(query)
-        if not links:
+        cards = _cards(query)
+        if not cards:
             continue
-        # El sitio duplica fichas con sufijo (-2, -3…): el slug exacto manda.
-        for title in titles:
-            exact = BaseProvider.slug(title)
-            for link in links:
-                if link.rstrip("/").rsplit("/", 1)[-1] == exact:
-                    return link
-        best = pick_search_result(titles, links)
+        scored: List[Tuple[int, str]] = []
+        for card in cards:
+            text_norm = _norm(card["title"])
+            if text_norm.startswith("film") or "| film" in text_norm:
+                continue
+            title_norm = None
+            for title in titles:
+                tn = _norm(title)
+                if tn and tn in text_norm:
+                    title_norm = tn
+                    break
+            if not title_norm:
+                continue
+            score = 10
+            if text_norm == title_norm or text_norm.startswith(title_norm + " saison"):
+                score += 5
+            cs = _card_season(card)
+            if cs == int(season):
+                score += 100
+            elif cs is not None:
+                score -= 50
+            elif int(season) == 1:
+                score += 20
+            scored.append((score, card["href"]))
+        if scored:
+            scored.sort(key=lambda x: x[0], reverse=True)
+            if scored[0][0] > 0:
+                return scored[0][1]
+        # Compatibilidad: enlace exacto por slug
+        best = pick_search_result(titles, [c["href"] for c in cards])
         if best:
             return best
     return None
+
+
+def _season_numbers(card_url: str) -> List[int]:
+    """Números de temporada internos que enlaza la ficha (JSON-LD)."""
+    html = _get(card_url, card_url)
+    if not html:
+        return []
+    nums: List[int] = []
+    for m in re.finditer(r"https://voiranime\.rip/[^\"\\]*?/saison-(\d+)/", html):
+        n = int(m.group(1))
+        if n not in nums:
+            nums.append(n)
+    return nums
 
 
 def _episode_pages(series: str, season: int, episode: int) -> List[str]:
@@ -118,14 +163,36 @@ def _episode_pages(series: str, season: int, episode: int) -> List[str]:
     base = series.rstrip("/")
     season = max(1, int(season or 1))
     episode = max(1, int(episode or 1))
+    nums = _season_numbers(series)
+    if season in nums:
+        internal = season
+    elif len(nums) == 1:
+        internal = nums[0]
+    elif nums:
+        internal = nums[0]
+    else:
+        internal = season
     out: List[str] = []
     for lang in _LANG_PREF:
         for url in (
+            f"{base}/saison-{internal}/episode-{episode}/{lang}/",
             f"{base}/saison-{season}/episode-{episode}/{lang}/",
             f"{base}/episode-{episode}/{lang}/",
         ):
             if url not in out:
                 out.append(url)
+    return out
+
+
+def _options(html: str) -> List[str]:
+    """URLs de `#epLecteurSelect` (cada lector del episodio)."""
+    m = _OPTION_RE.search(html or "")
+    block = m.group(1) if m else html
+    out = []
+    for val in re.findall(r'<option[^>]*\bvalue=["\']([^"\']+)["\']', block, re.I):
+        val = html_lib.unescape(val).strip()
+        if val.startswith("http") and val not in out:
+            out.append(val)
     return out
 
 
@@ -142,6 +209,59 @@ def _streams_from_embed(embed_id: str, ref: str) -> List[str]:
         if found:
             return found
     return []
+
+
+def _resolve_sibnet(url: str, ref: str) -> List[str]:
+    """video.sibnet.ru/shell.php?videoid=... → mp4 directo si el shell responde."""
+    try:
+        r = get(url, headers=_headers(ref), timeout=8)
+    except Exception:  # noqa: BLE001
+        return []
+    if r.status_code != 200:
+        return []
+    html = r.text or ""
+    patterns = (
+        r"""file\s*:\s*["'](https?://[^"']+)["']""",
+        r"""src\s*:\s*["'](https?://[^"']+\.mp4[^"']*)["']""",
+        r"""(https?://video\.sibnet\.ru/[^"'\s<>]+\.mp4[^"'\s<>]*)""",
+        r"""(https?://[^"'\s<>]+\.mp4[^"'\s<>]*)""",
+    )
+    out: List[str] = []
+    for pat in patterns:
+        for u in re.findall(pat, html, re.I):
+            u = html_lib.unescape(u).replace("\\/", "/")
+            if u.startswith("http") and u not in out:
+                out.append(u)
+        if out:
+            break
+    return out
+
+
+def _streams_from_option(url: str, ref: str) -> List[str]:
+    low = url.lower()
+    if any(h in low for h in _EMBED_HOSTS):
+        m = re.search(r"/(?:embed-|w/)([a-zA-Z0-9_-]{6,24})", url)
+        if m and ("ansembed" in low or "asnembed" in low or "voembed" in low):
+            streams = _streams_from_embed(m.group(1), ref)
+            if streams:
+                return streams
+    if "sibnet" in low:
+        return _resolve_sibnet(url, ref)
+    if ".m3u8" in low or ".mp4" in low:
+        return [url]
+    # Dominios rotativos de VOE (p. ej. allisonargueworker.com/e/ID).
+    if re.search(r"/e/[A-Za-z0-9]{6,}", url) and not any(h in low for h in _EMBED_HOSTS):
+        try:
+            streams = resolve_voe(url, referer=ref)
+            if streams:
+                return streams
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        streams = resolve_hoster_url(url, referer=ref) or []
+        return [u for u in streams if "test-videos.co.uk" not in u]
+    except Exception:  # noqa: BLE001
+        return []
 
 
 def _audio_of(page: str) -> str:
@@ -167,10 +287,16 @@ def _resolve(
         return empty_result("voiranime", error="voiranime_needs_title")
     print(f"[VOIRANIME] resolve q={titles[:3]!r} s={season} e={episode}", flush=True)
 
-    series = _guessed(titles)
-    picked = _pick(titles)
+    picked = _pick(titles, int(season))
+    series: List[str] = []
     if picked and picked not in series:
         series.append(picked)
+    if not series:
+        # El slug del sitio es predecible; último recurso.
+        for title in titles[:1]:
+            slug = BaseProvider.slug(title)
+            if len(slug) >= 3:
+                series.append(f"{_ORIGIN}/{slug}/")
     if not series:
         return empty_result("voiranime", error="voiranime_not_found", ref_url=_ORIGIN + "/")
 
@@ -180,19 +306,19 @@ def _resolve(
             html = _get(page, name)
             if not html:
                 continue
-            ids = list(dict.fromkeys(_EMBED_ID_RE.findall(html)))
-            if not ids:
+            options = _options(html)
+            if not options:
                 continue
             audio = _audio_of(page)
             streams: List[str] = []
-            for vid in ids[:_MAX_EMBEDS]:
-                for url in _streams_from_embed(vid, page):
+            for opt in options[:_MAX_OPTIONS]:
+                for url in _streams_from_option(opt, page):
                     if url not in streams:
                         streams.append(url)
                 if streams:
                     break
             if not streams:
-                print(f"[VOIRANIME] {page} sin stream ({len(ids)} embeds)", flush=True)
+                print(f"[VOIRANIME] {page} sin stream ({len(options)} opciones)", flush=True)
                 continue
             first = streams[0]
             stype = "mp4" if first.lower().split("?")[0].endswith(".mp4") else "hls"

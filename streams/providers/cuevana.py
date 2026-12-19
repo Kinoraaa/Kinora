@@ -10,9 +10,9 @@ Flujo:
      data-tr / data-video con el embed del hoster (streamwish, vidhide, voe…).
      Solo se usa el grupo del audio pedido (no se mezclan idiomas).
 
-Dic-2026: cuevana3.la sigue en re-sync (players vacíos, ETA 24 h que no
-avanza) y los dominios cuevana3o/ai/4 redirigen a cuevana3y.lat, que bloquea
-clientes que no son navegador. www3.cuevana3.is sirve el catálogo completo.
+Dic-2026: cuevana3.la sigue en re-sync y cuevana3o/ai/4 redirigen a
+cuevana3y.lat, el dominio actual (puede responder 403 a clientes sin navegador).
+www3.cuevana3.is queda como espejo de respaldo con el catálogo completo.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import re
 import time
 from contextlib import closing
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlparse
 
 from streams import cancel
 from streams.base import BaseProvider, empty_result, guess_stream_type, ok_result
@@ -36,6 +36,7 @@ from streams.title_match import (
 )
 
 _BASE = "https://www3.cuevana3.is"
+_BASES = ("https://cuevana3y.lat", _BASE)
 _TIMEOUT = 8
 _ENOUGH_EMBEDS = 3
 _MAX_EMBEDS = 5
@@ -57,9 +58,10 @@ _HOSTER_ORDER = ("streamwish", "vidhide", "voe", "filemoon", "bysejikuar", "dood
 
 def _fetch(url: str, ref: str = "") -> str:
     try:
+        origin = "https://" + (urlparse(url).netloc or urlparse(_BASE).netloc)
         response = http_get(
             url,
-            headers=browser_headers(Referer=ref or _BASE + "/", **{"Accept-Language": "es-419,es;q=0.9"}),
+            headers=browser_headers(Referer=ref or origin + "/", **{"Accept-Language": "es-419,es;q=0.9"}),
             timeout=_TIMEOUT,
         )
         with closing(response):
@@ -119,16 +121,20 @@ def _ficha_ok(titles, html: str) -> bool:
 def _find(titles, is_tv: bool) -> Optional[str]:
     kind = "/ver-serie/" if is_tv else "/ver-pelicula/"
 
-    def search(query):
-        html = _fetch(f"{_BASE}/search/{quote(query)}")
-        links = list(dict.fromkeys(
-            urljoin(_BASE, href)
-            for href in re.findall(r'href="(/ver-(?:pelicula|serie)/[^"#?]+)"', html)
-            if href.startswith(kind)
-        ))
-        return pick_search_result(titles, links) if links else None
+    for base in _BASES:
+        def search(query, base=base):
+            html = _fetch(f"{base}/search/{quote(query)}", ref=base + "/")
+            links = list(dict.fromkeys(
+                urljoin(base, href)
+                for href in re.findall(r'href="(/ver-(?:pelicula|serie)/[^"#?]+)"', html)
+                if href.startswith(kind)
+            ))
+            return pick_search_result(titles, links) if links else None
 
-    return discovery.first(search, search_queries(titles, limit=3))
+        found = discovery.first(search, search_queries(titles, limit=3))
+        if found:
+            return found
+    return None
 
 
 def _resolve_page(page: str, html: Optional[str] = None) -> Dict[str, Any]:
@@ -140,9 +146,11 @@ def _resolve_page(page: str, html: Optional[str] = None) -> Dict[str, Any]:
     if not embeds:
         return empty_result("cuevana", error="cuevana_no_lang", ref_url=page)
 
+    page_origin = "https://" + (urlparse(page).netloc or urlparse(_BASE).netloc) + "/"
+
     def try_embed(url):
         try:
-            return url, resolve_hoster_url(url, referer=_BASE + "/") or []
+            return url, resolve_hoster_url(url, referer=page_origin) or []
         except cancel.ChainCancelled:
             raise
         except Exception:  # noqa: BLE001
@@ -180,7 +188,8 @@ def _resolve(content_id: str, is_tv: bool = False, season: int = 1, episode: int
     if not is_tv:
         return _resolve_page(ficha, html)
     slug = ficha.rstrip("/").rsplit("/", 1)[-1]
-    return _resolve_page(f"{_BASE}/episodio/{slug}-temporada-{int(season)}-episodio-{int(episode)}")
+    origin = "https://" + (urlparse(ficha).netloc or urlparse(_BASE).netloc)
+    return _resolve_page(f"{origin}/episodio/{slug}-temporada-{int(season)}-episodio-{int(episode)}")
 
 
 class CuevanaProvider(BaseProvider):

@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 from streams import guarded_requests as requests
 
 from streams.base import BaseProvider, empty_result, ok_result
+from streams.providers.hosters import resolve_vimeos_source
 
 _BASE = "https://videoapi.la"
 _UA = (
@@ -27,10 +28,6 @@ _UA = (
 _TIMEOUT = 18
 _VIMEOS_RE = re.compile(
     r"https://vimeos\.net/embed-[A-Za-z0-9]+\.html(?:\?cf=[^\"'\s]*)?",
-    re.I,
-)
-_M3U8_RE = re.compile(
-    r"https?://[^\"'\s<>\\]+\.m3u8[^\"'\s<>\\]*",
     re.I,
 )
 
@@ -53,26 +50,6 @@ def _page_url(kind: str, tmdb: str, season: int = 1, episode: int = 1) -> str:
     if kind == "anime":
         return f"{_BASE}/e/anime/{tmdb}/{season}/{episode}"
     return f"{_BASE}/e/tv/{tmdb}/{season}/{episode}"
-
-
-def _fetch_embed_html(sess: requests.Session, embed_url: str) -> str:
-    r = sess.get(
-        embed_url,
-        headers={"Referer": _BASE + "/", "Origin": _BASE},
-        timeout=_TIMEOUT,
-    )
-    return r.text or ""
-
-
-def _extract_m3u8(html: str) -> List[str]:
-    found: List[str] = []
-    seen = set()
-    for u in _M3U8_RE.findall(html or ""):
-        u = u.replace("\\/", "/").rstrip("\\")
-        if u not in seen and "m3u8" in u.lower():
-            seen.add(u)
-            found.append(u)
-    return found
 
 
 def _resolve_kind(
@@ -116,29 +93,18 @@ def _resolve_kind(
     # Preferir URL con cf= (en pruebas devolvió el player completo)
     embeds_sorted = sorted(embeds, key=lambda u: (0 if "?cf=" in u else 1, len(u)))
     streams: List[str] = []
+    source_headers: Dict[str, str] = {}
     last_embed = embeds_sorted[0]
 
     for emb in embeds_sorted[:2]:
         last_embed = emb
         try:
-            ehtml = _fetch_embed_html(sess, emb)
+            streams, source_headers = resolve_vimeos_source(emb, referer=page)
         except Exception as exc:
             print(f"[VIDEOAPI] embed fail: {exc}")
             continue
-        streams = _extract_m3u8(ehtml)
         if streams:
             break
-        # Si trae cf= y falló, probar sin cf (packer / variante)
-        if "?cf=" in emb:
-            bare = emb.split("?cf=")[0]
-            try:
-                ehtml = _fetch_embed_html(sess, bare)
-                streams = _extract_m3u8(ehtml)
-                if streams:
-                    last_embed = bare
-                    break
-            except Exception:
-                pass
 
     if not streams:
         print("[VIDEOAPI] no m3u8 in vimeos embed")
@@ -161,6 +127,7 @@ def _resolve_kind(
         candidates=streams,
         ref_url="https://vimeos.net/",
         embed_url=last_embed,
+        stream_headers=source_headers,
     )
 
 

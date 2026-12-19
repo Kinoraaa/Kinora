@@ -26,13 +26,13 @@ from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers, get as http_get
 from streams.title_match import titles_for
 
-# El dominio rota: cuevana3ai.lat y cuevana-4.com hacen 301 a cuevana3o.lat,
-# que es el que tiene el catálogo y los MP4 de vod-movie. Se pide el actual
-# primero para no pagar el salto en cada búsqueda.
+# El dominio rota: cuevana3ai.lat y cuevana-4.com redirigen a cuevana3y.lat,
+# que es el dominio actual con el catálogo y los MP4 de vod-movie.
 _BASES = (
+    "https://cuevana3y.lat",
     "https://cuevana3o.lat",
     "https://cuevana3ai.lat",
-    "https://cuevana-4.com",  # 301 → cuevana3o.lat
+    "https://cuevana-4.com",
 )
 _UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "

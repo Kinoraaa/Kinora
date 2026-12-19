@@ -45,18 +45,24 @@ class ProviderMirrorTests(TestCase):
         self.assertTrue(hls_local._host_allowed("player.pelisserieshoy.com"))
         self.assertFalse(hls_local._host_allowed("player.pelisserieshoy.com.example.test"))
 
-    def test_pelisserieshoy_does_not_fall_back_to_the_movie_path_for_an_episode(self):
+    def test_pelisserieshoy_resolves_episodes_through_embed69_mirror(self):
+        stream = "https://edge.example/hls/demo/master.m3u8"
         with (
             patch.object(tmdb_metadata, "details", return_value={"imdb_id": "tt100"}) as details,
-            patch.object(pelisserieshoy, "resolve_pelisser_proxy", return_value=[]) as fetch,
+            patch(
+                "streams.providers.embed69._resolve",
+                return_value={
+                    "stream_url": stream,
+                    "stream_type": "hls",
+                    "candidates": [stream],
+                    "ref_url": "https://pelismart.mov/",
+                },
+            ) as resolve,
         ):
             result = pelisserieshoy.PelisSeriesHoyProvider().resolve_tv("312", 1, 2)
-        self.assertEqual(result["error"], "no_sources")
+        self.assertEqual(result["stream_url"], stream)
         details.assert_called_once_with("312", "tv")
-        self.assertEqual(
-            {call.args[0].rsplit("/", 1)[-1] for call in fetch.call_args_list},
-            {"tt100-1x2", "tt100-1x02"},
-        )
+        resolve.assert_called_once_with("tt100", 1, 2)
 
     def test_sololatino_uses_public_episode_embed_without_requesting_a_player_token(self):
         page = "https://sololatino.co/serie/example"

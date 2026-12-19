@@ -17,14 +17,17 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from streams import guarded_requests as requests
 
 from streams.base import BaseProvider, empty_result, ok_result
+from streams.concurrent_lookup import discovery
 from streams.providers.hosters import resolve_embeds
 from streams.title_match import tmdb_titles
+from streams.validate import validate_stream
 
 _BASES = (
     "https://french-stream.net",
@@ -39,6 +42,15 @@ _TIMEOUT = 16
 # Prefer VF dub, then VFQ, then VOSTFR
 _LANG_KEYS_MOVIE = ("vff", "default", "vfq", "vostfr")
 _LANG_KEYS_TV = ("vf", "vostfr", "vo")
+_TL = threading.local()
+
+
+def _session():
+    sess = getattr(_TL, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        _TL.session = sess
+    return sess
 
 
 def _headers(ref: str = "") -> Dict[str, str]:
@@ -83,11 +95,25 @@ def _get(url: str, *, ref: str = "", ajax: bool = False) -> Optional[requests.Re
     if ajax:
         h["X-Requested-With"] = "XMLHttpRequest"
         h["Accept"] = "application/json, text/plain, */*"
+    sess = _session()
     try:
-        return requests.get(url, headers=h, timeout=_TIMEOUT)
+        resp = sess.get(url, headers=h, timeout=_TIMEOUT)
     except Exception as exc:  # noqa: BLE001
         print(f"[FRENCHSTREAM] GET fail {url}: {exc}", flush=True)
         return None
+    body = resp.text or ""
+    # Anti-bot: el sitio pone una cookie fsschal desde JS y luego responde normal.
+    if "fsschal" in body and "Verification" in body:
+        m = re.search(r"fsschal=([a-z0-9]+)", body)
+        if m:
+            host = urlparse(url).hostname or ""
+            sess.cookies.set("fsschal", m.group(1), domain=host, path="/")
+            try:
+                resp = sess.get(url, headers=h, timeout=_TIMEOUT)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[FRENCHSTREAM] GET retry fail {url}: {exc}", flush=True)
+                return None
+    return resp
 
 
 def _search(title: str) -> List[Tuple[str, str, str]]:
@@ -127,18 +153,33 @@ def _search(title: str) -> List[Tuple[str, str, str]]:
     return uniq
 
 
+def _season_in_title(text: str) -> Optional[int]:
+    m = re.search(r"\b(?:saison|season)\s+(\d+)\b", text or "", re.I)
+    return int(m.group(1)) if m else None
+
+
 def _pick_newsid(
-    hits: List[Tuple[str, str, str]], titles: List[str], tmdb_id: str, is_tv: bool
+    hits: List[Tuple[str, str, str]],
+    titles: List[str],
+    tmdb_id: str,
+    is_tv: bool,
+    season: Optional[int] = None,
 ) -> Optional[Tuple[str, str]]:
-    """Pick (newsid, page_url). Prefer tagz match via film_api meta when possible."""
+    """Pick (newsid, page_url). En TV prioriza la ficha de la temporada pedida."""
     if not hits:
         return None
-    # Score by title first
+    # Score by title first; en series cada temporada es una ficha distinta.
     scored: List[Tuple[int, str, str]] = []
     for nid, href, alt in hits:
         score = 0
         for t in titles:
             score = max(score, _title_score(t, alt or ""))
+        if is_tv and season is not None:
+            hit_season = _season_in_title(alt or "")
+            if hit_season == int(season):
+                score += 1000
+            elif hit_season is not None:
+                score -= 1000
         scored.append((score, nid, href))
     scored.sort(key=lambda x: x[0], reverse=True)
 
@@ -252,7 +293,7 @@ def _resolve(
     if not hits:
         return empty_result("frenchstream", error="frenchstream_search_miss")
 
-    picked = _pick_newsid(hits, titles, tmdb, is_tv)
+    picked = _pick_newsid(hits, titles, tmdb, is_tv, season if is_tv else None)
     if not picked:
         return empty_result("frenchstream", error="frenchstream_no_match")
     newsid, page_url = picked
@@ -279,22 +320,28 @@ def _resolve(
             "frenchstream", error="frenchstream_no_embeds", ref_url=page_url
         )
 
-    streams = _resolve_embeds(embeds, page_url)
-    if not streams:
+    def try_embed(embed: str):
+        streams = _resolve_embeds([embed], page_url)
+        for stream in streams:
+            ok, _ = validate_stream(stream, ref=page_url)
+            if ok:
+                return stream, embed, streams
+        return None
+
+    picked = discovery.first(try_embed, embeds[:8], limit=4)
+    if not picked:
         return empty_result(
             "frenchstream", error="frenchstream_no_stream", ref_url=page_url
         )
+    stream, embed, streams = picked
 
-    print(
-        f"[FRENCHSTREAM] OK n={len(streams)} first={streams[0][:90]}",
-        flush=True,
-    )
+    print(f"[FRENCHSTREAM] OK n={len(streams)} first={stream[:90]}", flush=True)
     return ok_result(
         "frenchstream",
-        streams[0],
+        stream,
         candidates=streams,
         ref_url=page_url,
-        embed_url=embeds[0] if embeds else "",
+        embed_url=embed,
     )
 
 
@@ -308,30 +355,5 @@ class FrenchStreamProvider(BaseProvider):
     def resolve_tv(
         self, content_id: str, season: int = 1, episode: int = 1
     ) -> Dict[str, Any]:
-        # French-Stream often has one page per season; ep-data keys are episode numbers
-        # for that season page. Search "Title" and hope S1; for S>1 try "Title saison N".
-        tmdb = BaseProvider.tmdb_id(content_id)
-        if not tmdb:
-            return empty_result("frenchstream", error="frenchstream_needs_tmdb")
-        titles = _tmdb_titles(tmdb, True)
-        if int(season) > 1 and titles:
-            # Prefer season-specific search first
-            season_titles = [f"{titles[0]} saison {int(season)}"] + titles
-            # Temporarily search via patched resolve path
-            hits = _search(season_titles[0])
-            if hits:
-                picked = _pick_newsid(hits, titles, tmdb, True)
-                if picked:
-                    newsid, page_url = picked
-                    base = _base_from(page_url)
-                    embeds = _tv_embeds(base, newsid, page_url, int(episode))
-                    if embeds:
-                        streams = _resolve_embeds(embeds, page_url)
-                        if streams:
-                            return ok_result(
-                                "frenchstream",
-                                streams[0],
-                                candidates=streams,
-                                ref_url=page_url,
-                            )
+        # Cada temporada es una ficha distinta; _pick_newsid elige la pedida.
         return _resolve(content_id, season=int(season), episode=int(episode))

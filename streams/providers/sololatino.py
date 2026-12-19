@@ -525,12 +525,41 @@ def _resolve_query(
     return result or empty_result("sololatino", error="sololatino_no_media", ref_url=_MIRRORS[0] + "/")
 
 
+def _seriesmetro_fallback(
+    content_id: str, is_tv: bool, season: int = 1, episode: int = 1
+) -> Optional[Dict[str, Any]]:
+    """sololatino.net/.co están en Cloudflare 403; seriesmetro.net es mirror
+    del mismo catálogo y su provider resuelve el tema nuevo www3."""
+    try:
+        from streams.providers.seriesmetro import SeriesMetroProvider
+
+        sm = SeriesMetroProvider()
+        if is_tv:
+            res = sm.resolve_tv(str(content_id), int(season), int(episode))
+        else:
+            res = sm.resolve_movie(str(content_id))
+        if res.get("stream_url"):
+            return ok_result(
+                "sololatino",
+                res["stream_url"],
+                stream_type=res.get("stream_type"),
+                candidates=res.get("candidates") or [res["stream_url"]],
+                ref_url=res.get("ref_url") or _MIRRORS[0] + "/",
+            )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[SOLOLATINO] mirror seriesmetro fail: {type(exc).__name__}: {exc}", flush=True)
+    return None
+
+
 class SoloLatinoProvider(BaseProvider):
     name = "sololatino"
     langs = ("es",)
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         cid = (content_id or "").strip()
+        mirror = _seriesmetro_fallback(cid, False)
+        if mirror:
+            return mirror
         titles = None
         title = None
         if cid.isdigit():
@@ -548,6 +577,9 @@ class SoloLatinoProvider(BaseProvider):
         self, content_id: str, season: int = 1, episode: int = 1
     ) -> Dict[str, Any]:
         cid = (content_id or "").strip()
+        mirror = _seriesmetro_fallback(cid, True, season, episode)
+        if mirror:
+            return mirror
         titles = None
         title = None
         if cid.isdigit():

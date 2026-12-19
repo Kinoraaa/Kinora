@@ -21,7 +21,7 @@ import codecs
 import json
 import re
 from html import unescape
-from typing import List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 
 from streams import hoster_gate, http_client
@@ -335,8 +335,8 @@ def _host_family(url: str) -> str:
         return "wolfstream"
     if "gamovideo" in h:
         return "gamovideo"
-    if "vimeos" in h:
-        return "generic"  # packer → m3u8 via extract
+    if "vimeos" in h or "vimeus" in h:
+        return "vimeos"
     return "generic"
 
 
@@ -1315,6 +1315,94 @@ def resolve_gamovideo(url: str, referer: str = "https://gamovideo.com/") -> List
 
 
 _NETU_HOSTS = ("hqq.tv", "hqq.to", "hqq.ac", "netu.tv", "netu.ac", "waaw.tv", "waaw.to", "waaw1.tv")
+_VIMEOS_EMBED_RE = re.compile(r"https?://(?:www\.)?vimeos\.net/embed-[A-Za-z0-9]+\.html[^\"'\s<>]*", re.I)
+_VIMEOS_M3U8_RE = re.compile(r'https?://[^"\'\s<>\\]+\.m3u8[^"\'\s<>\\]*', re.I)
+
+
+def _vimeos_streams(html: str) -> List[str]:
+    text = unescape((html or "").replace("\\/", "/").replace('\\"', '"'))
+    found: List[str] = []
+    for match in _VIMEOS_M3U8_RE.finditer(text):
+        url = match.group(0).rstrip('\\').rstrip('\",;')
+        if url.startswith("http") and url not in found:
+            found.append(url)
+    return found
+
+
+def _vimeos_grant(html: str) -> Dict[str, str]:
+    text = unescape((html or "").replace("\\/", "/").replace('\\"', '"'))
+    match = re.search(r'"credential"\s*:\s*"([0-9a-f]{64})"', text, re.I)
+    return {"X-XVS-Playback": match.group(1)} if match else {}
+
+
+def _vimeos_form(html: str):
+    form = re.search(r'<form[^>]*id=["\']playback["\'][^>]*>.*?</form>', html or "", re.I | re.S)
+    if not form:
+        return "", {}
+    block = form.group(0)
+    action = re.search(r'<form[^>]*\baction=["\']([^"\']+)["\']', block, re.I)
+    if not action:
+        return "", {}
+    data = {}
+    for tag in re.findall(r"<input\b[^>]*>", block, re.I):
+        name = re.search(r'\bname=["\']([^"\']+)["\']', tag, re.I)
+        if not name:
+            continue
+        value = re.search(r'\bvalue=["\']([^"\']*)["\']', tag, re.I)
+        data[name.group(1)] = unescape(value.group(1)) if value else ""
+    return unescape(action.group(1)), data
+
+
+def resolve_vimeos_source(
+    url: str, referer: str = "https://videoapi.la/"
+) -> tuple[List[str], Dict[str, str]]:
+    """Vimeos/Vimeus: POST de proof-of-work + credencial para el CDN.
+
+    El HTML inicial trae un formulario `playback` (pg_challenge); al enviarlo
+    devuelve el player con el m3u8 firmado y `pgRuntimeGrant.credential`. Esa
+    credencial viaja como cabecera `X-XVS-Playback` en cada petición al CDN.
+    """
+    from streams import guarded_requests as requests_g
+
+    def once(sess, target: str, page_ref: str):
+        try:
+            response = sess.get(target, headers={"Referer": page_ref}, timeout=12)
+        except Exception:
+            return [], {}
+        html = response.text or ""
+        streams = _vimeos_streams(html)
+        if streams:
+            return streams, _vimeos_grant(html)
+        embed = _VIMEOS_EMBED_RE.search(html)
+        if embed and embed.group(0) != target:
+            nested, headers = once(sess, embed.group(0), target)
+            if nested:
+                return nested, headers
+        action, data = _vimeos_form(html)
+        if not action or not data:
+            return [], {}
+        final = urljoin(str(getattr(response, "url", "") or target), action)
+        try:
+            posted = sess.post(
+                final, data=data,
+                headers={"Referer": str(getattr(response, "url", "") or target), "Origin": "https://vimeos.net"},
+                timeout=12,
+            )
+        except Exception:
+            return [], {}
+        posted_html = posted.text or ""
+        return _vimeos_streams(posted_html), _vimeos_grant(posted_html)
+
+    try:
+        with requests_g.Session() as sess:
+            sess.headers.update(http_client.browser_headers(Referer=referer))
+            return once(sess, url, referer)
+    except Exception:
+        return [], {}
+
+
+def resolve_vimeos(url: str, referer: str = "https://videoapi.la/") -> List[str]:
+    return resolve_vimeos_source(url, referer)[0]
 
 
 def resolve_hoster_url(
@@ -1338,6 +1426,8 @@ def resolve_hoster_url(
     if is_vsembed(url):
         return resolve_vsembed(url, referer)
     family = _host_family(url)
+    if family == "vimeos":
+        return resolve_vimeos(url, referer)
     if family == "streamwish":
         return resolve_streamwish(url, referer)
     if family == "vidhide":
@@ -1397,19 +1487,32 @@ def resolve_hoster_url(
     return list(dict.fromkeys(streams))
 
 
-def resolve_embeds(embeds, *, referer: str, accept=None) -> List[str]:
-    """Devuelve las fuentes del primer embed que resuelve."""
+def resolve_hoster_source(url: str, referer: str = "https://embed69.org/") -> tuple[List[str], Dict[str, str]]:
+    """Como resolve_hoster_url, pero conserva las cabeceras que exige el CDN."""
+    if _host_family(url) == "vimeos":
+        return resolve_vimeos_source(url, referer)
+    return resolve_hoster_url(url, referer), {}
+
+
+def resolve_embeds_ex(embeds, *, referer: str, accept=None):
+    """Fuentes del primer embed que resuelve + sus cabeceras de origen."""
     def try_embed(url):
         try:
-            streams = resolve_hoster_url(url, referer=referer)
+            streams, headers = resolve_hoster_source(url, referer=referer)
         except Exception:
-            return []
-        return list(dict.fromkeys(
+            return None
+        streams = list(dict.fromkeys(
             source for source in streams or []
             if source and source.startswith("http") and (accept is None or accept(source))
         ))
+        return (streams, headers) if streams else None
 
-    return discovery.first(try_embed, dict.fromkeys(embeds)) or []
+    return discovery.first(try_embed, dict.fromkeys(embeds)) or ([], {})
+
+
+def resolve_embeds(embeds, *, referer: str, accept=None) -> List[str]:
+    """Devuelve las fuentes del primer embed que resuelve."""
+    return resolve_embeds_ex(embeds, referer=referer, accept=accept)[0]
 
 
 # ── Truco .jpg en playlists HLS ───────────────────────────────────

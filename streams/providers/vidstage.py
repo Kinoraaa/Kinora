@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote
 
@@ -83,19 +84,32 @@ def _json(text: str) -> Any:
 
 
 def _enc(tag: str, text: str, stage: int) -> Optional[Dict[str, Any]]:
+    """enc-dec a veces devuelve 502 o corta la conexión: se reintenta."""
     url = f"{API}/enc-{tag}?text={quote(text, safe='')}&stage={int(stage)}"
-    try:
-        response = http_client.get(url, headers={"User-Agent": _ua()}, timeout=_TIMEOUT)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[{tag.upper()}] enc{stage} fail: {type(exc).__name__}", flush=True)
-        return None
-    payload = _json(response.text or "")
-    if not isinstance(payload, dict) or str(payload.get("status")) != "200":
+    last = ""
+    for attempt in range(3):
+        try:
+            response = http_client.get(
+                url,
+                headers={"User-Agent": _ua()},
+                timeout=min(_TIMEOUT, 10.0),
+            )
+        except Exception as exc:  # noqa: BLE001
+            last = type(exc).__name__
+            print(f"[{tag.upper()}] enc{stage} fail: {last} (intento {attempt + 1})", flush=True)
+            time.sleep(0.6)
+            continue
+        payload = _json(response.text or "")
+        if isinstance(payload, dict) and str(payload.get("status")) == "200":
+            result = payload.get("result")
+            if isinstance(result, dict):
+                return result
         detail = (payload or {}).get("error") if isinstance(payload, dict) else ""
-        print(f"[{tag.upper()}] enc{stage} status={getattr(response, 'status_code', '?')} {detail}", flush=True)
-        return None
-    result = payload.get("result")
-    return result if isinstance(result, dict) else None
+        last = f"status={getattr(response, 'status_code', '?')} {detail}"
+        print(f"[{tag.upper()}] enc{stage} {last} (intento {attempt + 1})", flush=True)
+        time.sleep(0.6)
+    print(f"[{tag.upper()}] enc{stage} agotado: {last}", flush=True)
+    return None
 
 
 def _dec(tag: str, text: str) -> Any:

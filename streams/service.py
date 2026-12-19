@@ -246,6 +246,7 @@ def _annotate(
     ref: str,
     *,
     force_proxy: bool = False,
+    headers: Optional[Dict[str, str]] = None,
 ) -> Optional[Dict[str, Any]]:
     low = (url or "").lower()
     st = stream_type or ("mp4" if low.split("?")[0].endswith(".mp4") else "hls")
@@ -257,13 +258,18 @@ def _annotate(
     if st == "hls" and low.split("?")[0].endswith(".ts"):
         st = "ts"
     ref = _auto_ref(url, ref)
-    direct = not force_proxy and direct_playback_allowed(url)
+    # Una fuente con cabeceras propias (p. ej. X-XVS-Playback de Vimeos) debe
+    # salir por el proxy: el navegador no puede añadir esa cabecera al CDN.
+    source_headers = {k: v for k, v in (headers or {}).items() if isinstance(k, str) and isinstance(v, str) and v} if isinstance(headers, dict) else {}
+    direct = not source_headers and not force_proxy and direct_playback_allowed(url)
     item: Dict[str, Any] = {
         "url": url,
         "type": st,
         "direct": bool(direct),
         "ref": ref or "",
     }
+    if source_headers:
+        item["headers"] = source_headers
     if not direct:
         try:
             item["proxy_url"] = proxy_url(url, ref=ref or "", worker_base=_WORKER_BASE)
@@ -513,6 +519,7 @@ def _stream_items(urls, raw, *, force_proxy):
     ref = raw.get("ref_url") or ""
     stype = raw.get("stream_type")
     audio_by_url = raw.get("audio_by_url") or {}
+    headers = raw.get("stream_headers") if isinstance(raw.get("stream_headers"), dict) else None
     for url in urls[:8]:
         key = _dedupe_key(url)
         if not key or key in seen:
@@ -520,7 +527,7 @@ def _stream_items(urls, raw, *, force_proxy):
         seen.add(key)
         if is_bad_stream_url(url, stype or ""):
             continue
-        item = _annotate(url, stype, ref, force_proxy=force_proxy)
+        item = _annotate(url, stype, ref, force_proxy=force_proxy, headers=headers)
         if item is None:
             continue
         if audio_by_url.get(url):

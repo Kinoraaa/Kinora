@@ -1,68 +1,67 @@
 """
 Provider DE anime: AniWorld.to (alemán).
 
-Flujo verificado (live 2026-11):
+Flujo verificado (live 2026-12, sitio Laravel nuevo):
   1) Título vía TMDB (de-DE / en-US)
-  2) POST /ajax/search {keyword} → ficha /anime/stream/{slug}
-  3) Ficha → temporadas (staffel-N) → episodio (staffel-N/episode-M)
-  4) Cada hoster de la página es un /redirect/{id} que responde 301 al embed
-     (VOE, Vidmoly, Filemoon, Doodstream…)
-  5) hosters.resolve_hoster_url(embed) → m3u8/mp4
+  2) GET /suche?term=<q> → HTML con fichas /anime/<slug>
+  3) Ficha /anime/<slug> → temporadas /staffel-N → episodio
+     /anime/<slug>/staffel-N/episode-M
+  4) Cada hoster es un botón [data-play-url="/r?t=..."]. El gate /r responde
+     HTML con redirección JS al embed real (dominio rotativo VOE, Filemoon…).
+  5) VOE se resuelve con hosters.resolve_voe (gate ALTCHA incluido); el resto
+     con hosters.resolve_hoster_url.
 
-Audio: AniWorld etiqueta cada hoster con data-lang-key
-  1 = Deutsch (Dub), 3 = mit Untertitel Deutsch (Sub), 2 = Englisch (Dub).
-Se prefieren 1 → 3 (alemán) antes que 2 (inglés) porque el provider declara
-langs = ("de",): nunca debe devolver audio inglés como si fuera alemán.
+Audio: AniWorld etiqueta cada hoster con data-track-key / data-language-label.
+  de     = Deutsch · Synchron
+  ja+de  = Deutsch · Untertitel
+  ja+en  = Englisch · Untertitel
+Solo se aceptan pistas con audio/subtítulo alemán; nunca inglés como alemán.
 """
 from __future__ import annotations
 
+import html as html_lib
 import re
-from html import unescape
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from streams import guarded_requests as requests
 
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers
-from streams.providers.hosters import looks_like_stream, resolve_hoster_url
+from streams.providers.hosters import looks_like_stream, resolve_hoster_url, resolve_voe
 
 _SITE = "https://aniworld.to"
 _TIMEOUT = 18
-_UA = browser_headers().get("User-Agent", "")
-
-# 1 = Deutsch Dub, 3 = Deutsch Sub, 2 = Englisch Dub
-_LANG_PREF = ("1", "3", "2")
-
-# Páginas de relleno que AniWorld devuelve cuando el slug no existe.
-_FALLBACK_TITLES = ("Alle Animes", "Alle Serien")
+# Preferencia: alemán doblado, luego alemán subtitulado.
+_TRACK_PREF = ("de", "ja+de")
 
 
-def _headers(ref: str = "", ajax: bool = False) -> Dict[str, str]:
+def _headers(ref: str = "") -> Dict[str, str]:
     h = browser_headers()
     h["Accept-Language"] = "de-DE,de;q=0.9,en;q=0.8"
-    if ajax:
-        h["X-Requested-With"] = "XMLHttpRequest"
-        h["Accept"] = "application/json, text/javascript, */*; q=0.01"
     h["Referer"] = ref or (_SITE + "/")
     return h
 
 
-def _session(ref: str = "") -> requests.Session:
+def _session() -> requests.Session:
     s = requests.Session()
-    s.headers.update(_headers(ref))
+    s.headers.update(_headers())
     return s
 
 
 def _strip_tags(value: str) -> str:
-    return unescape(re.sub(r"<[^>]+>", "", value or "")).strip()
+    return html_lib.unescape(re.sub(r"<[^>]+>", "", value or "")).strip()
 
 
 def _is_playable(url: str) -> bool:
-    """looks_like_stream acepta rutas /steam/ de la propia web: se excluyen."""
+    """looks_like_stream acepta rutas /stream/ de la propia web: se excluyen."""
     u = (url or "").strip()
     if not looks_like_stream(u):
         return False
-    return "aniworld.to/" not in u.lower()
+    low = u.lower()
+    if "aniworld.to/" in low or "test-videos.co.uk" in low:
+        return False
+    return True
 
 
 def _titles(content_id: str, is_tv: bool) -> List[str]:
@@ -115,34 +114,27 @@ def _queries(title: str) -> List[str]:
 
 
 def _search(sess: requests.Session, query: str) -> List[Dict[str, str]]:
-    """POST /ajax/search → [{title, description, link}]."""
+    """GET /suche?term=<q> → fichas /anime/<slug>."""
     try:
-        r = sess.post(
-            f"{_SITE}/ajax/search",
-            data={"keyword": query},
-            headers=_headers(_SITE + "/search", ajax=True),
+        r = sess.get(
+            f"{_SITE}/suche",
+            params={"term": query},
+            headers=_headers(_SITE + "/"),
             timeout=_TIMEOUT,
         )
-        if r.status_code != 200 or not (r.content or b"").strip():
-            # Cuerpo vacío = sin resultados (no es un error del buscador)
-            return []
-        data = r.json()
     except Exception as exc:  # noqa: BLE001
         print(f"[ANIWORLD] search fail {query!r}: {exc}", flush=True)
         return []
-    if not isinstance(data, list):
+    if r.status_code != 200:
         return []
-    if not data:
-        # Algunas queries sólo devuelven HTML/errores: se reintenta limpio.
-        print(f"[ANIWORLD] sin resultados para {query!r}", flush=True)
+    text = r.text or ""
     out: List[Dict[str, str]] = []
-    for item in data:
-        if not isinstance(item, dict):
+    seen: set = set()
+    for link in re.findall(r'href="(/anime/[a-z0-9-]+)"', text, re.I):
+        if link in seen:
             continue
-        link = (item.get("link") or "").strip()
-        title = _strip_tags(item.get("title") or "")
-        if link.startswith("/anime/stream/") or link.startswith("/serie/"):
-            out.append({"title": title, "link": link})
+        seen.add(link)
+        out.append({"title": link.rsplit("/", 1)[-1], "link": link})
     return out
 
 
@@ -150,10 +142,15 @@ def _pick(candidates: List[Dict[str, str]], titles: List[str]) -> Optional[str]:
     """Todas las variantes del título contra todos los resultados (estricto)."""
     from streams.title_match import pick_search_result
 
-    links = [c["link"] for c in candidates if c.get("link")]
-    if not links:
+    slug_to_link = {
+        c["link"].rstrip("/").rsplit("/", 1)[-1]: c["link"]
+        for c in candidates
+        if c.get("link")
+    }
+    if not slug_to_link:
         return None
-    return pick_search_result(titles, links)
+    best = pick_search_result(titles, list(slug_to_link))
+    return slug_to_link.get(best) if best else None
 
 
 def _seasons(sess: requests.Session, series_link: str) -> List[int]:
@@ -164,8 +161,6 @@ def _seasons(sess: requests.Session, series_link: str) -> List[int]:
         print(f"[ANIWORLD] series fail {url}: {exc}", flush=True)
         return []
     html = r.text or ""
-    if any(t in html for t in _FALLBACK_TITLES) and "staffel-" not in html:
-        return []
     found = {int(m) for m in re.findall(r"/staffel-(\d+)", html)}
     return sorted(found)
 
@@ -192,47 +187,73 @@ def _episode_html(sess: requests.Session, url: str) -> str:
         return ""
 
 
-def _redirects(html: str, lang_pref: tuple = _LANG_PREF) -> List[str]:
-    """Links /redirect/{id} agrupados por data-lang-key, en orden de preferencia."""
-    blocks = re.findall(
-        r'<li[^>]*data-lang-key="(\d+)"[^>]*>(.*?)</li>', html or "", re.S | re.I
+def _hosters(html: str) -> List[Dict[str, str]]:
+    """Botones hb-host-li con play-url, proveedor y pista de audio."""
+    items: List[Dict[str, str]] = []
+    for m in re.finditer(r'<li[^>]*class="[^"]*hb-host-li[^"]*"(.*?)</li>', html or "", re.S):
+        block = m.group(1)
+        attrs = dict(
+            re.findall(
+                r'data-(play-url|provider-name|language-label|track-key)="([^"]*)"',
+                block,
+            )
+        )
+        if attrs.get("play-url"):
+            items.append({k: html_lib.unescape(v) for k, v in attrs.items()})
+    return items
+
+
+def _german_hosters(items: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    """Solo pistas alemanas (de, ja+de), doblado antes que subtitulado."""
+    selected: List[Dict[str, str]] = []
+    for item in items:
+        key = (item.get("track-key") or "").lower()
+        label = (item.get("language-label") or "").lower()
+        if key not in _TRACK_PREF and not label.startswith("deutsch"):
+            continue
+        selected.append(item)
+    selected.sort(
+        key=lambda it: (
+            0 if (it.get("track-key") or "").lower() == "de" else 1,
+            0 if "synchron" in (it.get("language-label") or "").lower() else 1,
+        )
     )
-    by_lang: Dict[str, List[str]] = {}
-    for key, body in blocks:
-        for link in re.findall(r'href="(/redirect/[^"]+)"', body, re.I):
-            by_lang.setdefault(key, []).append(link)
-    ordered: List[str] = []
-    for key in lang_pref:
-        ordered.extend(by_lang.get(key, []))
-    for key in sorted(by_lang):
-        if key not in lang_pref:
-            ordered.extend(by_lang[key])
-    return list(dict.fromkeys(ordered))
+    return selected
 
 
-def _resolve_redirect(sess: requests.Session, path: str, ref: str) -> List[str]:
-    """Sigue /redirect/{id} y resuelve el embed resultante."""
-    url = _SITE + path
-    loc = ""
+def _gate_target(sess: requests.Session, path: str, ref: str) -> str:
+    """Sigue /r?t=... y devuelve la URL del embed real (redirección JS)."""
     try:
-        r = sess.get(url, headers=_headers(ref), timeout=_TIMEOUT, allow_redirects=False)
+        r = sess.get(_SITE + path, headers=_headers(ref), timeout=_TIMEOUT)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[ANIWORLD] gate fail {path[:50]}: {exc}", flush=True)
+        return ""
+    if 300 <= r.status_code < 400:
         loc = (r.headers.get("location") or "").strip()
-        if not loc:
-            # algunas respuestas usan meta refresh / JS
-            body = r.text or ""
-            m = re.search(r'https?://[^"\'<> ]+', body)
-            loc = m.group(0) if m else ""
-    except Exception as exc:  # noqa: BLE001
-        print(f"[ANIWORLD] redirect fail {path}: {exc}", flush=True)
+        if loc.startswith("http"):
+            return loc
+    body = r.text or ""
+    m = re.search(r"window\.location\.href\s*=\s*['\"](https?://[^'\"]+)", body)
+    if m:
+        return m.group(1)
+    for u in re.findall(r"https?://[^\"'\s<>]+", body):
+        if "aniworld.to" not in u and "google" not in u:
+            return u
+    return ""
+
+
+def _resolve_hoster(sess: requests.Session, item: Dict[str, str], ref: str) -> List[str]:
+    target = _gate_target(sess, item["play-url"], ref)
+    if not target:
         return []
-    if not loc.startswith("http"):
-        return []
-    if _is_playable(loc):
-        return [loc]
+    provider = (item.get("provider-name") or "").lower()
     try:
-        found = resolve_hoster_url(loc, referer=ref)
+        if "voe" in provider:
+            found = resolve_voe(target, referer=ref)
+        else:
+            found = resolve_hoster_url(target, referer=ref)
     except Exception as exc:  # noqa: BLE001
-        print(f"[ANIWORLD] hoster fail {loc[:60]}: {exc}", flush=True)
+        print(f"[ANIWORLD] hoster {provider} fail {target[:60]}: {exc}", flush=True)
         return []
     return [u for u in (found or []) if _is_playable(u)]
 
@@ -264,14 +285,18 @@ def _resolve_episode(sess: requests.Session, series_link: str, season: int, epis
     html = _episode_html(sess, url)
     if not html:
         return empty_result("aniworld", error="aniworld_no_episode", ref_url=url)
-    links = _redirects(html)
-    if not links:
+    items = _german_hosters(_hosters(html))
+    if not items:
         return empty_result("aniworld", error="aniworld_no_embeds", ref_url=url)
-    print(f"[ANIWORLD] {series_link} s{chosen}e{episode} hosters={len(links)}", flush=True)
+    print(f"[ANIWORLD] {series_link} s{chosen}e{episode} hosters={len(items)}", flush=True)
     streams: List[str] = []
-    for path in links[:8]:
-        streams = _resolve_redirect(sess, path, url)
+    for item in items[:8]:
+        streams = _resolve_hoster(sess, item, url)
         if streams:
+            print(
+                f"[ANIWORLD] OK {item.get('provider-name')} {item.get('language-label')}",
+                flush=True,
+            )
             break
     return _finish(streams, url, {"season": chosen, "episode": episode})
 
@@ -307,10 +332,10 @@ def _resolve(content_id: str, *, is_tv: bool, season: int = 1, episode: int = 1)
         )
     url = f"{_SITE}{series_link}/filme/film-{films[0]}"
     html = _episode_html(sess, url)
-    links = _redirects(html)
+    items = _german_hosters(_hosters(html))
     streams: List[str] = []
-    for path in links[:8]:
-        streams = _resolve_redirect(sess, path, url)
+    for item in items[:8]:
+        streams = _resolve_hoster(sess, item, url)
         if streams:
             break
     return _finish(streams, url)

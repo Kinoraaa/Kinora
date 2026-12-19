@@ -3493,7 +3493,11 @@ class Handler(SimpleHTTPRequestHandler):
                     data,
                     issue(
                         self.headers, "vod", ip=ip, origin=origin,
-                        sources=[(item["url"], item.get("ref") or "") for item in candidates],
+                        sources=[
+                            (item["url"], item.get("ref") or "", item["headers"]) if item.get("headers")
+                            else (item["url"], item.get("ref") or "")
+                            for item in candidates
+                        ],
                         user_id=user_id,
                     ),
                     ip=ip,
@@ -4897,7 +4901,11 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(401, {"ok": False, "error": "media_login_required"})
                 grant = (issue(
                     self.headers, "vod", ip=media_ip,
-                    origin=media_origin, sources=[(s["url"], s.get("ref") or "") for s in sources],
+                    origin=media_origin, sources=[
+                        (s["url"], s.get("ref") or "", s["headers"]) if s.get("headers")
+                        else (s["url"], s.get("ref") or "")
+                        for s in sources
+                    ],
                     user_id=(media_user or {}).get("id", ""),
                 ) if sources and not direct_only else "")
                 payload = _public_stream_payload(
