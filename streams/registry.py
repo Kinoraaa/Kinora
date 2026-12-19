@@ -51,7 +51,9 @@ _PREFETCH_PROVIDER_POOL = ThreadPoolExecutor(
 # responde con nextgencloudfabric.com y publica `cast_urls`, pero el CDN de la
 # playlist devuelve el 403 de Cloudflare). No gastan presupuesto de la cadena
 # salvo que se pidan con STREAM_EXPERIMENTAL_PROVIDERS.
-_EXPERIMENTAL_PROVIDERS = {"cinejoy", "yapgrid", "vidfast", "vidlink", "aether", "vidapi", "videasy"}
+# cuevana4: cuevana3o/ai/4 redirigen a cuevana3y.lat, que da 403 a todo cliente
+# que no sea un navegador (dic-2026); gastaba 10 s por búsqueda sin servir nada.
+_EXPERIMENTAL_PROVIDERS = {"cinejoy", "yapgrid", "vidfast", "vidlink", "aether", "vidapi", "videasy", "cuevana4"}
 _LEGACY_BACKUPS = {"unlimplay", "playlatinsrc", "vidsrc", "ythd", "hnembed", "twoembed"}
 # Responden desde una IP residencial pero no desde la VM (dic-2026): siempre al
 # final de la cadena, aunque el ranking los vea sanos en otra red.
@@ -74,6 +76,7 @@ def _es_chain() -> List[str]:
         "smartpelis",
         "embed69",
         "cuevana2",
+        "cuevana3",
         "unlimplay",
         "pelisplus",
         "cinecalidad",
@@ -142,6 +145,7 @@ def _en_chain() -> List[str]:
         "twoembed",
         "vidfast",
         "cuevana2",
+        "cuevana3",
         # Dramas asiáticos (asiaflix → vidmoly). Sólo aporta en títulos asiáticos,
         # así que va al final para no gastar peticiones en el resto.
         "asiaflix",
@@ -177,6 +181,7 @@ def _es_es_chain() -> List[str]:
         "cuevana",
         "embed69",
         "cuevana2",
+        "cuevana3",
         "videoapi",
         "moviedays",
         "lamovie",
@@ -202,7 +207,7 @@ def _es_es_chain() -> List[str]:
 def _sub_chain() -> List[str]:
     """Subtitulado / multi: cuevana / tioplus / vidsrc / twoembed."""
     # embed69 trae su propio grupo SUB (audio original + subtítulos en español).
-    return ["seriesmetro", "embed69", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "doramasyt"]
+    return ["seriesmetro", "embed69", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "cuevana3", "doramasyt"]
 
 
 def _de_chain() -> List[str]:
@@ -315,6 +320,7 @@ def _load_builtin() -> Dict[str, type]:
         "cuevana": "streams.providers.cuevana:CuevanaProvider",
         "cuevana4": "streams.providers.cuevana4:Cuevana4Provider",
         "cuevana2": "streams.providers.cuevana2:Cuevana2Provider",
+        "cuevana3": "streams.providers.cuevana2:Cuevana3Provider",
         "seriesmetro": "streams.providers.seriesmetro:SeriesMetroProvider",
         "seriesgod": "streams.providers.seriesgod:SeriesGodProvider",
         "pelisplus": "streams.providers.pelisplus:PelisPlusProvider",
@@ -558,6 +564,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "cinejoy",
         "cuevana4",
         "cuevana2",
+        "cuevana3",
         "asiaflix",
         "telelatino",
         "fastream",
@@ -810,6 +817,10 @@ _ID_BASED_PROVIDERS = frozenset(
     {
         # cuevana2 valida el TMDbId de la ficha; su URL /episodio/<slug>-1x1 confunde la guardia.
         "cuevana2",
+        # cuevana valida el <h1> y el año de la ficha (su <title> es genérico y
+        # el guardia la rechazaba aunque fuera la buena).
+        "cuevana",
+        "cuevana3",
         "videoapi",
         "vidsrc",
         "vidmoly",
