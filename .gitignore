@@ -49,3 +49,5 @@ data/*.key
 data/xuper_seeds.json
 # Dispositivo activado de TeleLatino (credencial de sesión)
 data/telelatino_session.json
+# Cookie bx_web de Epic TV (Cinebetix; credencial de sesión)
+data/epic_cookie.txt

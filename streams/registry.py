@@ -70,6 +70,11 @@ def _es_chain() -> List[str]:
     # Latino. Animeflv NO va aquí (solo si is_anime=True en chain_for_lang).
     chain = [
         "manual",
+        # Cinebetix (misma sesión bx_web que Epic TV): VOD latino por TMDB.
+        "cinebetix",
+        # Fase 4: KingRed (Firebase anónimo) y HDFull (catálogo TMDB + hosters).
+        "kingred",
+        "hdfull",
         "videoapi",
         "cuevana4",
         "seriesmetro",
@@ -171,6 +176,8 @@ def _es_es_chain() -> List[str]:
     """Castellano (España)."""
     chain = [
         "manual",
+        "kingred",
+        "hdfull",
         "tioplus",
         "seriesmetro",
         "seriesgod",
@@ -209,7 +216,7 @@ def _es_es_chain() -> List[str]:
 def _sub_chain() -> List[str]:
     """Subtitulado / multi: cuevana / tioplus / vidsrc / twoembed."""
     # embed69 trae su propio grupo SUB (audio original + subtítulos en español).
-    return ["seriesmetro", "embed69", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "cuevana3", "doramasyt"]
+    return ["seriesmetro", "embed69", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "cuevana3", "doramasyt", "kingred", "hdfull"]
 
 
 def _de_chain() -> List[str]:
@@ -383,6 +390,11 @@ def _load_builtin() -> Dict[str, type]:
         "lookmovie": "streams.providers.lookmovie:LookMovieProvider",
         # Subidas propias (VOE/Filemoon) mapeadas a mano por TMDB id.
         "manual": "streams.providers.manual:ManualUploadsProvider",
+        # Cinebetix VOD (cookie bx_web de Epic TV) para la cadena latina.
+        "cinebetix": "streams.providers.cinebetix:CinebetixProvider",
+        # Fase 4: VOD nuevo por TMDB.
+        "kingred": "streams.providers.kingred:KingRedProvider",
+        "hdfull": "streams.providers.hdfull:HDFullProvider",
     }
     out: Dict[str, type] = {}
     for name, path in mapping.items():
@@ -577,6 +589,9 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "videovoe",
         "okru",
         "manual",
+        "cinebetix",
+        "kingred",
+        "hdfull",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
         # y pisa un resultado bueno del id anterior.

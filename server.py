@@ -2498,7 +2498,9 @@ def _tv_catalog(language="es"):
             return []
         path = pluto_tv.CACHE_FILE
     else:
-        path = _TVPLUS_FILE if language in ("tvplus", "futbol", "zico", "xuper") else _TV_FILES[language]
+        path = _TVPLUS_FILE if language in (
+            "tvplus", "futbol", "zico", "xuper", "epic", "tvenvivo", "cablevision", "nuvio",
+        ) else _TV_FILES[language]
     if language == "tvplus":
         from streams.tvplus_provider import catalog_snapshot
 
@@ -2518,6 +2520,26 @@ def _tv_catalog(language="es"):
         from streams import xuper_live
 
         snapshot = xuper_live.catalog_snapshot()
+    if language == "epic":
+        # Epic TV (Cinebetix): canales por columna y partidos del día.
+        from streams import epic_tv
+
+        snapshot = epic_tv.catalog_snapshot()
+    if language == "tvenvivo":
+        # TV en Vivo (tvenvivo.org): catálogo fijo de canales.
+        from streams import tvenvivo
+
+        snapshot = tvenvivo.catalog_snapshot()
+    if language == "cablevision":
+        # CablevisionHD: portada del sitio con opciones de señal por canal.
+        from streams import cablevisionhd
+
+        snapshot = cablevisionhd.catalog_snapshot()
+    if language == "nuvio":
+        # Nuvio Sports: eventos y canales deportivos del addon Stremio.
+        from streams import nuvio_sports
+
+        snapshot = nuvio_sports.catalog_snapshot()
     try:
         version = ("live", snapshot[0]) if snapshot else path.stat().st_mtime_ns
     except OSError:
@@ -2568,6 +2590,10 @@ def _tv_catalog(language="es"):
                     **({"futbol_slug": channel_id.removeprefix("fl-")} if language == "futbol" else {}),
                     **({"zico_slug": channel_id.removeprefix("zc-")} if language == "zico" else {}),
                     **({"xuper_slug": channel_id.removeprefix("xu-")} if language == "xuper" else {}),
+                    **({"epic_slug": str(entry.get("epic_slug") or channel_id.removeprefix("epic-"))} if language == "epic" else {}),
+                    **({"tvenvivo_slug": channel_id.removeprefix("tvv-")} if language == "tvenvivo" else {}),
+                    **({"cablevision_slug": channel_id.removeprefix("cvh-")} if language == "cablevision" else {}),
+                    **({"nuvio_slug": channel_id.removeprefix("ns-")} if language == "nuvio" else {}),
                 }
             )
         if channels:
@@ -2661,6 +2687,15 @@ def _tv_language_catalog(language):
     if language in ("all", "es") and _env_flag("KINORA_XUPER_LIVE_ENABLED", "0"):
         # Vivo del portal «masnew» (XuperTV); requiere semilla en data/.
         feed = feed + _tv_catalog("xuper")
+    if language in ("all", "es") and _env_flag("KINORA_EPIC_TV_ENABLED"):
+        # Epic TV (Cinebetix): solo aporta con la cookie bx_web configurada.
+        feed = feed + _tv_catalog("epic")
+    if language in ("all", "es") and _env_flag("KINORA_TVENVIVO_ENABLED"):
+        feed = feed + _tv_catalog("tvenvivo")
+    if language in ("all", "es") and _env_flag("KINORA_CABLEVISION_ENABLED"):
+        feed = feed + _tv_catalog("cablevision")
+    if language in ("all", "es") and _env_flag("KINORA_NUVIO_SPORTS_ENABLED"):
+        feed = feed + _tv_catalog("nuvio")
     if language in ("all", "es"):
         # Se compara contra todos los catálogos fijos para que "es" y "all" muestren los mismos.
         known = _tv_catalog("es") + _tv_catalog("en") + _tv_catalog("intl")
@@ -2669,6 +2704,14 @@ def _tv_language_catalog(language):
         known = known + _tv_catalog("futbol") + _tv_catalog("zico")
         if _env_flag("KINORA_XUPER_LIVE_ENABLED", "0"):
             known = known + _tv_catalog("xuper")
+        if _env_flag("KINORA_EPIC_TV_ENABLED"):
+            known = known + _tv_catalog("epic")
+        if _env_flag("KINORA_TVENVIVO_ENABLED"):
+            known = known + _tv_catalog("tvenvivo")
+        if _env_flag("KINORA_CABLEVISION_ENABLED"):
+            known = known + _tv_catalog("cablevision")
+        if _env_flag("KINORA_NUVIO_SPORTS_ENABLED"):
+            known = known + _tv_catalog("nuvio")
         feed = feed + _pluto_extra(known)
     feed = _without_gone_pluto(feed)
     groups = {}
@@ -2695,6 +2738,10 @@ def _public_tv_catalog(language):
                  or channel.get("futbol_slug")
                  or channel.get("zico_slug")
                  or channel.get("xuper_slug")
+                 or channel.get("epic_slug")
+                 or channel.get("tvenvivo_slug")
+                 or channel.get("cablevision_slug")
+                 or channel.get("nuvio_slug")
              )}
             for channel in cat["channels"]
         ]}
@@ -2816,6 +2863,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().log_message(fmt, *args)
 
     def log_request(self, code="-", size="-"):
+        if _env_flag("KINORA_LOG_ERRORS_ONLY", "0") and str(int(code) if isinstance(code, int) else code) < "400":
+            return
         # Los parámetros de enlaces y callbacks pueden contener credenciales efímeras.
         self.log_message('"%s %s %s" %s %s', self.command, urlparse(self.path).path, self.request_version, code, size)
 
@@ -4653,9 +4702,10 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/admin/provider-metrics":
                 if not self._admin_user():
                     return self.send_json(403, {"ok": False, "error": "forbidden"})
+                from streams import epic_tv
                 from streams.registry import metrics_snapshot
 
-                return self.send_json(200, {"ok": True, **metrics_snapshot()})
+                return self.send_json(200, {"ok": True, **metrics_snapshot(), "epic_tv": epic_tv.status()})
 
             if u.path == "/api/site/gate":
                 from streams import media_turnstile
@@ -4709,11 +4759,19 @@ class Handler(SimpleHTTPRequestHandler):
                     or channel.get("futbol_slug")
                     or channel.get("zico_slug")
                     or channel.get("xuper_slug")
+                    or channel.get("epic_slug")
+                    or channel.get("tvenvivo_slug")
+                    or channel.get("cablevision_slug")
+                    or channel.get("nuvio_slug")
                 ):
                     return self.send_json(404, {"error": "no_signal"})
                 futbol_slug = channel.get("futbol_slug")
                 zico_slug = channel.get("zico_slug")
                 xuper_slug = channel.get("xuper_slug")
+                epic_slug = channel.get("epic_slug")
+                tvenvivo_slug = channel.get("tvenvivo_slug")
+                cablevision_slug = channel.get("cablevision_slug")
+                nuvio_slug = channel.get("nuvio_slug")
                 tvplus_slug = channel.get("tvplus_slug")
                 feed = channel
                 external = {}
@@ -4745,6 +4803,22 @@ class Handler(SimpleHTTPRequestHandler):
                     from streams import xuper_live
 
                     resolved = xuper_live.resolve(xuper_slug)
+                if not resolved and epic_slug:
+                    from streams import epic_tv
+
+                    resolved = epic_tv.resolve(epic_slug)
+                if not resolved and tvenvivo_slug:
+                    from streams import tvenvivo
+
+                    resolved = tvenvivo.resolve(tvenvivo_slug)
+                if not resolved and cablevision_slug:
+                    from streams import cablevisionhd
+
+                    resolved = cablevisionhd.resolve(cablevision_slug)
+                if not resolved and nuvio_slug:
+                    from streams import nuvio_sports
+
+                    resolved = nuvio_sports.resolve(nuvio_slug)
                 if resolved:
                     urls, refs = [resolved["url"]], [resolved.get("ref") or ""]
                 else:
@@ -5605,6 +5679,13 @@ class KinoraServer(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     load_env()
+    if _env_flag("KINORA_LOG_ERRORS_ONLY", "0"):
+        from web.error_log import install
+
+        install()
+    from streams import epic_tv
+
+    epic_tv.start_monitor()
     print(f"Kinora en http://localhost:{PORT}")
     bind_host = os.environ.get("KINORA_BIND_HOST", "").strip()
     if not bind_host and _env_flag("KINORA_REQUIRE_TRUSTED_PROXY", "0"):
