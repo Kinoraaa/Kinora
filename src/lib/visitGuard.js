@@ -15,17 +15,22 @@ function webOnlyApi(input) {
   }
 }
 
+/** Recarga para obtener un pase nuevo; false si ya se intentó hace poco. */
+export function renewVisit() {
+  const last = Number(sessionStorage.getItem(KEY) || 0);
+  if (Date.now() - last < MIN_GAP_MS) return false;
+  sessionStorage.setItem(KEY, String(Date.now()));
+  location.reload();
+  return true;
+}
+
 export function installVisitGuard() {
   const original = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const res = await original(input, init);
     if (res.status === 403 && webOnlyApi(input)) {
       res.clone().json().then(body => {
-        if (body?.error !== 'visit_required') return;
-        const last = Number(sessionStorage.getItem(KEY) || 0);
-        if (Date.now() - last < MIN_GAP_MS) return;
-        sessionStorage.setItem(KEY, String(Date.now()));
-        location.reload();
+        if (body?.error === 'visit_required') renewVisit();
       }).catch(() => {});
     }
     return res;

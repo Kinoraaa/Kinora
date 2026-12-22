@@ -67,6 +67,12 @@ class WebOnlyApiTests(TestCase):
                                        "KINORA_ORIGINS": server.SITE_URL}):
             return self.handler(path, **kwargs)._web_only_reject(path)
 
+    def test_a_malformed_third_party_cookie_does_not_hide_the_visit(self):
+        for other in ('ad={"a":1}', "suelta", "x=a b", 'y="abierta', "n@x=1"):
+            for cookie in (f"{other}; {visit()}", f"{visit()}; {other}"):
+                with self.subTest(cookie=other):
+                    self.assertEqual(self.reject(User_Agent=CHROME, Sec_CH_UA=HINTS, Cookie=cookie), "")
+
     def test_the_kino_plugin_is_rejected(self):
         # Mismas cabeceras que manda el plugin: Chrome 131 falso, sin hints ni cookie.
         spoof = dict(User_Agent=CHROME, Origin=server.SITE_URL, Referer=server.SITE_URL + "/",

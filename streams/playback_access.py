@@ -4,7 +4,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from hashlib import sha256
 import hmac
-from http.cookies import CookieError, SimpleCookie
+from types import SimpleNamespace
 from ipaddress import IPv6Address, ip_address, ip_network
 import os
 import re
@@ -86,10 +86,14 @@ def _cookie_signature(browser, network, expires="", *, purpose="media-cookie"):
 
 
 def _cookies(headers):
-    try:
-        return SimpleCookie(headers.get("Cookie", ""))
-    except CookieError:
-        return {}
+    # SimpleCookie descarta la cabecera entera si una cookie ajena (publicidad,
+    # analítica) trae caracteres raros, y el visitante quedaba bloqueado.
+    cookies = {}
+    for part in (headers.get("Cookie") or "").split(";"):
+        name, separator, value = part.strip().partition("=")
+        if separator and name.startswith("kinora_"):
+            cookies[name] = SimpleNamespace(value=value.strip().strip('"'))
+    return cookies
 
 
 def _browser(cookies, network):

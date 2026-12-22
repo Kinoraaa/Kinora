@@ -1,3 +1,5 @@
+import { renewVisit } from './visitGuard.js';
+
 export const KIND_LABEL = { movie: 'Película', tv: 'Serie', anime: 'Anime' };
 export const AUDIO_LABEL = { sub: 'Subtitulado', dub: 'Doblaje' };
 export const AUDIO_SHORT = { sub: 'Sub', dub: 'Dob' };
@@ -97,6 +99,8 @@ function playbackBootstrap(signal, { prefetch = false, onVerification, quiet = f
     });
     const { challenge, error, turnstile } = await response.json();
     if (!response.ok || !challenge) {
+      // Las precargas no recargan: cortarían el video que ya se está viendo.
+      if (error === 'media_visit' && !prefetch && !quiet) renewVisit();
       throw Object.assign(new Error(error || 'media_session'), { status: response.status });
     }
     mediaSessionReady = true;
