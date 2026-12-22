@@ -242,6 +242,11 @@ export default {
     foot: 'Veriler TMDB’den · Bu ürün TMDB tarafından onaylanmamış veya sertifikalanmamıştır.'
   },
   search: {
+    smart: 'Akıllı mod',
+    smartPlaceholder: 'Ne izlemek istediğini anlat…',
+    smartThinking: 'Uygun yapımlar aranıyor…',
+    smartOffline: 'Yapay zekâ şu anda kullanılamıyor. Bunlar normal arama sonuçları.',
+    smartEmpty: 'Bu istek için yapım bulunamadı. Başka şekilde anlatmayı dene.',
     placeholder: 'Film, dizi veya anime ara…',
     eyebrow: 'Arama',
     resultsFor: '“{q}” için sonuçlar',

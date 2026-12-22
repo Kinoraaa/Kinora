@@ -509,6 +509,279 @@
   color: var(--pb-spark);
 }
 
+/* Modo inteligente -------------------------------------------------------
+   Un solo lenguaje: arcos de luz azul que giran con el brillo hacia dentro.
+   Todo lo animado es transform u opacity (salvo la máscara del texto). */
+.prompt-bar__smart,
+.prompt-bar__send {
+  --sm-blue: #1f7bff;
+  --sm-light: #49adff;
+
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  /* Apagado: cristal casi transparente, sin luz propia. */
+  background: rgba(130, 170, 240, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(150, 185, 245, 0.16);
+  color: rgba(205, 222, 255, 0.62);
+  transition:
+    background-color 320ms ease,
+    box-shadow 320ms ease,
+    color 320ms ease,
+    transform 160ms var(--pb-ease-out);
+}
+
+.prompt-bar__smart {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin-inline-end: 4px;
+  padding: 0 14px 0 4px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.prompt-bar__send {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+/* Encendido: fondo profundo y dos brillos interiores que se relevan. */
+.prompt-bar__smart::before,
+.prompt-bar__smart::after,
+.prompt-bar__send::before,
+.prompt-bar__send::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+.prompt-bar__smart::before,
+.prompt-bar__send::before {
+  background: rgba(3, 18, 92, 0.62);
+  box-shadow:
+    inset 10px -5px 14px -5px var(--sm-blue),
+    inset 2px -1px 3px var(--sm-light);
+}
+
+.prompt-bar__smart::after,
+.prompt-bar__send::after {
+  box-shadow:
+    inset -10px 5px 14px -5px var(--sm-blue),
+    inset -2px 1px 3px var(--sm-light);
+}
+
+.prompt-bar__smart:hover,
+.prompt-bar__smart:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px rgba(110, 175, 255, 0.45),
+    inset 0 1px 0 rgba(190, 220, 255, 0.2);
+  color: #e3eeff;
+}
+
+.prompt-bar__smart:active {
+  transform: scale(0.96);
+}
+
+.prompt-bar__smart[aria-pressed='true'],
+.prompt-bar__send[data-armed] {
+  box-shadow:
+    inset 0 0 0 1px rgba(60, 150, 255, 0.75),
+    inset 0 1px 0 rgba(150, 205, 255, 0.55),
+    0 0 20px -4px rgba(20, 110, 255, 0.95);
+  color: #fff;
+}
+
+.prompt-bar__smart[aria-pressed='true']::before,
+.prompt-bar__send[data-armed]::before {
+  opacity: 1;
+}
+
+.prompt-bar__smart[aria-pressed='true']::after,
+.prompt-bar__send[data-armed]::after {
+  animation: prompt-bar-breathe 3.6s ease-in-out infinite;
+}
+
+/* El texto se ilumina de lado a lado; con máscara y no letra a letra para no
+   romper la escritura árabe o devanagari. */
+.prompt-bar__smart[aria-pressed='true'] .prompt-bar__smart-label {
+  -webkit-mask: linear-gradient(100deg, rgba(0, 0, 0, 0.8) 36%, #000 50%, rgba(0, 0, 0, 0.8) 64%) 100% 0 / 300% 100%;
+  mask: linear-gradient(100deg, rgba(0, 0, 0, 0.8) 36%, #000 50%, rgba(0, 0, 0, 0.8) 64%) 100% 0 / 300% 100%;
+  animation: prompt-bar-shine 3.6s ease-in-out infinite;
+}
+
+/* Barra encendida. Va por encima del campo para que su backdrop-filter no se
+   recalcule en cada fotograma. */
+.prompt-bar__aura {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--pb-radius);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 600ms ease;
+}
+
+/* Brillo interior: dos esquinas opuestas que se relevan. */
+.prompt-bar__aura::before,
+.prompt-bar__aura::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0.25;
+}
+
+.prompt-bar__aura::before {
+  box-shadow:
+    inset 14px -10px 26px -14px rgba(20, 120, 255, 0.95),
+    -6px 8px 34px -8px rgba(10, 90, 255, 0.85);
+}
+
+.prompt-bar__aura::after {
+  box-shadow:
+    inset -14px 10px 26px -14px rgba(20, 120, 255, 0.95),
+    6px -8px 34px -8px rgba(10, 90, 255, 0.85);
+}
+
+/* Canto fijo y arco que lo recorre. */
+.prompt-bar__aura b {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1.5px rgba(38, 122, 255, 0.6);
+}
+
+.prompt-bar__aura i {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 2px;
+  overflow: hidden;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+.prompt-bar__aura i::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 104%;
+  aspect-ratio: 1;
+  margin: -52% 0 0 -52%;
+  background: conic-gradient(
+    transparent 0 6%,
+    #0a45f5 20%,
+    #1f7bff 32%,
+    #58b6ff 44%,
+    #1f7bff 50%,
+    transparent 58%
+  );
+}
+
+.prompt-bar[data-smart] .prompt-bar__aura {
+  opacity: 1;
+}
+
+.prompt-bar[data-smart] .prompt-bar__aura::before,
+.prompt-bar[data-smart] .prompt-bar__aura::after {
+  animation: prompt-bar-breathe 6s ease-in-out infinite;
+}
+
+.prompt-bar[data-smart] .prompt-bar__aura::after {
+  animation-delay: -3s;
+}
+
+.prompt-bar[data-smart] .prompt-bar__aura i::before {
+  animation: prompt-bar-spin 8s linear infinite;
+}
+
+/* Mientras la IA responde, la luz corre más. */
+.prompt-bar[data-smart][data-busy] .prompt-bar__aura i::before {
+  animation-duration: 2.4s;
+}
+
+@keyframes prompt-bar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes prompt-bar-shine {
+  to {
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+}
+
+@keyframes prompt-bar-breathe {
+  50% {
+    opacity: 1;
+  }
+}
+
+/* En móvil no cabe junto a los otros selectores: queda el avatar. */
+@media (max-width: 520px) {
+  .prompt-bar__smart {
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+
+  .prompt-bar__smart-label {
+    display: none;
+  }
+
+  .prompt-bar__send {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+/* TV y movimiento reducido: la misma luz, quieta. */
+[data-lite] .prompt-bar__smart *,
+[data-lite] .prompt-bar__smart::after,
+[data-lite] .prompt-bar__send::after,
+[data-lite] .prompt-bar__aura::before,
+[data-lite] .prompt-bar__aura::after,
+[data-lite] .prompt-bar__aura i::before {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prompt-bar__smart *,
+  .prompt-bar__smart::after,
+  .prompt-bar__send::after,
+  .prompt-bar__aura::before,
+  .prompt-bar__aura::after,
+  .prompt-bar__aura i::before {
+    animation: none !important;
+  }
+}
+
 .prompt-bar__eq {
   display: flex;
   align-items: center;
@@ -545,29 +818,8 @@
   }
 }
 
-.prompt-bar__send {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pb-ink) 12%, var(--pb-bg));
-  color: color-mix(in srgb, var(--pb-ink) 55%, var(--pb-bg));
-  transition:
-    background-color 200ms ease,
-    color 200ms ease,
-    transform 160ms var(--pb-ease-out);
-}
-
 .prompt-bar__send:disabled {
   cursor: default;
-}
-
-.prompt-bar__send[data-armed] {
-  background: var(--pb-ink);
-  color: var(--pb-bg);
 }
 
 .prompt-bar__send[data-pressed] {

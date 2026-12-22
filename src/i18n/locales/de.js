@@ -242,6 +242,11 @@ export default {
     foot: 'Daten von TMDB · Dieses Produkt wird von TMDB weder unterstützt noch zertifiziert.'
   },
   search: {
+    smart: 'Smart-Modus',
+    smartPlaceholder: 'Beschreibe, worauf du Lust hast…',
+    smartThinking: 'Passende Titel werden gesucht…',
+    smartOffline: 'Die KI ist gerade nicht verfügbar. Das sind die normalen Suchergebnisse.',
+    smartEmpty: 'Keine Titel für diese Anfrage gefunden. Beschreibe sie anders.',
     placeholder: 'Film, Serie oder Anime suchen…',
     eyebrow: 'Suche',
     resultsFor: 'Ergebnisse für „{q}“',

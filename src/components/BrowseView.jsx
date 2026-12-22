@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Loader2, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import ChromaGrid from './ChromaGrid';
+import SmartAvatar from './SmartAvatar';
 import FilterSelect from './FilterSelect';
 import { toChromaItem } from '../lib/media';
 import { isRestrictedTitle } from '../lib/parental';
@@ -85,7 +86,9 @@ export default function BrowseView({
   media = null,
   searchType = null,
   filters = EMPTY_FILTERS,
-  onFiltersChange = null
+  onFiltersChange = null,
+  /** Modo inteligente: { refine, onRefine }. El mensaje va en `description`. */
+  assistant = null
 }) {
   const t = useT();
   const { locale } = useI18n();
@@ -177,10 +180,15 @@ export default function BrowseView({
   return (
     <main className="browse view">
       <div className="shell">
-        <header className="browse__head">
-          <span className="eyebrow">{eyebrow ?? t('search.eyebrow')}</span>
+        <header className={`browse__head${assistant ? ' browse__head--smart' : ''}`}>
+          <span className="eyebrow">
+            {assistant ? <SmartAvatar awake busy={loading} /> : null}
+            {eyebrow ?? t('search.eyebrow')}
+          </span>
           <h1 className="browse__title">{title}</h1>
-          {description ? <p className="browse__desc">{description}</p> : null}
+          {description ? (
+            <p className="browse__desc" aria-live={assistant ? 'polite' : undefined}>{description}</p>
+          ) : null}
 
           <div className="browse__meta">
             {typeof count === 'number' ? (
@@ -188,6 +196,17 @@ export default function BrowseView({
                 {count === 1 ? t('browse.countOne') : t('browse.count', { n: count })}
               </span>
             ) : null}
+            {assistant?.refine?.map(label => (
+              <button
+                key={label}
+                type="button"
+                className="browse__refine"
+                disabled={loading}
+                onClick={() => assistant.onRefine(label)}
+              >
+                {label}
+              </button>
+            ))}
             {action}
           </div>
         </header>

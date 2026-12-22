@@ -38,6 +38,7 @@ const METADATA_PATHS = new Set([
   '/api/title_shelves',
   '/api/season',
   '/api/search',
+  '/api/smart-search',
   '/api/browse',
   '/api/episode_video',
   '/api/genres'

@@ -127,17 +127,6 @@
   font-size: 13.5px;
 }
 
-.topbar__prompt .prompt-bar__send[data-armed] {
-  background: linear-gradient(180deg, #a7c8ff, #4f8dff);
-  color: #06123c;
-  box-shadow: 0 4px 14px rgba(40, 110, 240, 0.5);
-}
-
-.topbar__prompt .prompt-bar__send {
-  background: rgba(160, 200, 255, 0.16);
-  color: rgba(220, 235, 255, 0.55);
-}
-
 .topbar__prompt .prompt-bar__bar {
   gap: 2px;
 }

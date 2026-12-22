@@ -65,6 +65,8 @@ _RATE_LIMITS = {
     "/api/app-downloads": 120,
     "/api/tv/guide": 120,
     "/api/search": 60,
+    # Cada una puede gastar cupo de la IA.
+    "/api/smart-search": 12,
     "/api/browse": 60,
     "/api/genres": 60,
     "/api/detail": 120,
@@ -86,7 +88,7 @@ _MEDIA_FEEDBACK = "/api/stream/feedback"
 _MEDIA_RENEW = "/api/stream/backup"
 _MEDIA_PROXY_PATHS = frozenset({"/api/hls", "/api/download"})
 _WORKER_RESTRICTED_PATHS = _MEDIA_START_PATHS | _MEDIA_PROXY_PATHS | {
-    _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW, "/api/home", "/api/browse", "/api/search", "/api/detail", "/api/season",
+    _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW, "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
     "/api/tv/catalog", "/api/subs", "/api/subs/download",
 }
 _DESKTOP_AUTH_LIMITS = {
@@ -129,7 +131,7 @@ _BOT_ALLOW = (
 # Catálogo y subtítulos solo para la web (o con sesión). Un cliente que copia
 # las cabeceras del navegador sin cargar la página no tiene la cookie de visita.
 _WEB_ONLY_API = frozenset({
-    "/api/home", "/api/browse", "/api/search", "/api/detail", "/api/season",
+    "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
     "/api/tv/catalog", "/api/subs", "/api/subs/download",
 })
 # Chromium que no manda Client Hints: WebView, navegadores de TV, Electron.
@@ -165,7 +167,7 @@ def _plugin_notice_payload(path: str):
     items = _plugin_notice_items()
     if path == "/api/home":
         return {"hero": items[:6], "rows": [{"key": "kinora", "title": PLUGIN_NOTICE, "items": items}]}
-    if path == "/api/search":
+    if path in ("/api/search", "/api/smart-search"):
         return {"results": items, "next_cursor": None}
     if path == "/api/browse":
         return {"items": items, "next_cursor": None}
@@ -725,6 +727,246 @@ def _parental_payload(data, enabled):
         if isinstance(data.get(key), list):
             data[key] = [row for row in data[key] if not (isinstance(row, dict) and "items" in row and not row["items"])]
     return data
+
+
+def _resolve_suggestion(entry, lang, audio):
+    """Ficha real de TMDB para un título propuesto por la IA, o None si no existe."""
+    from streams.catalog_search import normalize, title_score
+
+    media, year = entry["media"], entry["year"]
+    wanted = normalize(entry["title"])
+    if not wanted:
+        return None
+    path = f"search/{media}"
+    params = {"query": entry["title"], "include_adult": "false", "page": 1}
+
+    def row_year(row):
+        value = (row.get("release_date") or row.get("first_air_date") or "")[:4]
+        return int(value) if value.isdecimal() else 0
+
+    def pick(names):
+        exact = [row for row in names if title_score(wanted, row) == 0]
+        near = [row for row in exact if year and abs(row_year(row) - year) <= 1]
+        if near:
+            # Una ficha casi sin votos suele ser un homónimo desconocido.
+            return min(near, key=lambda row: (
+                (row.get("vote_count") or 0) < 20, abs(row_year(row) - year), -(row.get("popularity") or 0)))
+        # El modelo puede fallar algo el año, pero solo se acepta si no hay homónimos.
+        single = exact[0] if len(exact) == 1 else None
+        return single if single and (not year or abs(row_year(single) - year) <= 3) else None
+
+    try:
+        rows = tmdb(path, language=lang, **params).get("results") or []
+        row = pick(rows)
+        if (row is None or (row.get("vote_count") or 0) < 20) and rows and lang != "en-US":
+            # Con la interfaz en otro idioma, la ficha no trae el título en inglés.
+            english = pick(tmdb(path, language="en-US", **params).get("results") or [])
+            if english:
+                row = next((item for item in rows if item.get("id") == english.get("id")), english)
+    except (HTTPError, URLError, RuntimeError, OSError):
+        return None
+    return media_item(row, media, audio) if row else None
+
+
+_SMART_MAX = 60
+# Géneros que TMDB no tiene en series: se buscan como palabra clave.
+_TV_GENRE_KEYWORDS = {27: "horror", 53: "thriller", 10749: "romance", 36: "history", 10402: "music"}
+
+
+def _fresh_match(q, locale, lang, audio):
+    """Estreno actual que coincide con un título mal escrito (la IA no los conoce).
+
+    Se compara aquí y no se le pasa la lista al modelo: la copiaba como respuesta.
+    """
+    from streams.catalog_search import normalize, title_score
+
+    query = normalize(q)
+    if len(query) < 4 or len(query.split()) > 5:
+        return None
+    best = None
+    for path, media in (("movie/upcoming", "movie"), ("movie/now_playing", "movie"), ("trending/all/week", None)):
+        try:
+            rows = tmdb(path, language=lang, page=1).get("results") or []
+        except (HTTPError, URLError, RuntimeError, OSError):
+            continue
+        for row in rows:
+            # «domsday» debe dar con «Avengers: Doomsday»: también cuenta cada parte del título.
+            names = {row.get(key) or "" for key in ("title", "name", "original_title", "original_name")}
+            parts = {part.strip() for name in names for part in re.split(r":| - ", name) if len(part.strip()) > 3}
+            scores = [title_score(query, {"title": part}, locale) for part in parts]
+            score = min((value for value in scores if value is not None), default=None)
+            item = media_item(row, media or row.get("media_type"), audio) if score is not None else None
+            if item and (best is None or score < best[0]):
+                best = (score, item)
+    return best[1] if best else None
+
+
+def _keyword_ids(words):
+    ids = []
+    for word in words:
+        try:
+            rows = tmdb("search/keyword", query=word, page=1).get("results") or []
+        except (HTTPError, URLError, RuntimeError, OSError):
+            continue
+        ids.extend(str(row["id"]) for row in rows if (row.get("name") or "").lower() == word)
+    return ids
+
+
+def _smart_discover(filters, media, lang, audio, safe):
+    """Fichas de TMDB que cumplen los filtros de la IA; [] si no se pueden aplicar todos."""
+    genres = list(filters["genres"])
+    words = list(filters["keywords"])
+    if media == "tv":
+        missing = [_TV_GENRE_KEYWORDS[genre] for genre in genres if genre in _TV_GENRE_KEYWORDS]
+        # El género que falta pesa más que los matices.
+        words = missing[:1] or words
+        genres = [_TV_SEARCH_GENRES.get(genre, genre) for genre in genres if genre not in _TV_GENRE_KEYWORDS]
+    start, end = filters["year_from"], filters["year_to"]
+    if not (genres or words or start or end or filters["language"]):
+        return []
+    params = {"language": lang, "include_adult": "false"}
+    queries = [("", True)]
+    if words:
+        ids = _keyword_ids(words)
+        if not ids:
+            return []
+        # Todas a la vez; solo si casi nada las cumple se sueltan de una en una y, por
+        # último, el género (un «navideñas de 2025» da muy pocas con él).
+        queries = [(",".join(ids[:size]), True) for size in range(len(ids), 0, -1)] + [(ids[0], False)]
+    if genres:
+        params["with_genres"] = ",".join(map(str, dict.fromkeys(genres)))
+    if filters["language"]:
+        params["with_original_language"] = filters["language"]
+    field = "primary_release_date" if media == "movie" else "first_air_date"
+    if start:
+        params[field + ".gte"] = f"{start}-01-01"
+    params[field + ".lte"] = min(f"{end}-12-31" if end else "9999", date.today().isoformat())
+    recent = start >= date.today().year - 1
+    if filters["popularity"] == "hidden":
+        params.update({"sort_by": "vote_average.desc", "vote_count.gte": 60, "vote_count.lte": 900})
+    elif filters["popularity"] == "acclaimed":
+        params.update({"sort_by": "vote_average.desc", "vote_count.gte": 20 if recent else 300})
+    else:
+        params.update({"sort_by": "popularity.desc" if recent else "vote_count.desc", "vote_count.gte": 5 if recent else 30})
+    if safe:
+        _safe_discover(params, media)
+    if genres and 16 not in genres:
+        # Sin pedirla, la animación infantil copaba acción, aventura o comedia.
+        params["without_genres"] = ",".join(filter(None, (params.get("without_genres"), "16")))
+    rows = []
+    for query, with_genres in queries:
+        if query:
+            params["with_keywords"] = query
+        if not with_genres:
+            params.pop("with_genres", None)
+        for page in (1, 2):
+            try:
+                data = tmdb(f"discover/{media}", page=page, **params)
+            except (HTTPError, URLError, RuntimeError, OSError):
+                break
+            rows.extend(data.get("results") or [])
+            if page >= (data.get("total_pages") or 1):
+                break
+        if len(rows) >= 6:
+            break
+    # Primero las obras que son sobre todo de ese género, no las que solo lo rozan.
+    rows.sort(key=lambda row: len(set(row.get("genre_ids") or ()) - set(genres)) > 1 if genres else False)
+    return media_rows(rows, media, audio)
+
+
+def _smart_fits(item, filters):
+    """La propuesta respeta lo que el usuario pidió expresamente (tipo, época, idioma)."""
+    year = int(item["year"]) if item["year"].isdecimal() else 0
+    return (
+        (not filters["media"] or item["media"] == filters["media"])
+        and (not filters["language"] or item["original_language"] == filters["language"])
+        and (not filters["year_from"] or year >= filters["year_from"])
+        and (not filters["year_to"] or 0 < year <= filters["year_to"])
+        # Las series no usan los mismos géneros y TMDB los rellena peor.
+        and (item["media"] == "tv" or not filters["genres"]
+             or not set(filters["genres"]).isdisjoint(item["genre_ids"]))
+        and (filters["popularity"] != "hidden" or item["votes"] <= 4000)
+    )
+
+
+def _smart_related(items, lang, audio):
+    """Recomendaciones de TMDB para el título buscado."""
+    for item in items[:1]:
+        try:
+            data = tmdb(f"{item['media']}/{item['id']}/recommendations", language=lang, page=1)
+        except (HTTPError, URLError, RuntimeError, OSError):
+            return []
+        return media_rows(data.get("results") or [], item["media"], audio)
+    return []
+
+
+def smart_search(q, kind, audio, ui_lang=None, safe=False, use_ai=True):
+    """Recomendaciones de la IA confirmadas y ampliadas con TMDB; sin IA, la búsqueda normal."""
+    from streams.catalog_search import normalize, parse_intent, title_score
+    from streams.smart_search import suggest
+
+    lang = ui_tmdb_lang(ui_lang, audio)
+    locale = lang.split("-")[0]
+
+    def allowed(items):
+        items = _parental_prune(items, safe)
+        return _parental_rating_prune(items, safe, limit=len(items))
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        plain = pool.submit(search, q, kind, audio, 1, ui_lang, safe)
+        plan = suggest(q, lang, kind, safe) if use_ai else None
+        picks, more, fresh = [], [], None
+        if plan:
+            filters = plan["filters"]
+            if kind in ("movie", "tv"):
+                filters = {**filters, "media": kind}
+            by_title = plan["mode"] == "title"
+            medias = (filters["media"],) if filters["media"] else ("movie", "tv")
+            jobs = [] if by_title else [
+                pool.submit(_smart_discover, filters, media, lang, audio, safe) for media in medias]
+            latest = pool.submit(_fresh_match, q, locale, lang, audio) if by_title else None
+            picks = [item for item in pool.map(lambda entry: _resolve_suggestion(entry, lang, audio), plan["titles"]) if item]
+            if by_title:
+                fresh = latest.result()
+                more = _smart_related([fresh] if fresh else picks, lang, audio)
+            else:
+                picks = [item for item in picks if _smart_fits(item, filters)]
+                # Alterna cine y series para que una no tape a la otra.
+                more = [item for pair in zip_longest(*(job.result() for job in jobs)) for item in pair if item]
+                if plan["mode"] == "similar":
+                    # «Como Interestelar» no debe recomendar Interestelar.
+                    asked = f" {normalize(q)} "
+                    picks, more = ([item for item in rows if f" {normalize(item['title'])} " not in asked]
+                                   for rows in (picks, more))
+        try:
+            direct = plain.result()[0]
+        except (HTTPError, URLError, RuntimeError, OSError):
+            if plan is None:
+                raise
+            direct = []
+    if plan is None:
+        return {"ai": False, "message": "", "refine": [], "results": allowed(direct)}
+
+    if locale not in ("ja", "ko", "zh", "ru", "ar", "hi"):
+        # Relleno sin título traducido (ideogramas, cirílico…): no se puede leer.
+        more = [item for item in more if re.search(r"[A-Za-zÀ-ɏ]", item["title"])]
+
+    # Un título escrito tal cual va primero aunque el modelo no lo conozca.
+    exact = []
+    if by_title and not parse_intent(q, locale):
+        query = normalize(q)
+        exact = [item for item in direct if title_score(query, {"title": item["title"]}) == 0][:1]
+    unique = {}
+    for item in exact + [fresh] + picks + more:
+        if item and (kind not in ("movie", "tv") or item["media"] == kind) and (
+            kind != "anime" or item["kind"] == "anime"
+        ):
+            unique.setdefault((item["media"], item["id"]), item)
+    found = list(unique.values())[:_SMART_MAX]
+    # Nada confirmado: mejor la búsqueda normal que una rejilla vacía.
+    results = allowed(found or direct)
+    return {"ai": True, "message": plan["message"], "refine": plan["refine"], "results": results,
+            "parental_filtered": len(results) < len(found)}
 
 
 def media_rows(rows, media, audio):
@@ -4266,6 +4508,7 @@ class Handler(SimpleHTTPRequestHandler):
         api_paths = (
             "/api/auth/config",
             "/api/search",
+            "/api/smart-search",
             "/api/detail",
             "/api/season",
             "/api/episode_video",
@@ -5293,6 +5536,14 @@ class Handler(SimpleHTTPRequestHandler):
             safe = self._parental_enabled()
             audio = wanted_audio(p.get("audio"))
             ui_lang = p.get("ui_lang")
+            if u.path == "/api/smart-search":
+                from streams.playback_access import client_network
+
+                # Pasado el tope por hora se responde con la búsqueda normal.
+                use_ai = _MEDIA_HOURLY.allow(f"smart-search:{client_network(self._client_ip())}", 60, 3600)
+                return self.send_json(200, smart_search(
+                    q[:300], p.get("type", "all"), audio, ui_lang=ui_lang, safe=safe, use_ai=use_ai))
+
             def search_page(source_page):
                 return search(q, p.get("type", "all"), audio, source_page, ui_lang=ui_lang,
                               safe=safe, title_only=p.get("mode") == "title")

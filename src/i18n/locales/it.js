@@ -242,6 +242,11 @@ export default {
     foot: 'Dati da TMDB · Questo prodotto non è approvato né certificato da TMDB.'
   },
   search: {
+    smart: 'Modalità smart',
+    smartPlaceholder: 'Descrivi cosa ti va di vedere…',
+    smartThinking: 'Cerco titoli adatti…',
+    smartOffline: 'L’IA non è disponibile al momento. Questi sono i risultati della ricerca normale.',
+    smartEmpty: 'Nessun titolo trovato per questa richiesta. Prova a descriverla in un altro modo.',
     placeholder: 'Cerca un film, una serie o un anime…',
     eyebrow: 'Ricerca',
     resultsFor: 'Risultati per “{q}”',

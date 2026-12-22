@@ -177,6 +177,11 @@ export default {
     foot: 'Data from TMDB · This product is not endorsed or certified by TMDB.'
   },
   search: {
+    smart: 'Smart mode',
+    smartPlaceholder: 'Describe what you feel like watching…',
+    smartThinking: 'Looking for titles that fit…',
+    smartOffline: 'The AI is unavailable right now. These are the regular search results.',
+    smartEmpty: 'We found no titles for that request. Try describing it another way.',
     placeholder: 'Search a movie, series or anime…',
     eyebrow: 'Search',
     resultsFor: 'Results for “{q}”',

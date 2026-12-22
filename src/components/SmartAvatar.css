@@ -1,0 +1,159 @@
+/* Avatar del modo inteligente: duerme apagado y despierta al encenderlo. */
+.smart-avatar {
+  /* Todo va en em: 1em es el diámetro. */
+  position: relative;
+  display: grid;
+  font-size: 24px;
+  flex: none;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background:
+    radial-gradient(at 30% 24%, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.04) 45%, transparent 65%),
+    radial-gradient(circle at 62% 68%, rgba(0, 0, 0, 0.2), transparent 55%),
+    radial-gradient(circle at 50% 45%, #0d4d9a, #2f74dc 40%, #5aa6ff 68%, #e0eeff);
+  filter: saturate(0.6) brightness(0.9) opacity(0.75);
+  transition: filter 500ms ease;
+  animation: smart-avatar-sleep 4.2s ease-in-out infinite;
+}
+
+.smart-avatar > span {
+  display: flex;
+  gap: 0.125em;
+  transform: translateY(0.0625em);
+  transition: transform 420ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.smart-avatar i {
+  position: relative;
+  display: block;
+  width: 0.2083em;
+  height: 0.2917em;
+}
+
+/* Ojo abierto. */
+.smart-avatar i::before {
+  content: '';
+  position: absolute;
+  inset: 0 0.0312em;
+  border-radius: 41.625em;
+  background: linear-gradient(135deg, #fff, #d4ecff);
+  opacity: 0;
+  transform: scaleY(0.1);
+  transition:
+    transform 260ms ease,
+    opacity 120ms ease 160ms;
+}
+
+/* Párpado cerrado: un arco. */
+.smart-avatar i::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0.0833em;
+  left: 0;
+  height: 0.125em;
+  border-bottom: 0.0625em solid #fff;
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  transition: opacity 160ms ease 160ms;
+}
+
+.smart-avatar[data-awake] {
+  filter: none;
+  animation: smart-avatar-wake 760ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.smart-avatar[data-awake] > span {
+  transform: translateY(-0.0417em);
+}
+
+.smart-avatar[data-awake] i::before {
+  opacity: 1;
+  transform: none;
+  transition: none;
+  animation:
+    smart-avatar-eyes-open 760ms ease-out both,
+    smart-avatar-blink 3.6s ease-in-out 1.4s infinite;
+}
+
+.smart-avatar[data-awake] i:last-child::before {
+  animation-delay: 60ms, 1.46s;
+}
+
+.smart-avatar[data-awake] i::after {
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+@keyframes smart-avatar-sleep {
+  50% {
+    transform: scale(0.94);
+  }
+}
+
+@keyframes smart-avatar-wake {
+  40% {
+    transform: scale(1.14) translateY(-0.0417em);
+  }
+}
+
+/* Entreabre, se le cierran y termina de despertar. */
+@keyframes smart-avatar-eyes-open {
+  0% {
+    transform: scaleY(0.1);
+  }
+  28% {
+    transform: scaleY(0.5);
+  }
+  46% {
+    transform: scaleY(0.14);
+  }
+  78% {
+    transform: scaleY(1.2);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes smart-avatar-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  93%,
+  97% {
+    transform: scaleY(0.07);
+  }
+}
+
+/* Mientras busca, mira a un lado y a otro. */
+.smart-avatar[data-awake][data-busy] > span {
+  animation: smart-avatar-look 1.8s ease-in-out infinite;
+}
+
+@keyframes smart-avatar-look {
+  0%,
+  100% {
+    transform: translate(-0.12em, -0.0417em);
+  }
+  50% {
+    transform: translate(0.12em, -0.0417em);
+  }
+}
+
+[data-lite] .smart-avatar,
+[data-lite] .smart-avatar *,
+[data-lite] .smart-avatar i::before {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smart-avatar,
+  .smart-avatar *,
+  .smart-avatar i::before {
+    animation: none !important;
+  }
+}

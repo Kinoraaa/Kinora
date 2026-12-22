@@ -20,6 +20,7 @@ import {
   PlusSignIcon,
   Tick02Icon
 } from '@hugeicons/core-free-icons';
+import SmartAvatar from './SmartAvatar';
 import './PromptBar.css';
 
 const ARROW_UP = [12, 4.5, 18.5, 11, 14.25, 11, 14.25, 19.5, 9.75, 19.5, 9.75, 11, 5.5, 11];
@@ -131,6 +132,9 @@ export default function PromptBar({
   defaultLang = 'es-MX',
   lang: langProp,
   onLangChange,
+  /** Modo inteligente: el botón solo aparece si se pasa onSmartChange. */
+  smart = false,
+  onSmartChange,
   collapsed = false,
   dropDown = false,
   busy = false,
@@ -476,7 +480,7 @@ export default function PromptBar({
 
   const send = () => {
     if (!canSend || busy) return;
-    latest.current.onSend?.(draft.trim(), { attachments, model, audio, lang });
+    latest.current.onSend?.(draft.trim(), { attachments, model, audio, lang, smart });
     setDraft('');
     setAttachments([]);
     setDismissed(false);
@@ -559,6 +563,7 @@ export default function PromptBar({
       data-collapsed={collapsed ? '' : undefined}
       data-drop={dropDown ? '' : undefined}
       data-tools={toolsOpen ? undefined : 'off'}
+      data-smart={smart ? '' : undefined}
       onPointerMove={trackPointer}
       style={{
         '--pb-bg': background,
@@ -678,7 +683,7 @@ export default function PromptBar({
           className="prompt-bar__input"
           rows={1}
           value={draft}
-          placeholder={listening ? 'Listening…' : placeholder}
+          placeholder={listening ? 'Listening…' : smart ? t('search.smartPlaceholder') : placeholder}
           aria-label="Prompt"
           onChange={e => {
             setDraft(e.target.value);
@@ -766,6 +771,24 @@ export default function PromptBar({
                 </button>
               ) : null}
               <span className="prompt-bar__spacer" />
+              {onSmartChange ? (
+                <button
+                  type="button"
+                  className="prompt-bar__smart"
+                  aria-label={t('search.smart')}
+                  aria-pressed={smart}
+                  title={t('search.smart')}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => {
+                    closeMenus();
+                    onSmartChange(!smart);
+                    focusInput();
+                  }}
+                >
+                  <SmartAvatar awake={smart} />
+                  <span className="prompt-bar__smart-label">{t('search.smart')}</span>
+                </button>
+              ) : null}
               {onDictate ? (
                 <button
                   type="button"
@@ -810,6 +833,7 @@ export default function PromptBar({
           </div>
         </div>
       </div>
+      {onSmartChange ? <span className="prompt-bar__aura" aria-hidden="true"><i /><b /></span> : null}
     </div>
   );
 }

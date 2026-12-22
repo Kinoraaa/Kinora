@@ -242,6 +242,11 @@ export default {
     foot: '数据来源：TMDB · 本产品未经 TMDB 认可或认证。'
   },
   search: {
+    smart: '智能模式',
+    smartPlaceholder: '描述你想看的内容…',
+    smartThinking: '正在寻找合适的作品…',
+    smartOffline: 'AI 暂时不可用，以下是普通搜索结果。',
+    smartEmpty: '没有找到符合要求的作品，请换种方式描述。',
     placeholder: '搜索电影、剧集或动漫…',
     eyebrow: '搜索',
     resultsFor: '“{q}”的搜索结果',

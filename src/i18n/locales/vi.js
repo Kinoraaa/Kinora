@@ -242,6 +242,11 @@ export default {
     foot: 'Dữ liệu từ TMDB · Sản phẩm này không được TMDB chứng thực hay công nhận.'
   },
   search: {
+    smart: 'Chế độ thông minh',
+    smartPlaceholder: 'Mô tả điều bạn muốn xem…',
+    smartThinking: 'Đang tìm phim phù hợp…',
+    smartOffline: 'AI hiện không khả dụng. Đây là kết quả tìm kiếm thông thường.',
+    smartEmpty: 'Không tìm thấy phim nào cho yêu cầu này. Hãy thử mô tả theo cách khác.',
     placeholder: 'Tìm phim, series hoặc anime…',
     eyebrow: 'Tìm kiếm',
     resultsFor: 'Kết quả cho “{q}”',

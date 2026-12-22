@@ -34,6 +34,7 @@ import './App.css';
 import { isUpcoming } from './lib/release';
 
 const SAVED_KEY = 'kinora:mi-lista';
+const SMART_KEY = 'kinora:modo-inteligente';
 const SagaView = lazy(() => import('./components/SagaView'));
 // Vistas pesadas (reproductor, hls.js, chat, TV): fuera del bundle inicial.
 const loadWatchView = () => import('./components/WatchView');
@@ -186,6 +187,19 @@ export default function App() {
   const [shelvesLoading, setShelvesLoading] = useState(false);
 
   const searchAbort = useRef(null);
+  const [smart, setSmart] = useState(() => {
+    try {
+      return localStorage.getItem(SMART_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const changeSmart = useCallback(on => {
+    setSmart(on);
+    try {
+      localStorage.setItem(SMART_KEY, on ? '1' : '0');
+    } catch {}
+  }, []);
   const detailToken = useRef(0);
   const relatedToken = useRef(0);
   const detailCache = useRef(new Map());
@@ -506,10 +520,13 @@ export default function App() {
         audio: options.audio?.key ?? 'all',
         ...options.filters
       };
+      const smartMode = Boolean(options.smart);
       const next = {
         name: 'search',
         query,
         filters,
+        smart: smartMode,
+        ai: null,
         items: [],
         cursor: null,
         parentalFiltered: false,
@@ -519,7 +536,7 @@ export default function App() {
       };
 
       const current = routeRef.current;
-      if (!meta.fromUrl && !(current.name === 'search' && current.query === query)) {
+      if (!meta.fromUrl && !(current.name === 'search' && current.query === query && Boolean(current.smart) === smartMode)) {
         setStack(list => [...list, current]);
       }
       activeSearchRef.current = next;
@@ -528,8 +545,8 @@ export default function App() {
 
       try {
         const data = await api(
-          '/api/search',
-          { q: query, ...catalogRequest(filters) },
+          smartMode ? '/api/smart-search' : '/api/search',
+          smartMode ? { q: query, type: filters.type, audio: filters.audio } : { q: query, ...catalogRequest(filters) },
           controller.signal
         );
         if (controller.signal.aborted) return;
@@ -539,6 +556,7 @@ export default function App() {
                 ...currentRoute,
                 items: data.results ?? [],
                 cursor: data.next_cursor ?? null,
+                ai: smartMode ? { ok: Boolean(data.ai), message: data.message || '', refine: data.refine ?? [] } : null,
                 parentalFiltered: Boolean(data.parental_filtered),
                 loading: false
               }
@@ -659,7 +677,7 @@ export default function App() {
     parentalRef.current = now;
     const currentRoute = routeRef.current;
     if (currentRoute.name === 'search') {
-      runSearch(currentRoute.query, { filters: currentRoute.filters }, { refine: true });
+      runSearch(currentRoute.query, { filters: currentRoute.filters, smart: currentRoute.smart }, { refine: true });
       return;
     }
     setRoute(current =>
@@ -912,7 +930,7 @@ export default function App() {
   useEffect(() => {
     if (route.name !== 'search' || !route.loading || !route.query) return;
     if (activeSearchRef.current === route) return;
-    runSearch(route.query, { filters: route.filters }, { fromUrl: true });
+    runSearch(route.query, { filters: route.filters, smart: route.smart }, { fromUrl: true });
   }, [route, runSearch]);
 
   const isSaved = useCallback(
@@ -1031,6 +1049,8 @@ export default function App() {
           onHome={openHome}
           onBack={back}
           onSearch={runSearch}
+          smart={smart}
+          onSmartChange={changeSmart}
           onStop={stopSearch}
           busy={busy}
           onList={openList}
@@ -1061,6 +1081,8 @@ export default function App() {
           busy={busy}
           canShuffle={shufflePool.length > 0}
           onSubmit={runSearch}
+          smart={smart}
+          onSmartChange={changeSmart}
           onStop={stopSearch}
           onOpen={openTitle}
           onList={openList}
@@ -1098,14 +1120,29 @@ export default function App() {
 
       {route.name === 'search' ? (
         <BrowseView
-          key={`search-${route.query}`}
-          eyebrow={t('search.eyebrow')}
-          title={t('search.resultsFor', { q: route.query })}
-          description={t('search.description', {
-            type: t(`types.${route.filters.type || 'all'}`),
-            audio: t(`audio.${route.filters.audio || 'all'}`)
-          })}
-          count={route.items.length}
+          key={`search-${route.smart ? 'ia-' : ''}${route.query}`}
+          eyebrow={t(route.smart ? 'search.smart' : 'search.eyebrow')}
+          title={route.smart ? `“${route.query}”` : t('search.resultsFor', { q: route.query })}
+          description={
+            route.smart
+              ? route.loading
+                ? t('search.smartThinking')
+                : route.ai?.ok ? route.ai.message : route.ai ? t('search.smartOffline') : ''
+              : t('search.description', {
+                  type: t(`types.${route.filters.type || 'all'}`),
+                  audio: t(`audio.${route.filters.audio || 'all'}`)
+                })
+          }
+          assistant={
+            route.smart
+              ? {
+                  refine: route.ai?.refine,
+                  onRefine: label =>
+                    runSearch(`${route.query}, ${label.toLowerCase()}`, { filters: route.filters, smart: true })
+                }
+              : null
+          }
+          count={route.smart && route.loading ? undefined : route.items.length}
           items={route.items}
           loading={route.loading}
           error={route.error}
@@ -1115,9 +1152,9 @@ export default function App() {
           loadingMore={route.more}
           searchType={route.filters.type}
           filters={route.filters}
-          onFiltersChange={filters => runSearch(route.query, { filters }, { refine: true })}
+          onFiltersChange={route.smart ? null : filters => runSearch(route.query, { filters }, { refine: true })}
           emptyTitle={t(route.parentalFiltered ? 'parental.title' : 'search.emptyTitle')}
-          emptyText={route.parentalFiltered ? t('parental.text') : t('search.emptyText', { q: route.query })}
+          emptyText={route.parentalFiltered ? t('parental.text') : route.smart ? t('search.smartEmpty') : t('search.emptyText', { q: route.query })}
           suggestions={['Dune', 'Breaking Bad', 'Your Name']}
           onSuggestion={text =>
             runSearch(text, { model: { key: route.filters.type }, audio: { key: route.filters.audio } })

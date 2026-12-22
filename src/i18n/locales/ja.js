@@ -242,6 +242,11 @@ export default {
     foot: 'データ提供：TMDB · 本製品はTMDBによって承認または認定されていません。'
   },
   search: {
+    smart: 'スマートモード',
+    smartPlaceholder: '観たい気分を書いてください…',
+    smartThinking: 'ぴったりの作品を探しています…',
+    smartOffline: 'AIは現在利用できません。通常の検索結果を表示しています。',
+    smartEmpty: 'ご希望に合う作品が見つかりませんでした。別の言い方でお試しください。',
     placeholder: '映画・ドラマ・アニメを検索…',
     eyebrow: '検索',
     resultsFor: '「{q}」の検索結果',

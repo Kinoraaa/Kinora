@@ -27,7 +27,9 @@ export default function SearchStage({
   onTv,
   onShuffle,
   dubLang,
-  onDubLangChange
+  onDubLangChange,
+  smart,
+  onSmartChange
 }) {
   const t = useT();
   const { active: tvMode, lite } = useTvMode();
@@ -99,6 +101,8 @@ export default function SearchStage({
             className="stage__prompt"
             lang={dubLang}
             onLangChange={onDubLangChange}
+            smart={smart}
+            onSmartChange={onSmartChange}
           />
         </div>
 

@@ -50,6 +50,53 @@
   text-transform: uppercase;
 }
 
+/* Modo inteligente: la frase de la IA ocupa el sitio de la descripción. La
+   consulta puede ser larga, así que el título no usa el tamaño de portada. */
+.browse__head--smart .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.browse__head--smart .smart-avatar {
+  font-size: 30px;
+}
+
+.browse__head--smart .browse__title {
+  font-size: clamp(24px, 2.8vw, 36px);
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+}
+
+.browse__head--smart .browse__meta {
+  gap: 8px;
+}
+
+.browse__refine {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.28);
+  color: #cfe0ff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+.browse__refine:hover,
+.browse__refine:focus-visible {
+  background: rgba(120, 175, 255, 0.18);
+}
+
+.browse__refine:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ── Filtros de Películas / Series ─────────────────────────────── */
 .browse__filters {
   display: flex;

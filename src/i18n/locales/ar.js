@@ -242,6 +242,11 @@ export default {
     foot: 'البيانات من TMDB · هذا المنتج غير معتمد من TMDB.'
   },
   search: {
+    smart: 'الوضع الذكي',
+    smartPlaceholder: 'صف ما ترغب في مشاهدته…',
+    smartThinking: 'نبحث عن عناوين مناسبة…',
+    smartOffline: 'الذكاء الاصطناعي غير متاح حاليًا. هذه نتائج البحث العادي.',
+    smartEmpty: 'لم نجد عناوين لهذا الطلب. جرّب وصفه بطريقة أخرى.',
     placeholder: 'ابحث عن فيلم أو مسلسل أو أنمي…',
     eyebrow: 'بحث',
     resultsFor: 'نتائج “{q}”',

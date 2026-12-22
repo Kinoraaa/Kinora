@@ -21,6 +21,8 @@ export default function TopBar({
   savedCount = 0,
   dubLang,
   onDubLangChange,
+  smart,
+  onSmartChange,
   showMobileAd = false,
   measureHeight = false
 }) {
@@ -95,6 +97,8 @@ export default function TopBar({
           className="topbar__prompt"
           lang={dubLang}
           onLangChange={onDubLangChange}
+          smart={smart}
+          onSmartChange={onSmartChange}
         />
       </div>
 

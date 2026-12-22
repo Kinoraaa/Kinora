@@ -242,6 +242,11 @@ export default {
     foot: 'Data dari TMDB · Produk ini tidak didukung atau disertifikasi oleh TMDB.'
   },
   search: {
+    smart: 'Mode pintar',
+    smartPlaceholder: 'Ceritakan apa yang ingin kamu tonton…',
+    smartThinking: 'Mencari judul yang cocok…',
+    smartOffline: 'AI sedang tidak tersedia. Ini hasil pencarian biasa.',
+    smartEmpty: 'Tidak ada judul untuk permintaan itu. Coba jelaskan dengan cara lain.',
     placeholder: 'Cari film, serial, atau anime…',
     eyebrow: 'Pencarian',
     resultsFor: 'Hasil untuk “{q}”',

@@ -242,6 +242,11 @@ export default {
     foot: '데이터 제공: TMDB · 이 제품은 TMDB의 승인이나 인증을 받지 않았습니다.'
   },
   search: {
+    smart: '스마트 모드',
+    smartPlaceholder: '보고 싶은 작품을 설명해 주세요…',
+    smartThinking: '어울리는 작품을 찾는 중…',
+    smartOffline: '지금은 AI를 사용할 수 없어 일반 검색 결과를 표시합니다.',
+    smartEmpty: '요청에 맞는 작품을 찾지 못했습니다. 다르게 설명해 보세요.',
     placeholder: '영화, 시리즈, 애니메이션 검색…',
     eyebrow: '검색',
     resultsFor: '“{q}” 검색 결과',

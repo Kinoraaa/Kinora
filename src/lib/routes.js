@@ -110,6 +110,7 @@ export function pathFor(route, t) {
     for (const key of ['genre', 'year', 'rating', 'sort', 'lang']) {
       if (filters[key] && !(key === 'sort' && filters[key] === 'popularity')) params.set(key, filters[key]);
     }
+    if (route.smart) params.set('ia', '1');
     return `/buscar?${params}`;
   }
 
@@ -145,6 +146,7 @@ export function parsePath(pathname, search, t) {
     return {
       name: 'search',
       query,
+      smart: params.get('ia') === '1',
       filters: {
         type: params.get('tipo') || 'all',
         audio: params.get('audio') || 'all',
