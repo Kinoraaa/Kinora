@@ -62,7 +62,7 @@ function GoogleMark() {
   );
 }
 
-export function LoginDialog({ open, onClose, reason }) {
+export function LoginDialog({ open, onClose, onSuccess, reason }) {
   const t = useT();
   const { busy, signInWithGoogle, signInWithDiscord } = useAuth();
   const [error, setError] = useState('');
@@ -104,8 +104,8 @@ export function LoginDialog({ open, onClose, reason }) {
   const start = async provider => {
     setError('');
     try {
-      if (provider === 'google') await signInWithGoogle();
-      else await signInWithDiscord();
+      const entered = await (provider === 'google' ? signInWithGoogle() : signInWithDiscord());
+      if (entered) onSuccess?.();
       onClose();
     } catch (caught) {
       if (import.meta.env.DEV) console.warn('[auth]', caught);
@@ -146,7 +146,7 @@ export function LoginDialog({ open, onClose, reason }) {
           {t('auth.title')}
         </h2>
         <p id="auth-subtitle" className="auth__text">
-          {t(reason === 'guestMediaLimit' ? 'auth.guestMediaLimit' : 'auth.subtitle')}
+          {t(reason === 'download' ? 'auth.downloadLogin' : 'auth.subtitle')}
         </p>
 
         <div className="auth__providers">
@@ -251,6 +251,8 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
   const { user, provider, signOut } = useAuth();
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginReason, setLoginReason] = useState('');
+  // Lo que la persona quería hacer (guardar, descargar) sigue solo al entrar.
+  const afterLogin = useRef(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -295,6 +297,7 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
   useEffect(() => {
     const openLogin = event => {
       setLoginReason(event.detail?.reason || '');
+      afterLogin.current = event.detail?.then || null;
       setLoginOpen(true);
     };
     const openSettings = () => {
@@ -451,7 +454,8 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
         </div>
       ) : null}
 
-      <LoginDialog open={loginOpen} reason={loginReason} onClose={() => {
+      <LoginDialog open={loginOpen} reason={loginReason} onSuccess={() => afterLogin.current?.()} onClose={() => {
+        afterLogin.current = null;
         setLoginOpen(false);
         setLoginReason('');
       }} />

@@ -1,7 +1,6 @@
 'use client';
 
 import { isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { animate, useMotionValue, useMotionValueEvent, useReducedMotion } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { useT } from '../i18n';
 import { UI_LANG_OPTIONS } from '../lib/audioLangs';
@@ -20,12 +19,12 @@ import {
   PlusSignIcon,
   Tick02Icon
 } from '@hugeicons/core-free-icons';
+import { easeInOutStrong, useReducedMotion } from '../lib/motionLite';
 import SmartAvatar from './SmartAvatar';
 import './PromptBar.css';
 
 const ARROW_UP = [12, 4.5, 18.5, 11, 14.25, 11, 14.25, 19.5, 9.75, 19.5, 9.75, 11, 5.5, 11];
 const SQUARE = [12, 6, 18, 6, 18, 12, 18, 18, 6, 18, 6, 12, 6, 6];
-const EASE_IN_OUT = [0.77, 0, 0.175, 1];
 const LINE = 22;
 
 const DEFAULT_SOURCES = [
@@ -81,28 +80,36 @@ function SendGlyph({ busy, morphDuration, squash, tilt }) {
   const svgRef = useRef(null);
   const pathRef = useRef(null);
   const dir = useRef(busy ? 1 : -1);
-  const t = useMotionValue(busy ? 1 : 0);
+  // Avance del cambio de flecha a cuadrado (0 → 1).
+  const at = useRef(busy ? 1 : 0);
 
   useEffect(() => {
+    const from = at.current;
     const target = busy ? 1 : 0;
     dir.current = busy ? 1 : -1;
-    if (t.get() === target) return undefined;
-    const controls = animate(
-      t,
-      target,
-      reduce ? { duration: 0 } : { duration: morphDuration / 1000, ease: EASE_IN_OUT }
-    );
-    return () => controls.stop();
-  }, [busy, morphDuration, reduce, t]);
-
-  useMotionValueEvent(t, 'change', v => {
-    pathRef.current?.setAttribute('d', pathAt(ARROW_UP, SQUARE, v));
-    const goo = reduce ? 0 : Math.sin(v * Math.PI);
-    const sx = 1 - squash * goo;
-    if (svgRef.current) {
-      svgRef.current.style.transform = goo ? `rotate(${dir.current * tilt * goo}deg) scale(${sx}, ${1 / sx})` : '';
+    if (from === target) return undefined;
+    const paint = v => {
+      at.current = v;
+      pathRef.current?.setAttribute('d', pathAt(ARROW_UP, SQUARE, v));
+      const goo = reduce ? 0 : Math.sin(v * Math.PI);
+      const sx = 1 - squash * goo;
+      if (svgRef.current) {
+        svgRef.current.style.transform = goo ? `rotate(${dir.current * tilt * goo}deg) scale(${sx}, ${1 / sx})` : '';
+      }
+    };
+    if (reduce) {
+      paint(target);
+      return undefined;
     }
-  });
+    let start = 0;
+    let raf = requestAnimationFrame(function step(now) {
+      start ||= now;
+      const progress = Math.min(1, (now - start) / morphDuration);
+      paint(progress < 1 ? from + (target - from) * easeInOutStrong(progress) : target);
+      if (progress < 1) raf = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [busy, morphDuration, reduce, squash, tilt]);
 
   return (
     <svg
@@ -115,7 +122,7 @@ function SendGlyph({ busy, morphDuration, squash, tilt }) {
       strokeWidth="2"
       strokeLinejoin="round"
     >
-      <path ref={pathRef} d={pathAt(ARROW_UP, SQUARE, t.get())} />
+      <path ref={pathRef} d={pathAt(ARROW_UP, SQUARE, at.current)} />
     </svg>
   );
 }

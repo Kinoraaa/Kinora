@@ -1,0 +1,32 @@
+/* Las medidas de .stage__title van en SearchStage.css. */
+.stage__title.rise-title {
+  display: inline-block;
+  overflow: hidden;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+.rise-title .split-word-mask {
+  position: relative;
+  display: inline-block;
+  overflow: clip;
+}
+
+.rise-title .split-word-mask > span {
+  position: relative;
+  display: inline-block;
+  animation: rise-title-word 1s cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+
+@keyframes rise-title-word {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise-title .split-word-mask > span {
+    animation: none;
+  }
+}

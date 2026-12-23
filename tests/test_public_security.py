@@ -586,8 +586,7 @@ class PublicSecurityTests(TestCase):
             handler.send_json.reset_mock()
             headers, _ = media_headers(handler._client_ip())
             handler.headers = {**dict(handler.headers), **headers}
-            with patch("streams.playback_access.guest_access", return_value=True):
-                handler.do_GET()
+            handler.do_GET()
             resolve.assert_called_once()
             code, payload = handler.send_json.call_args.args
             self.assertEqual(code, 200)
@@ -696,7 +695,7 @@ class PublicSecurityTests(TestCase):
             handler.do_GET()
             handler.send_json.assert_called_once_with(403, {"ok": False, "error": "media_turnstile_required"})
 
-    def test_direct_race_sends_two_frames_after_authorization_and_counts_one_guest_view(self):
+    def test_direct_race_sends_two_frames_after_authorization_without_an_account(self):
         ip, origin = "192.0.2.8", server.SITE_URL
         handler = self.static_handler("/api/stream?id=27205")
         handler.client_address = (ip, 5300)
@@ -726,7 +725,6 @@ class PublicSecurityTests(TestCase):
             }),
             patch.object(server, "_RL", server._RateLimiter()),
             patch("streams.resolve_stream", side_effect=lookup),
-            patch("streams.playback_access.guest_access", return_value=True) as quota,
         ):
             handler.do_GET()
         handler.send_response.assert_called_once_with(200)
@@ -736,7 +734,6 @@ class PublicSecurityTests(TestCase):
             [event["data"]["streams"][0]["url"] for event in events[:2]],
             ["https://first.example/film.m3u8", "https://backup.example/film.m3u8"],
         )
-        self.assertEqual(sum(call.kwargs.get("consume") is True for call in quota.call_args_list), 1)
 
     def test_backup_renewal_resolves_only_its_original_provider_content_and_audio(self):
         from streams import backup_links, service
@@ -887,15 +884,50 @@ class PublicSecurityTests(TestCase):
                 "season": 1, "episode": 1, "lang": "es-ES",
             })
 
-    def test_guest_quota_counts_replays_once_and_combines_movie_episode_and_tv(self):
-        self.enterContext(patch.multiple(comments, DB_PATH=str(self.root.parent / "test.db"), _READY=False))
-        ip = "192.0.2.15"
-        for content in ("movie:194", "tv:69:1:2", "live:example"):
-            self.assertTrue(playback_access.guest_access("guest", ip, content))
-            self.assertTrue(playback_access.guest_access("guest", ip, content, consume=True))
-            self.assertTrue(playback_access.guest_access("guest", ip, content, consume=True))
-        self.assertFalse(playback_access.guest_access("guest", ip, "tv:69:1:3"))
-        self.assertFalse(playback_access.guest_access("guest", ip, "tv:69:1:3", consume=True))
+    def test_guests_play_any_number_of_titles_and_only_the_button_counts_as_a_play(self):
+        ip, origin = "192.0.2.15", server.SITE_URL
+        handler = self.static_handler("/api/stream")
+        handler.client_address = (ip, 5300)
+        handler._session_user = Mock(return_value=None)
+        handler._parental_enabled = Mock(return_value=False)
+        handler.send_json = Mock()
+        with (
+            patch("streams.resolve_stream", return_value={"ok": True, "streams": [
+                {"url": "https://media.example/film.mp4", "type": "mp4"},
+            ]}),
+            patch("streams.play_stats.record") as record,
+            patch.object(server, "_RL", server._RateLimiter()),
+            patch.dict("os.environ", {
+                "KINORA_MEDIA_REQUIRE_LOGIN": "1", "KINORA_MEDIA_DIRECT_ONLY": "0", "KINORA_TURNSTILE_MODE": "off",
+            }),
+        ):
+            for title in range(1, 7):
+                headers, _ = media_headers(ip, origin)
+                handler.headers = {"Host": urlsplit(origin).netloc, **headers}
+                handler.path = f"/api/stream?id={title}&auto=1"
+                handler.do_GET()
+                code, payload = handler.send_json.call_args.args
+                self.assertEqual((code, payload["ok"]), (200, True))
+            record.assert_not_called()
+            handler.path = "/api/stream/started"
+            handler.do_POST()
+            self.assertEqual(handler.send_json.call_args.args, (200, {"ok": True}))
+            record.assert_called_once()
+
+    def test_downloads_require_an_account(self):
+        handler = self.static_handler("/api/download?p=x&k=0")
+        handler.client_address = ("192.0.2.15", 5300)
+        headers, _ = media_headers("192.0.2.15", server.SITE_URL)
+        handler.headers = {"Host": urlsplit(server.SITE_URL).netloc, **headers}
+        handler._session_user = Mock(return_value=None)
+        handler.send_json = Mock()
+        with patch("streams.download.handle_download") as download, patch.object(server, "_RL", server._RateLimiter()):
+            handler.do_GET()
+            handler.send_json.assert_called_once_with(401, {"ok": False, "error": "login_required"})
+            download.assert_not_called()
+            handler._session_user.return_value = {"id": "google:1"}
+            handler.do_GET()
+            download.assert_called_once()
 
     def test_hls_rejects_a_copied_permission_before_contacting_the_source(self):
         handler = self.static_handler("/api/hls")

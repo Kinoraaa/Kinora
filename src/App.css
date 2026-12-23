@@ -65,6 +65,34 @@ a {
   filter: drop-shadow(0 0 4px rgba(121, 178, 255, 0.65));
 }
 
+.lite-toggle {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.lite-toggle__hint {
+  position: absolute;
+  top: calc(100% + 10px);
+  inset-inline-end: -60px;
+  z-index: 40;
+  display: grid;
+  gap: 3px;
+  width: 250px;
+  padding: 11px 13px;
+  border: 1px solid rgba(147, 197, 253, 0.28);
+  border-radius: 13px;
+  background: #0b2272;
+  color: #cfe0ff;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: start;
+}
+
+.lite-toggle__hint strong {
+  color: #fff;
+  font-size: 13px;
+}
+
 /* El hueco de la barra superior va en el scroll de la página (padding), no en
    el elemento: como margen también se aplicaba a listas internas pequeñas
    (temporadas, episodios) y el navegador dejaba el foco fuera de la vista. */

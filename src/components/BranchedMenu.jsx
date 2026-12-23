@@ -60,6 +60,9 @@ export default function BranchedMenu({
   className = ''
 }) {
   const [open, setOpen] = useState(() => toSet(defaultOpen));
+  // Una sección no crea sus filas hasta que se abre por primera vez: la lista de
+  // TV tiene decenas de categorías y nacían ~1.000 canales escondidos.
+  const [built, setBuilt] = useState(open);
   const [active, setActive] = useState(() => {
     if (defaultActive) return defaultActive;
     const first = items.find((it, i) => it.children && toSet(defaultOpen).has(i));
@@ -115,6 +118,15 @@ export default function BranchedMenu({
     latest.current.onSelect?.(value, item);
   };
   const toggle = i => {
+    if (!built.has(i)) {
+      setBuilt(prev => new Set(prev).add(i));
+      // Dos fotogramas: la sección nace cerrada y se despliega con su animación.
+      requestAnimationFrame(() => requestAnimationFrame(() => flip(i)));
+      return;
+    }
+    flip(i);
+  };
+  const flip = i => {
     setOpen(prev => {
       const next = new Set(prev);
       const isOpen = !next.has(i);
@@ -176,7 +188,7 @@ export default function BranchedMenu({
             {kids ? (
               <div className="branched-menu__body">
                 <div className="branched-menu__fold">
-                  <div className="branched-menu__tree" style={{ height: bodyH }}>
+                  {built.has(i) ? <div className="branched-menu__tree" style={{ height: bodyH }}>
                     <svg className="branched-menu__lines" width={indent} height={bodyH} aria-hidden="true">
                       <path className="branched-menu__base" d={`M ${trunk} 0 V ${rowY(kids.length - 1) - r}`} />
                       {kids.map((kid, k) => (
@@ -212,7 +224,7 @@ export default function BranchedMenu({
                         <span className="branched-menu__label">{kid.label}</span>
                       </button>
                     ))}
-                  </div>
+                  </div> : null}
                 </div>
               </div>
             ) : null}

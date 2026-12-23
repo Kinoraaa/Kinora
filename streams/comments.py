@@ -141,14 +141,6 @@ CREATE TABLE IF NOT EXISTS profile_images (
     data BLOB NOT NULL,
     created_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS guest_media (
-    browser TEXT NOT NULL,
-    content TEXT NOT NULL,
-    day INTEGER NOT NULL,
-    network TEXT NOT NULL,
-    PRIMARY KEY (browser, content)
-);
-CREATE INDEX IF NOT EXISTS idx_guest_media_day_network ON guest_media(day, network);
 CREATE TABLE IF NOT EXISTS catalog_misses (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     query_key TEXT NOT NULL,

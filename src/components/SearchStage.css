@@ -5,6 +5,8 @@
   padding: clamp(92px, 13vh, 150px) clamp(18px, 4vw, 56px) 64px;
   place-items: center;
   overflow: hidden;
+  /* Con `hidden`, traer un botón a la vista corría la portada hacia un lado. */
+  overflow: clip;
 }
 
 /* Fondo ------------------------------------------------------------------ */

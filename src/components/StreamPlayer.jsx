@@ -38,7 +38,7 @@ import { useTvMode } from '../lib/tvMode';
 import { prepareHlsPlayback } from '../lib/hlsStartup';
 import { continuityLoader } from '../lib/fmp4Continuity';
 import {
-  bufferedAhead, bufferedTrack, holeJumpTarget, needsVodBufferReserve, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
+  bufferedAhead, bufferedTrack, holeJumpTarget, needsVodBufferReserve, VOD_BUFFER_IDLE, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
 } from '../lib/playbackBuffer';
 
 const SOURCE_TIMEOUT = 18_000;
@@ -179,7 +179,9 @@ export default function StreamPlayer({
   onProgress = null
 }) {
   const t = useT();
-  const { active: tvMode } = useTvMode();
+  const { active: tvMode, lite } = useTvMode();
+  const liteRef = useRef(lite);
+  liteRef.current = lite;
   const panelId = useId();
 
 
@@ -256,6 +258,7 @@ export default function StreamPlayer({
   const reResolveTriesRef = useRef(0);
   const reResolvingRef = useRef(false);
   const userStartedRef = useRef(false);
+  const beginRef = useRef(() => {});
   const [verse] = useState(() => randomVerse());
   // null | 'ad' — anuncio antes de reproducir (Google AdSense slot)
   const [adPhase, setAdPhase] = useState(null);
@@ -307,6 +310,8 @@ export default function StreamPlayer({
     if (!video) return undefined;
 
     const report = (force = false) => {
+      // El video se prepara antes de pulsar «Reproducir»: eso no es haberlo visto.
+      if (!userStartedRef.current && !hadPlaybackRef.current) return;
       if (seekTargetRef.current !== null || video.seeking) return;
       const cur = video.currentTime || 0;
       const dur = video.duration || 0;
@@ -708,7 +713,10 @@ export default function StreamPlayer({
               lazyLoadMaxDuration: 6 * 60,
               seekType: 'range',
               accurateSeek: true,
-              autoCleanupSourceBuffer: !live,
+              // En vivo también: sin limpieza el canal acumulaba video en RAM
+              // hasta que el navegador se quedaba sin cupo.
+              autoCleanupSourceBuffer: true,
+              ...(live ? { autoCleanupMaxBackwardDuration: 60, autoCleanupMinBackwardDuration: 30 } : {}),
               fixAudioTimestampGap: true,
             }
           );
@@ -723,6 +731,23 @@ export default function StreamPlayer({
             setBuffering(false);
           });
           player.attachMediaElement(video);
+          if (!live && !autoPlay && !userStartedRef.current) {
+            // Este formato baja varios minutos de golpe: se espera al botón.
+            clearDeadline();
+            setReady(true);
+            startup = {
+              start() {
+                startup = null;
+                startupRef.current = null;
+                armDeadline();
+                player.load();
+                player.play()?.catch?.(() => {});
+              },
+              dispose() {},
+            };
+            startupRef.current = startup;
+            return;
+          }
           player.load();
           setReady(true);
           setBuffering(false);
@@ -752,12 +777,15 @@ export default function StreamPlayer({
               enableWorker: true,
               lowLatencyMode: false,
               startPosition: live ? -1 : (seekTargetRef.current ?? (resumePosRef.current || -1)),
-              maxBufferLength: live ? 40 : VOD_BUFFER_NORMAL,
-              maxMaxBufferLength: live ? 90 : 60,
+              // Modo de optimización: no decodifica más resolución que la del
+              // reproductor y guarda menos señal en vivo en memoria.
+              capLevelToPlayerSize: liteRef.current,
+              maxBufferLength: live ? (liteRef.current ? 30 : 40) : autoPlay || userStartedRef.current ? VOD_BUFFER_NORMAL : VOD_BUFFER_IDLE,
+              maxMaxBufferLength: live ? (liteRef.current ? 45 : 90) : 60,
               // VOD targets seconds instead of the byte floor used by hls.js.
-              maxBufferSize: live ? 80 * 1000 * 1000 : 0,
+              maxBufferSize: live ? (liteRef.current ? 40 : 80) * 1000 * 1000 : 0,
               maxBufferHole: 0.4,
-              backBufferLength: 30,          // libera RAM detrás del playhead
+              backBufferLength: liteRef.current ? 12 : 30, // libera RAM detrás del playhead
               highBufferWatchdogPeriod: 2,
               nudgeMaxRetry: 10,
               maxStarvationDelay: 3,         // no esperar de más si el buffer se agota
@@ -1036,8 +1064,11 @@ export default function StreamPlayer({
     const video = videoRef.current;
     if (!video) return undefined;
     const onTime = () => {
-      if (dragRef.current) return;
-      setCurrent(video.currentTime || 0);
+      // En vivo no se muestra avance; en lo demás basta con repintar cuando cambia
+      // el segundo (o el cuarto de segundo si es corto), no en cada `timeupdate`.
+      if (live || dragRef.current) return;
+      const step = video.duration > 600 ? 1 : 0.25;
+      setCurrent(Math.floor((video.currentTime || 0) / step) * step);
       syncBufferTrack(video);
     };
     const onMeta = () => {
@@ -1046,6 +1077,8 @@ export default function StreamPlayer({
     };
     const onEmptied = () => setBufferTrack('none');
     const onPlay = () => {
+      // Una sala o un minuto de los comentarios también pueden ponerlo a andar.
+      if (!userStartedRef.current) beginRef.current();
       setPlaying(true);
       setBuffering(false);
       // Si estuvo pausado > 3 min, forzar reload del HLS (tokens CDN caducan)
@@ -1216,12 +1249,12 @@ export default function StreamPlayer({
 
   const toggle = useCallback(() => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || (!autoPlay && !userStartedRef.current)) return;
     if (!v.paused) v.pause();
     else if (startupRef.current) {
       if (userStartedRef.current) startupRef.current.start();
     } else v.play().catch(() => {});
-  }, []);
+  }, [autoPlay]);
 
   const seekBy = useCallback(
     delta => {
@@ -1676,6 +1709,13 @@ export default function StreamPlayer({
     requestAnimationFrame(() => (locked ? lockRef : unlockRef).current?.focus({ preventScroll: true }));
   };
 
+  beginRef.current = () => {
+    userStartedRef.current = true;
+    setUserStarted(true);
+    if (!live && hlsRef.current) hlsRef.current.config.maxBufferLength = VOD_BUFFER_NORMAL;
+    onRequestStreams?.();
+  };
+
   const finishAdAndPlay = () => {
     if (tvMode && rootRef.current?.contains(document.activeElement)) {
       rootRef.current.focus({ preventScroll: true });
@@ -1689,9 +1729,7 @@ export default function StreamPlayer({
       }
     }
     setAdPhase(null);
-    userStartedRef.current = true;
-    setUserStarted(true);
-    if (onRequestStreams) onRequestStreams();
+    beginRef.current();
     // Si la fuente todavía está pendiente, su carga usará userStartedRef.
     if (startupRef.current) startupRef.current.start();
     else if (!loading && streams?.length && videoRef.current?.getAttribute('src')) {
@@ -1861,7 +1899,7 @@ export default function StreamPlayer({
       } : undefined}
     >
       <Psalm91 />
-      <video key={mediaRevision} ref={videoRef} className="stream-player__video" playsInline preload="auto" poster={poster || undefined} {...surfaceHandlers} />
+      <video key={mediaRevision} ref={videoRef} className="stream-player__video" playsInline preload={live || autoPlay || userStarted ? 'auto' : 'metadata'} poster={poster || undefined} {...surfaceHandlers} />
 
       {providerNote ? (
         <p className="stream-player__provider-note" role="status">

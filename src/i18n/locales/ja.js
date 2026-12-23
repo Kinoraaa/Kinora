@@ -207,7 +207,7 @@ export default {
     account: 'アカウント',
     title: 'Kinora にログイン',
     subtitle: 'Google または Discord アカウントで、リストを保存して続きから視聴できます。',
-    guestMediaLimit: 'ゲストでのお試しは終了しました。3作品の上限を超えて映画・エピソード・ライブチャンネルを視聴するには、Google または Discord でログインしてください。',
+    downloadLogin: 'ダウンロードするには Google または Discord でログインしてください。映画・シリーズ・チャンネルの視聴にアカウントは不要です。',
     continueGoogle: 'Google で続行',
     continueDiscord: 'Discord で続行',
     connecting: '接続中…',

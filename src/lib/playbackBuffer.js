@@ -1,4 +1,6 @@
 export const VOD_BUFFER_NORMAL = 28;
+// Antes de pulsar «Reproducir»: lo justo para arrancar al instante.
+export const VOD_BUFFER_IDLE = 12;
 export const VOD_BUFFER_RESERVE = 52;
 
 export function bufferedTrack(ranges, duration, position) {

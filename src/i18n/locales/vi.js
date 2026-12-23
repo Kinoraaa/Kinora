@@ -207,7 +207,7 @@ export default {
     account: 'Tài khoản của bạn',
     title: 'Đăng nhập vào Kinora',
     subtitle: 'Lưu danh sách của bạn và tiếp tục từ nơi bạn đã dừng với tài khoản Google hoặc Discord.',
-    guestMediaLimit: 'Bản dùng thử dành cho khách đã kết thúc. Đăng nhập bằng Google hoặc Discord để tiếp tục xem phim, tập phim và kênh trực tiếp vượt giới hạn ba tựa.',
+    downloadLogin: 'Đăng nhập bằng Google hoặc Discord để tải xuống. Xem phim, phim bộ và kênh không cần tài khoản.',
     continueGoogle: 'Tiếp tục với Google',
     continueDiscord: 'Tiếp tục với Discord',
     connecting: 'Đang kết nối…',

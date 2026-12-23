@@ -245,7 +245,6 @@ export default function TvView({ slug = '', onSelectChannel }) {
       if (!request.signal.aborted) {
         setPlayback({ id: activeId, loading: false, streams: EMPTY_LIST,
           limited: error.status === 429 ? Date.now() : 0,
-          loginRequired: error.message === 'media_login_required',
           verificationRequired: isPlaybackVerificationError(error) });
       }
       return false;
@@ -262,13 +261,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
     const timer = setTimeout(loadStreams, 8000);
     return () => clearTimeout(timer);
   }, [limitedAt, loadStreams]);
-  // Invitado que llegó al límite: al iniciar sesión el canal se reanuda solo.
   const userId = useAuth()?.user?.id;
   useLiveTvPulse(Boolean(userId));
-  const resumeAfterLogin = Boolean(userId && activePlayback?.loginRequired);
-  useEffect(() => {
-    if (resumeAfterLogin) loadStreams();
-  }, [resumeAfterLogin, loadStreams]);
   const term = slugify(query);
   const menuItems = useMemo(() => categories.flatMap(entry => {
     const matches = entry.channels.filter(channel =>
@@ -401,8 +395,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
         streams={activePlayback?.streams ?? EMPTY_LIST}
         live
         autoPlay={false}
-        emptyText={t(activePlayback?.loginRequired ? 'auth.guestMediaLimit'
-          : activePlayback?.verificationRequired ? 'player.verificationRequired'
+        emptyText={t(activePlayback?.verificationRequired ? 'player.verificationRequired'
           : activePlayback?.limited ? 'tv.playbackLimited'
           : activePlayback?.watchUrl && !activePlayback.streams.length ? 'tv.externalSignal' : 'tv.noSignalTitle')}
         loading={(!active && loadingCatalog) || Boolean(activePlayback?.loading)}

@@ -8,13 +8,16 @@ import StreamPlayer from './StableStreamPlayer';
 import EmbedPlayer from './EmbedPlayer';
 import ShareMenu from './ShareMenu';
 import RubberSegment from './RubberSegment';
-import { api, audioFilter, isPlaybackVerificationError } from '../lib/media';
+import { api, audioFilter, isPlaybackVerificationError, reportPlaybackStarted } from '../lib/media';
+import { requestLogin } from '../lib/auth';
 import { trackPlaybackBackup } from '../lib/playbackBackup';
 import { getProgress } from '../lib/history';
 import { AD_CREATIVES } from '../lib/ads';
 import { normalizeAudioLang, labelForLang, AUDIO_LANGS, STREAM_LANG_CODES } from '../lib/audioLangs';
 import { pathFor } from '../lib/routes';
 import { isUpcoming } from '../lib/release';
+import { tmdbSize } from '../lib/tmdbImage';
+import { useTvMode } from '../lib/tvMode';
 import { useT } from '../i18n';
 import RoomPanel from './RoomPanel';
 import './WatchView.css';
@@ -26,7 +29,6 @@ function lookupMessage(t, failure, audioLang, isSeries, timedOut = false) {
   const code = failure?.error || failure?.message;
   const lang = labelForLang(audioLang, t);
   if (timedOut || code === 'provider_timeout') return t('player.sourceTimeout');
-  if (code === 'media_login_required') return t('auth.guestMediaLimit');
   if (code === 'media_turnstile_unavailable') return t('player.verificationUnavailable');
   if (code === 'media_turnstile_failed') return t('player.verificationFailed');
   if (isPlaybackVerificationError({ message: code })) return t('player.verificationRequired');
@@ -75,6 +77,7 @@ export default function WatchView({
   userId = null
 }) {
   const t = useT();
+  const { lite } = useTvMode();
   const isSeries = (item?.media ?? detail?.kind) === 'tv';
   const seasons = useMemo(
     () => (detail?.seasons ?? []).filter(entry => !isUpcoming(entry.air_date)),
@@ -95,12 +98,11 @@ export default function WatchView({
   const episodeMessage = activeSeasonData?.error
     ? t('watch.episodesError')
     : t(activeSeasonData?.upcoming ? 'watch.episodeUpcoming' : 'watch.episodesEmpty');
-  const [playbackRequested, setPlaybackRequested] = useState(false);
+  const [startedKey, setStartedKey] = useState('');
   const [streamData, setStreamData] = useState(null);
   const [retryLookup, setRetryLookup] = useState(0);
-  // Invitado que llegó al límite de vistas: al iniciar sesión se reanuda solo.
-  const [loginRetry, setLoginRetry] = useState(0);
-  const loginBlocked = useRef(false);
+  // Los enlaces hallados al entrar caducan: si se pulsa «Reproducir» mucho después, se renuevan.
+  const [freshLookup, setFreshLookup] = useState(0);
   const [streamLoading, setStreamLoading] = useState(false);
   const [streamError, setStreamError] = useState('');
   const [settledLookup, setSettledLookup] = useState(null);
@@ -282,13 +284,17 @@ export default function WatchView({
   const imdbId = detail?.imdb_id || item?.imdb_id;
   const episodeNumber = episode?.number;
   const canResolve = Boolean(streamId && (!isSeries || (!episodeLoading && episodeNumber && season !== null)));
-  const lookupKey = JSON.stringify([streamId, imdbId, isSeries, season, episodeNumber, audioLang, retryLookup, loginRetry]);
-  const waitingForStream = playbackRequested && canResolve && settledLookup !== lookupKey;
+  const lookupKey = JSON.stringify([streamId, imdbId, isSeries, season, episodeNumber, audioLang, retryLookup, freshLookup]);
+  const waitingForStream = canResolve && settledLookup !== lookupKey;
+  // La búsqueda empieza al entrar; «Reproducir» solo pone a andar lo encontrado.
+  const playKey = `${streamId}:${season}:${episodeNumber}`;
+  const playbackRequested = startedKey === playKey;
+  const lookupFailed = canResolve && !waitingForStream && !streamLoading && !streamData?.ok && !streamData?.embeds?.length;
   useEffect(() => {
     const token = ++streamToken.current;
     streamRequest.current?.abort();
     playbackRace.current = null;
-    if (!playbackRequested || !streamId) return undefined;
+    if (!streamId) return undefined;
 
     // Series: esperar a tener episodio elegido.
     if (!canResolve) {
@@ -314,6 +320,7 @@ export default function WatchView({
       trace: getPlaybackTrace(),
       imdb: imdbId,
       report_missing: '1',
+      auto: '1',
       nocache: retryLookup ? '1' : undefined,
     };
     if (isSeries) {
@@ -344,6 +351,7 @@ export default function WatchView({
       };
       startDeadline();
       race.pending = api('/api/stream', params, controller.signal, {
+        discreet: true,
         onRequest: startDeadline,
         onVerification: () => clearTimeout(deadline),
         onCandidate: (event, data) => {
@@ -390,7 +398,6 @@ export default function WatchView({
         })
         .catch(error => {
           if (token !== streamToken.current || race.primary) return;
-          if (error?.message === 'media_login_required') loginBlocked.current = true;
           setStreamError(lookupMessage(t, error, audioLang, isSeries, controller.signal.aborted));
           setStreamData(null);
         })
@@ -411,14 +418,15 @@ export default function WatchView({
       backupController.abort();
       providerRenewal.current?.abort();
     };
-  }, [playbackRequested, streamId, imdbId, isSeries, season, episodeNumber, audioLang, lookupKey, retryLookup, t, getPlaybackTrace, canResolve]);
+  }, [streamId, imdbId, isSeries, season, episodeNumber, audioLang, lookupKey, retryLookup, t, getPlaybackTrace, canResolve]);
 
-  useEffect(() => {
-    if (!userId || !loginBlocked.current) return;
-    loginBlocked.current = false;
-    setStreamError('');
-    setLoginRetry(n => n + 1);
-  }, [userId]);
+  const beginPlayback = () => {
+    setStartedKey(playKey);
+    reportPlaybackStarted();
+    const found = providerSlots.find(entry => entry.id === activeSlot);
+    const ttl = (Number(found?.data?.playback_ttl) || 300) * 1000;
+    if (found && Date.now() - found.at > ttl - 10_000) setFreshLookup(value => value + 1);
+  };
 
   const useBackup = async (manual = false) => {
     const race = playbackRace.current;
@@ -614,7 +622,7 @@ export default function WatchView({
 
   // Prefetch del episodio siguiente (mientras se ve el actual → play casi al instante)
   useEffect(() => {
-    if (!streamData?.ok || !isSeries || !episode || season == null) return undefined;
+    if (!playbackRequested || !streamData?.ok || !isSeries || !episode || season == null) return undefined;
     const id = detail?.id ?? item?.id;
     if (!id) return undefined;
     const idx = episodes.findIndex(entry => entry.number === episode.number);
@@ -632,7 +640,7 @@ export default function WatchView({
     };
     api('/api/prefetch', params).catch(() => {});
     return undefined;
-  }, [streamData?.ok, isSeries, episode, season, episodes, audioLang, detail?.id, item?.id, detail?.imdb_id, item?.imdb_id, getPlaybackTrace]);
+  }, [playbackRequested, streamData?.ok, isSeries, episode, season, episodes, audioLang, detail?.id, item?.id, detail?.imdb_id, item?.imdb_id, getPlaybackTrace]);
 
 
   // Con muchas temporadas el menu se cierra al tocar fuera.
@@ -723,6 +731,14 @@ export default function WatchView({
    * La consulta contiene el permiso de reproducción emitido por /api/stream.
    */
   const downloadContent = async () => {
+    if (!userId) {
+      requestLogin('download', startDownload);
+      return;
+    }
+    startDownload();
+  };
+
+  const startDownload = async () => {
     const target = playerStreams.find(entry => entry?.proxy_url || (entry?.direct && entry?.url));
     const downloadUrl = entry => {
       const qs = entry?.proxy_url?.split('?')[1];
@@ -771,7 +787,7 @@ export default function WatchView({
   };
 
   // Último recurso: ningún proveedor dio stream directo, pero hay reproductor embebible.
-  const embedFallback = !waitingForStream && !streamLoading && (!isSeries || episode)
+  const embedFallback = playbackRequested && !waitingForStream && !streamLoading && (!isSeries || episode)
     && streamData && !streamData.ok && streamData.embeds?.length ? streamData.embeds : null;
 
   return (
@@ -793,9 +809,9 @@ export default function WatchView({
               poster={poster}
               autoPlay={false}
               loading={loading || streamLoading || episodeLoading || waitingForStream}
-              loadingText={streamLoading || waitingForStream ? t('player.searchingSources') : ''}
-              onRequestStreams={!playbackRequested && (canResolve || loading || episodeLoading)
-                ? () => setPlaybackRequested(true)
+              loadingText={playbackRequested && (streamLoading || waitingForStream) ? t('player.searchingSources') : ''}
+              onRequestStreams={!playbackRequested && !lookupFailed && (canResolve || loading || episodeLoading)
+                ? beginPlayback
                 : null}
               emptyText={isSeries && !episode ? episodeMessage : streamError || t('player.lookupInterrupted')}
               tmdbId={detail?.id ?? item?.id}
@@ -1082,7 +1098,7 @@ export default function WatchView({
                     onItemSelect={(_, index) => pickListEpisode(index)}
                     initialSelectedIndex={browsing ? -1 : Math.max(0, episodeIndex)}
                     selectOnHover={false}
-                    animation="pop"
+                    animation={lite ? 'none' : 'pop'}
                     theme="dark"
                     frame={false}
                     width="100%"
@@ -1133,7 +1149,7 @@ export default function WatchView({
                         onClick={() => onOpenTitle?.(entry)}
                       >
                         <span className="watch__mini-art">
-                          {entry.poster ? <img src={entry.poster} alt="" loading="lazy" /> : null}
+                          {entry.poster ? <img src={tmdbSize(entry.poster, 'w185')} alt="" loading="lazy" decoding="async" /> : null}
                         </span>
                         <span className="watch__mini-text">
                           <strong>{entry.title}</strong>

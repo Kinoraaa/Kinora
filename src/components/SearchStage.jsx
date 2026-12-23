@@ -3,10 +3,12 @@ import AccountButton from './AccountButton';
 import GradientASCII from './GradientASCII';
 import NotificationBell from './NotificationBell';
 import PromptBar from './PromptBar';
-import SplitText from './SplitText';
+import RiseTitle from './RiseTitle';
+import LiteToggle from './LiteToggle';
 import TvModeToggle from './TvModeToggle';
 import { useT } from '../i18n';
 import { mediaKey } from '../lib/media';
+import { tmdbSize } from '../lib/tmdbImage';
 import { useTvMode } from '../lib/tvMode';
 import './SearchStage.css';
 
@@ -58,6 +60,7 @@ export default function SearchStage({
 
       <div className="stage__account">
         <TvModeToggle />
+        <LiteToggle />
         <NotificationBell onOpen={onOpen} />
         <AccountButton onList={onList} onHistory={onHistory} />
       </div>
@@ -68,19 +71,7 @@ export default function SearchStage({
           {t('home.badge')}
         </span>
 
-        {lite ? <h1 className="stage__title">{t('home.title')}</h1> : <SplitText
-          text={t('home.title')}
-          tag="h1"
-          className="stage__title"
-          effect="rise"
-          splitType="words"
-          delay={42}
-          duration={1}
-          staggerFrom="start"
-          trigger="load"
-          mask
-          textAlign="center"
-        />}
+        {lite ? <h1 className="stage__title">{t('home.title')}</h1> : <RiseTitle text={t('home.title')} className="stage__title" />}
         <p className="stage__sub">{t('home.subtitle')}</p>
 
         <div className="stage__bar">
@@ -117,7 +108,7 @@ export default function SearchStage({
                 onClick={() => onOpen?.(item)}
                 title={item.title}
               >
-                {item.poster ? <img src={item.poster} alt="" loading="lazy" /> : null}
+                {item.poster ? <img src={tmdbSize(item.poster, 'w92')} alt="" loading="lazy" decoding="async" /> : null}
                 <span className="stage__chip-title">{item.title}</span>
                 <small>
                   {item.kind === 'tv' ? t('home.series') : item.kind === 'anime' ? 'Anime' : t('home.movies')}

@@ -31,6 +31,8 @@ import { useAuth } from '../lib/auth';
 import { requestAchievementCheck } from '../lib/achievements';
 import { api } from '../lib/media';
 import { useRelativeTime } from '../lib/relativeTime';
+import { tmdbSize } from '../lib/tmdbImage';
+import { useTvMode } from '../lib/tvMode';
 import { bloomPalettes, DEFAULT_BLOOM_PALETTE } from '../lib/profile-effects/bloom/palettes';
 import { DEFAULT_HOLOGRAPHIC_FINISH, holographicFinishes } from '../lib/profile-effects/holographic/presets';
 import { DEFAULT_THERMAL_PALETTE, thermalPalettes } from '../lib/profile-effects/thermal/palettes';
@@ -225,7 +227,7 @@ function PosterButton({ item, onOpen, reorderHint }) {
         })
       }
     >
-      {item.poster ? <img src={item.poster} alt={item.title} loading="lazy" draggable={false} /> : <span>{item.title}</span>}
+      {item.poster ? <img src={tmdbSize(item.poster, 'w342')} alt={item.title} loading="lazy" decoding="async" draggable={false} /> : <span>{item.title}</span>}
       {item.poster && item.title ? <span className="profile__poster-title">{item.title}</span> : null}
     </button>
   );
@@ -262,7 +264,7 @@ function HistoryList({ items, onOpen, onHide, hiding }) {
               }
             >
               <span className="profile__history-thumb">
-                {item.poster ? <img src={item.poster} alt="" loading="lazy" /> : <Icon size={16} />}
+                {item.poster ? <img src={tmdbSize(item.poster, 'w154')} alt="" loading="lazy" decoding="async" /> : <Icon size={16} />}
               </span>
               <span className="profile__history-text">
                 <strong>{item.title || '…'}</strong>
@@ -988,10 +990,12 @@ export default function ProfilePanel({ target, onClose, onOpenTitle }) {
       ? savedProfile.watched.filter(entry => !draft.hide_watched.some(item => item.id === entry.id && item.media === entry.media))
       : savedProfile.watched
   } : savedProfile;
-  const [flamePaused, setFlamePaused] = useState(false);
-  const [wavesPaused, setWavesPaused] = useState(false);
-  const [bloomPaused, setBloomPaused] = useState(false);
-  const [thermalPaused, setThermalPaused] = useState(false);
+  // Página ligera: los efectos salen quietos y el botón de reproducir los enciende.
+  const { lite } = useTvMode();
+  const [flamePaused, setFlamePaused] = useState(lite);
+  const [wavesPaused, setWavesPaused] = useState(lite);
+  const [bloomPaused, setBloomPaused] = useState(lite);
+  const [thermalPaused, setThermalPaused] = useState(lite);
   const [wavePulse, setWavePulse] = useState(0);
   // Acceso completo (admin o concedido) o los efectos de recompensa de un logro fundador.
   const allowedEffects = Array.isArray(savedProfile?.effects)
@@ -1030,10 +1034,10 @@ export default function ProfilePanel({ target, onClose, onOpenTitle }) {
     let alive = true;
     setState('loading');
     setDraft(null);
-    setFlamePaused(false);
-    setWavesPaused(false);
-    setBloomPaused(false);
-    setThermalPaused(false);
+    setFlamePaused(lite);
+    setWavesPaused(lite);
+    setBloomPaused(lite);
+    setThermalPaused(lite);
     fetchProfile(target?.me ? { me: true } : target?.id ? { id: target.id } : { username: target?.username || '' })
       .then(data => {
         if (!alive) return;

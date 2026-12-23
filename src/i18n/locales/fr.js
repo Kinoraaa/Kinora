@@ -207,7 +207,7 @@ export default {
     account: 'Votre compte',
     title: 'Se connecter à Kinora',
     subtitle: 'Enregistrez votre liste et reprenez où vous en étiez avec votre compte Google ou Discord.',
-    guestMediaLimit: 'Votre essai en tant qu’invité est terminé. Connectez-vous avec Google ou Discord pour continuer à regarder films, épisodes et chaînes en direct au-delà de la limite de trois titres.',
+    downloadLogin: 'Connectez-vous avec Google ou Discord pour télécharger. Regarder films, séries et chaînes ne nécessite pas de compte.',
     continueGoogle: 'Continuer avec Google',
     continueDiscord: 'Continuer avec Discord',
     connecting: 'Connexion…',

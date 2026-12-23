@@ -1050,10 +1050,29 @@ span.fp-msg__avatar {
   right: -4px;
   width: 9px;
   height: 9px;
+  isolation: isolate;
+}
+
+/* El latido va en su propia capa y solo cambia de escala y opacidad: así lo mueve
+   la tarjeta gráfica sin repintar la página en cada cuadro. */
+.fp-dock__dot::before,
+.fp-dock__dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
   background: #ff4d6d;
-  box-shadow: 0 0 0 2px #10234f;
+}
+
+.fp-dock__dot::before {
+  inset: -9px;
+  background: rgb(255, 77, 109);
+  opacity: 0;
   animation: fp-dot 1.6s ease-out infinite;
+}
+
+.fp-dock__dot::after {
+  box-shadow: 0 0 0 2px #10234f;
 }
 
 .fp-dock.has-unread {
@@ -1065,18 +1084,21 @@ span.fp-msg__avatar {
 
 @keyframes fp-dot {
   0% {
-    box-shadow: 0 0 0 2px #10234f, 0 0 0 2px rgba(255, 77, 109, 0.7);
+    opacity: 0.7;
+    transform: scale(0.48);
   }
   70% {
-    box-shadow: 0 0 0 2px #10234f, 0 0 0 9px rgba(255, 77, 109, 0);
+    opacity: 0;
+    transform: scale(1);
   }
   100% {
-    box-shadow: 0 0 0 2px #10234f, 0 0 0 2px rgba(255, 77, 109, 0);
+    opacity: 0;
+    transform: scale(0.48);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fp-dock__dot {
+  .fp-dock__dot::before {
     animation: none;
   }
 }

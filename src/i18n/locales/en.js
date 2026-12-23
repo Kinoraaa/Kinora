@@ -140,7 +140,7 @@ export default {
     account: 'Your account',
     title: 'Log in to Kinora',
     subtitle: 'Save your list and pick up where you left off with your Google or Discord account.',
-    guestMediaLimit: 'Your guest trial is over. Sign in with Google or Discord to keep watching movies, episodes, and live channels beyond the three-title limit.',
+    downloadLogin: 'Sign in with Google or Discord to download. Watching movies, series, and channels does not need an account.',
     continueGoogle: 'Continue with Google',
     continueDiscord: 'Continue with Discord',
     connecting: 'Connecting…',

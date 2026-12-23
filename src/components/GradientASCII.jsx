@@ -11,6 +11,12 @@ const CLICK_LIFE = 1.2;
 const TRAIL_LIFE = 0.7;
 const TRAIL_STEP = 0.015;
 const INTRO_SECONDS = 2.4;
+// Pasada la entrada, nada cambia más de 20 veces por segundo (el grano va a esa
+// cadencia, los glifos a ~6 y el degradado deriva menos de un píxel): pintar a
+// 60 fps triplicaba el trabajo de la GPU sin que se viera.
+const CALM_MS = 1000 / 20;
+// Si la tarjeta gráfica tarda más que esto en terminar un fotograma, va ahogada.
+const CONGESTED_MS = 50;
 const ATLAS_CELL_W = 60;
 const ATLAS_CELL_H = 100;
 const ATLAS_COLUMNS = 16;
@@ -543,6 +549,9 @@ const GradientASCII = ({
     let frameSeed = 0;
     let grainClock = 0;
     let raf = 0;
+    let timer = 0;
+    let fence = null;
+    let fencedAt = 0;
     let last = 0;
     let visible = true;
     let disposed = false;
@@ -729,27 +738,63 @@ const GradientASCII = ({
       }
     };
 
+    const drawing = () => Boolean(fence) && !gl.isContextLost()
+      && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED;
+    const dropFence = () => {
+      if (fence) gl.deleteSync(fence);
+      fence = null;
+    };
+
+    // Un equipo flojo recibía fotogramas más rápido de lo que podía pintarlos y el
+    // fondo acaparaba el procesador. `next` corre justo después de pintar: si el
+    // fotograma salió caro (en la tarjeta gráfica o, sin ella, bloqueando la página)
+    // deja un respiro proporcional para que lo demás responda.
+    const next = () => {
+      timer = 0;
+      if (disposed) return;
+      const cost = performance.now() - fencedAt;
+      const slow = cost > CONGESTED_MS;
+      if (drawing() && cost < 3000 && (slow || calm())) {
+        timer = window.setTimeout(next, 20);
+        return;
+      }
+      if (!drawing() || slow) dropFence();
+      let pause = calm() ? CALM_MS - 12 - cost : 0;
+      if (slow) pause = Math.min(1500, cost * (calm() ? 2 : 0.5));
+      if (pause <= 0) {
+        wake();
+        return;
+      }
+      timer = window.setTimeout(() => {
+        timer = 0;
+        wake();
+      }, pause);
+    };
+
     const frame = now => {
       raf = 0;
       if (disposed || !visible || document.hidden) return;
-      if (!limited && last && detectSlowFrame(now - last)) {
+      // Con la pausa entre fotogramas solo cuenta el retraso sobre lo previsto.
+      const wait = calm() ? CALM_MS : 0;
+      if (!limited && last && detectSlowFrame(wait ? Math.max(0, now - last - wait) + 1000 / 60 : now - last)) {
         limited = true;
         resize();
         cancelAnimationFrame(raf);
         raf = 0;
       }
-      if (limited && last && now - last < 1000 / 30 - 0.5) {
+      if (limited && !wait && last && now - last < 1000 / 30 - 0.5) {
         raf = requestAnimationFrame(frame);
         return;
       }
       const s = settingsRef.current;
-      const dt = last ? clamp((now - last) / 1000, 0.001, 0.05) : 1 / 60;
+      const dt = last ? clamp((now - last) / 1000, 0.001, 0.1) : 1 / 60;
+      const introDt = last ? clamp((now - last) / 1000, 0.001, 0.5) : 1 / 60;
       last = now;
       if (!reduce) {
         time += dt * s.speed * 0.5;
         glyphTime += dt * Math.max(s.speed, 0.15);
       }
-      if (introClock < 1) introClock = Math.min(1, introClock + dt / INTRO_SECONDS);
+      if (introClock < 1) introClock = Math.min(1, introClock + introDt / INTRO_SECONDS);
       grainClock += dt;
       if (!reduce && grainClock > 1 / 24) {
         grainClock = 0;
@@ -757,12 +802,27 @@ const GradientASCII = ({
       }
       updateInput(dt);
       draw();
+      if (!fence) {
+        fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        fencedAt = performance.now();
+      }
       const busy = !reduce || introClock < 1 || clicks.length > 0 || trail.length > 0;
-      if (busy) raf = requestAnimationFrame(frame);
-      else last = 0;
+      if (!busy) last = 0;
+      else {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(next, 0);
+      }
     };
 
+    function calm() {
+      return introClock >= 1 && !clicks.length && !trail.length;
+    }
+
     function wake() {
+      if (timer && calm()) return;
+      window.clearTimeout(timer);
+      timer = 0;
       if (!raf && !disposed && visible && !document.hidden) raf = requestAnimationFrame(frame);
     }
 
@@ -832,6 +892,8 @@ const GradientASCII = ({
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      dropFence();
       wakeRef.current = null;
       resizeObserver.disconnect();
       intersection.disconnect();

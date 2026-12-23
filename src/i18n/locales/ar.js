@@ -207,7 +207,7 @@ export default {
     account: 'حسابك',
     title: 'سجّل الدخول إلى Kinora',
     subtitle: 'احفظ قائمتك وأكمل من حيث توقفت باستخدام حساب Google أو Discord.',
-    guestMediaLimit: 'انتهت تجربتك كزائر. سجّل الدخول عبر Google أو Discord لمواصلة مشاهدة الأفلام والحلقات والقنوات المباشرة بعد حد الأعمال الثلاثة.',
+    downloadLogin: 'سجّل الدخول عبر Google أو Discord للتنزيل. مشاهدة الأفلام والمسلسلات والقنوات لا تحتاج إلى حساب.',
     continueGoogle: 'المتابعة باستخدام Google',
     continueDiscord: 'المتابعة باستخدام Discord',
     connecting: 'جارٍ الاتصال…',

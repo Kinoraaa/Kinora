@@ -207,7 +207,7 @@ export default {
     account: 'आपका खाता',
     title: 'Kinora में साइन इन करें',
     subtitle: 'अपनी सूची सहेजें और अपने Google या Discord खाते से वहीं से जारी रखें जहाँ आपने छोड़ा था।',
-    guestMediaLimit: 'आपका मेहमान ट्रायल ख़त्म हो गया। तीन शीर्षकों की सीमा से आगे फ़िल्में, एपिसोड और लाइव चैनल देखने के लिए Google या Discord से साइन इन करें।',
+    downloadLogin: 'डाउनलोड करने के लिए Google या Discord से साइन इन करें। फ़िल्में, सीरीज़ और चैनल देखने के लिए खाते की ज़रूरत नहीं है।',
     continueGoogle: 'Google से जारी रखें',
     continueDiscord: 'Discord से जारी रखें',
     connecting: 'कनेक्ट हो रहा है…',

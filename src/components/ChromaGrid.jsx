@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AdFrame from './AdFrame';
 import { AD_CREATIVES } from '../lib/ads';
 import { mediaKey } from '../lib/media';
+import { posterSources } from '../lib/tmdbImage';
 import { useTvMode } from '../lib/tvMode';
 import './ChromaGrid.css';
 
@@ -177,7 +178,10 @@ export const ChromaGrid = ({
   /** Inserta 1 ficha de publicidad cada N títulos (0 = off). */
   adEvery = 10,
 }) => {
-  const { lite } = useTvMode();
+  const { active: tvMode, lite } = useTvMode();
+  // Las capas de color de cada ficha (y su segunda copia del póster) nacen cuando el
+  // puntero entra por primera vez: en un celular casi nunca llegan a hacer falta.
+  const [lit, setLit] = useState(reveal === 'card');
   const rootRef = useRef(null);
   const settingsRef = useRef(null);
   const placeRef = useRef(null);
@@ -199,7 +203,7 @@ export const ChromaGrid = ({
     }
     return out;
   })();
-  settingsRef.current = { damping, fadeOut, spotlight: reveal !== 'card' };
+  settingsRef.current = { damping, fadeOut, spotlight: reveal !== 'card', radius: Math.max(20, radius) };
 
   useEffect(() => {
     const root = rootRef.current;
@@ -209,12 +213,34 @@ export const ChromaGrid = ({
     let raf = 0;
     let last = 0;
 
+    // El foco solo existe mientras el puntero está encima. Las posiciones se miden
+    // al entrar (antes, en cada render) y solo las fichas que el foco toca
+    // (`data-near`) pintan sus capas de color: fuera de él son invisibles.
+    let live = false;
+    let cards = [];
     const place = () => {
+      if (!live) return;
       const box = root.getBoundingClientRect();
-      root.querySelectorAll('[data-chroma-area]').forEach(node => {
-        const rect = node.getBoundingClientRect();
-        node.style.setProperty('--chroma-ox', `${rect.left - box.left}px`);
-        node.style.setProperty('--chroma-oy', `${rect.top - box.top}px`);
+      const areas = [...root.querySelectorAll('[data-chroma-area]')].map(node => [node, node.getBoundingClientRect()]);
+      cards = [];
+      areas.forEach(([node, rect]) => {
+        const left = rect.left - box.left;
+        const top = rect.top - box.top;
+        node.style.setProperty('--chroma-ox', `${left}px`);
+        node.style.setProperty('--chroma-oy', `${top}px`);
+        if (node.classList.contains('chroma-card')) {
+          cards.push({ node, left, top, right: left + rect.width, bottom: top + rect.height });
+        }
+      });
+      light();
+    };
+    const light = () => {
+      const { radius: reach } = settingsRef.current;
+      cards.forEach(({ node, left, top, right, bottom }) => {
+        const dx = Math.max(left - state.x, 0, state.x - right);
+        const dy = Math.max(top - state.y, 0, state.y - bottom);
+        const near = live && dx * dx + dy * dy < reach * reach;
+        if (near !== node.hasAttribute('data-near')) node.toggleAttribute('data-near', near);
       });
     };
     placeRef.current = place;
@@ -233,6 +259,7 @@ export const ChromaGrid = ({
       root.style.setProperty('--chroma-x', `${state.x.toFixed(2)}px`);
       root.style.setProperty('--chroma-y', `${state.y.toFixed(2)}px`);
       root.style.setProperty('--chroma-power', state.power.toFixed(4));
+      light();
       const settled =
         Math.abs(state.tx - state.x) < 0.1 &&
         Math.abs(state.ty - state.y) < 0.1 &&
@@ -241,6 +268,10 @@ export const ChromaGrid = ({
         state.power = state.target;
         root.style.setProperty('--chroma-power', state.power.toFixed(4));
         last = 0;
+        if (!state.target) {
+          live = false;
+          light();
+        }
       } else {
         raf = requestAnimationFrame(frame);
       }
@@ -260,6 +291,11 @@ export const ChromaGrid = ({
         state.y = state.ty;
         state.primed = true;
       }
+      if (!live) {
+        live = true;
+        startTransition(() => setLit(true));
+        place();
+      }
       state.target = 1;
       wake();
     };
@@ -275,11 +311,12 @@ export const ChromaGrid = ({
     root.addEventListener('pointerdown', onMove);
     root.addEventListener('pointerleave', onLeave);
     root.addEventListener('pointercancel', onLeave);
-    place();
 
     return () => {
       cancelAnimationFrame(raf);
       resizeObserver.disconnect();
+      live = false;
+      light();
       root.style.removeProperty('--chroma-power');
       root.removeEventListener('pointermove', onMove);
       root.removeEventListener('pointerdown', onMove);
@@ -293,6 +330,7 @@ export const ChromaGrid = ({
     placeRef.current?.();
   });
 
+  const glows = lit && !lite;
   const rootStyle = {
     ...(THEMES[theme] ?? THEMES.dark),
     '--chroma-cols': Math.max(1, Math.round(columns)),
@@ -314,6 +352,7 @@ export const ChromaGrid = ({
       ref={rootRef}
       className={`chroma-grid${frame ? ' has-frame' : ''}${className ? ` ${className}` : ''}`}
       data-reveal={reveal === 'card' ? 'card' : 'spotlight'}
+      data-gray={grayscale > 0 ? '' : undefined}
       style={rootStyle}
     >
       <div className="chroma-grid-inner">
@@ -323,13 +362,15 @@ export const ChromaGrid = ({
           const key = `${item.title}-${index}`;
           const entry = item.__entry;
           const focusId = `card-${mediaKey(item)}${entry?.episode ? `-${entry.season}-${entry.episode}` : ''}`;
+          const art = posterSources(item.image, lite ? (tvMode ? 'w342' : 'w185') : '');
           const cardStyle = { '--chroma-accent': accent };
           const body = (
             <>
-              {!lite && <span className="chroma-wash" aria-hidden="true" />}
+              {glows && <span className="chroma-wash" aria-hidden="true" />}
               <div className="chroma-media" data-chroma-area="">
-                <img className="chroma-mono" src={item.image} alt={item.alt ?? item.title ?? ''} loading="lazy" />
-                {!lite && <img className="chroma-color" src={item.image} alt="" aria-hidden="true" loading="lazy" />}
+                <img className="chroma-mono" {...art} alt={item.alt ?? item.title ?? ''} loading="lazy" decoding="async" />
+                {!lite && !(grayscale > 0) && <span className="chroma-shade" aria-hidden="true" />}
+                {glows && <img className="chroma-color" {...art} alt="" aria-hidden="true" loading="lazy" />}
                 <span className="chroma-media-rim" aria-hidden="true" />
                 {item.badge ? <span className="chroma-badge">{item.badge}</span> : null}
               </div>
@@ -340,7 +381,7 @@ export const ChromaGrid = ({
                 </div>
               )}
               <span className="chroma-card-rim" aria-hidden="true" />
-              {!lite && <span className="chroma-card-glow" aria-hidden="true" />}
+              {glows && <span className="chroma-card-glow" aria-hidden="true" />}
             </>
           );
           if (typeof onSelect === 'function') {

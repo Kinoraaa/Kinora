@@ -88,7 +88,7 @@ export const isPlaybackVerificationError = error => error?.message?.startsWith('
 let mediaBootstrap = Promise.resolve();
 let mediaSessionReady = false;
 
-function playbackBootstrap(signal, { prefetch = false, onVerification, quiet = false } = {}) {
+function playbackBootstrap(signal, { prefetch = false, onVerification, quiet = false, discreet = false } = {}) {
   // Serializar el bootstrap evita reemplazar la cookie en dos arranques paralelos.
   const pending = mediaBootstrap.then(async () => {
     if (prefetch && mediaSessionReady) return undefined;
@@ -109,7 +109,7 @@ function playbackBootstrap(signal, { prefetch = false, onVerification, quiet = f
     if (turnstile) {
       onVerification?.();
       const { verifyPlayback } = await import('./playbackTurnstile');
-      token = await verifyPlayback(turnstile, challenge, apiLocale(), signal, { quiet: quiet || turnstile.guest === false });
+      token = await verifyPlayback(turnstile, challenge, apiLocale(), signal, { quiet: quiet || discreet || turnstile.guest === false });
     }
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(challenge));
     const proof = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -129,6 +129,14 @@ export async function primePlaybackVerification(signal) {
     method: 'POST', headers, signal, credentials: 'same-origin', cache: 'no-store',
     referrerPolicy: 'same-origin', priority: 'low',
   });
+}
+
+/** El reproductor ya buscó el video al entrar: esto anota que la persona sí lo puso a andar. */
+export function reportPlaybackStarted() {
+  mediaBootstrap.then(() => fetch('/api/stream/started', {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    referrerPolicy: 'same-origin', priority: 'low', keepalive: true,
+  })).catch(() => {});
 }
 
 export function reportDirectRoute(ticket, played) {
@@ -173,10 +181,6 @@ async function readPlaybackRace(response, onCandidate) {
         break;
       }
     }
-    if (unavailable?.error === 'media_login_required') {
-      window.dispatchEvent(new CustomEvent('kinora:login', { detail: { reason: 'guestMediaLimit' } }));
-      throw new Error(unavailable.error);
-    }
     if (!primary && (!finished || !unavailable?.error || unavailable.ok)) {
       throw new Error('stream_lookup_interrupted');
     }
@@ -187,7 +191,7 @@ async function readPlaybackRace(response, onCandidate) {
   }
 }
 
-export async function api(path, params = {}, signal, { onRequest, onVerification, onCandidate } = {}) {
+export async function api(path, params = {}, signal, { onRequest, onVerification, onCandidate, discreet } = {}) {
   const payload = METADATA_PATHS.has(path) ? { ...params, ui_lang: metadataLocale() } : params;
   const query = new URLSearchParams();
   Object.entries(payload).forEach(([key, value]) => {
@@ -196,7 +200,7 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
   const url = query.toString() ? `${path}?${query}` : path;
   // El servidor recorta el catálogo según la cuenta (modo cristiano): su
   // respuesta no puede reutilizarse desde la caché del navegador.
-  const headers = protectedPlaybackPaths.has(path) ? await playbackBootstrap(signal, { onVerification }) : undefined;
+  const headers = protectedPlaybackPaths.has(path) ? await playbackBootstrap(signal, { onVerification, discreet }) : undefined;
   if (signal?.aborted) throw signal.reason;
   onRequest?.();
   const progressive = onCandidate && typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined';
@@ -220,9 +224,6 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
     data = null;
   }
   if (!res.ok) {
-    if (data?.error === 'media_login_required' && !signal?.aborted) {
-      window.dispatchEvent(new CustomEvent('kinora:login', { detail: { reason: 'guestMediaLimit' } }));
-    }
     const error = new Error(data?.error || `El servidor respondió ${res.status}`);
     error.status = res.status;
     error.retryAfter = Number(res.headers.get('Retry-After')) || 0;

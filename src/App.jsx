@@ -23,8 +23,9 @@ import { listHistory, listContinueWatching, saveProgress, clearHistory, getProgr
 import { clearWatched, syncWatched, waitForWatchedSync } from './lib/profile';
 import AdPanel, { ResponsiveBanner } from './components/AdPanel';
 import { AD_CREATIVES, useMediaQuery } from './lib/ads';
-import { useAuth } from './lib/auth';
+import { requestLogin, useAuth } from './lib/auth';
 import { useSettings } from './lib/settings';
+import { tmdbSize } from './lib/tmdbImage';
 import { useTvMode } from './lib/tvMode';
 import { useTvNavigation } from './lib/tvNavigation';
 import { isRestrictedTitle } from './lib/parental';
@@ -66,6 +67,8 @@ const appendResults = (current, incoming) => {
     return true;
   })];
 };
+
+const EMPTY_LIST = [];
 
 const readSaved = () => {
   try {
@@ -751,7 +754,7 @@ export default function App() {
   }, [user?.id, go]);
 
   const openList = () => {
-    go({
+    const show = () => go({
       name: 'list',
       title: t('nav.list'),
       subtitle: t('browse.emptyText'),
@@ -762,6 +765,8 @@ export default function App() {
       more: false,
       error: ''
     });
+    if (user) show();
+    else requestLogin('list', show);
   };
 
   // Atrás/adelante del navegador: se restaura la pantalla anterior tal cual.
@@ -933,13 +938,22 @@ export default function App() {
     runSearch(route.query, { filters: route.filters, smart: route.smart }, { fromUrl: true });
   }, [route, runSearch]);
 
+  // «Mi lista» es de las cuentas: sin sesión no se muestra ni se cambia (lo que
+  // ya estaba guardado en este dispositivo vuelve a aparecer al entrar).
+  const myList = user ? saved : EMPTY_LIST;
   const isSaved = useCallback(
-    item => Boolean(item) && saved.some(entry => mediaKey(entry) === mediaKey(item)),
-    [saved]
+    item => Boolean(item) && myList.some(entry => mediaKey(entry) === mediaKey(item)),
+    [myList]
   );
 
+  const signedIn = Boolean(user);
   const toggleSaved = useCallback(item => {
     if (!item?.id) return;
+    if (!signedIn) {
+      requestLogin('list', () => setSaved(list =>
+        list.some(entry => mediaKey(entry) === mediaKey(item)) ? list : [item, ...list]));
+      return;
+    }
     setSaved(list => {
       const key = mediaKey(item);
       if (list.some(entry => mediaKey(entry) === key)) {
@@ -947,7 +961,7 @@ export default function App() {
       }
       return [item, ...list];
     });
-  }, []);
+  }, [signedIn]);
 
   const retryDetail = () => {
     if (!activeItem) return;
@@ -997,7 +1011,7 @@ export default function App() {
     isUpcoming(detail?.seasons?.find(season => season.number === Number(route.season))?.air_date)
   );
 
-  const { active: tvMode } = useTvMode();
+  const { active: tvMode, lite } = useTvMode();
   useTvNavigation({
     active: tvMode,
     currentRoute: [route.name, route.query ?? route.media ?? route.slug, artItem && mediaKey(artItem)].join('|'),
@@ -1036,7 +1050,7 @@ export default function App() {
 
   return (
     <div className="app" data-view={route.name}>
-      <AppBackdrop art={art} />
+      <AppBackdrop art={lite ? tmdbSize(art, 'w780') : art} />
       <ProfileHost onOpenTitle={openTitle} />
       <FriendsHost />
       <SiteGate />
@@ -1056,7 +1070,7 @@ export default function App() {
           onList={openList}
           onHistory={openHistory}
           onOpenNotification={openTitle}
-          savedCount={saved.length}
+          savedCount={myList.length}
           dubLang={dubLang}
           showMobileAd={route.name !== 'watch'}
           measureHeight={route.name === 'watch' || route.name === 'tv'}
@@ -1224,16 +1238,17 @@ export default function App() {
           eyebrow={t('nav.list')}
           title={t('nav.list')}
           description=""
-          count={saved.length}
-          items={saved}
+          count={myList.length}
+          items={myList}
           onOpen={openTitle}
-          emptyTitle={t('browse.emptyTitle')}
-          emptyText={t('browse.emptyText')}
+          emptyTitle={t(user ? 'browse.emptyTitle' : 'auth.title')}
+          emptyText={t(user ? 'browse.emptyText' : 'auth.subtitle')}
           promo={<AdPanel creative={wide ? AD_CREATIVES.leaderboard : AD_CREATIVES.mobile} label={t('ads.label')} />}
           endPromo={<ResponsiveBanner className="browse__end-ad" />}
           action={
-            <button type="button" className="btn btn--info browse__head-action" onClick={openHome}>
-              {t('footer.explore')}
+            <button type="button" className="btn btn--info browse__head-action"
+              onClick={user ? openHome : () => requestLogin('list')}>
+              {t(user ? 'footer.explore' : 'auth.login')}
             </button>
           }
         />

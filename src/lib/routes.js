@@ -1,7 +1,7 @@
 // Rutas legibles para las pantallas de Kinora: /peliculas, /series, /series/dune…
 // El nombre de la categoria se toma del idioma activo, con alias de todos los
 // diccionarios para que un enlace viejo (o en otro idioma) siga resolviendo.
-import { LOCALES } from '../i18n';
+import { ROUTE_WORDS } from '../i18n/routeWords.js';
 
 const FALLBACK = { movie: 'movies', tv: 'series', list: 'my-list', history: 'historial' };
 
@@ -37,11 +37,10 @@ Object.keys(FALLBACK)
   .filter(key => key !== 'list')
   .forEach(key => CATEGORIES.set(FALLBACK[key], key));
 
-Object.values(LOCALES).forEach(dict => {
-  addCategory(dict?.home?.movies, 'movie');
-  addCategory(dict?.home?.series, 'tv');
-  const list = slugify(dict?.nav?.list);
-  if (list) LISTS.add(list);
+Object.values(ROUTE_WORDS).forEach(([movies, series, list]) => {
+  addCategory(movies, 'movie');
+  addCategory(series, 'tv');
+  LISTS.add(slugify(list));
 });
 
 // Alias cortos que la gente escribe a mano.
@@ -65,10 +64,7 @@ Object.values(LOCALES).forEach(dict => {
 const TV_PATHS = new Set(['tv', 'television', 'envivo', 'en-vivo', 'canales', 'live-tv']);
 
 const HISTORIES = new Set(['historial', 'history', 'historico', 'historique']);
-Object.values(LOCALES).forEach(dict => {
-  const h = slugify(dict?.nav?.history);
-  if (h) HISTORIES.add(h);
-});
+Object.values(ROUTE_WORDS).forEach(([, , , history]) => HISTORIES.add(slugify(history)));
 
 
 /** Ruta (pathname + query) que corresponde a un estado de pantalla. */

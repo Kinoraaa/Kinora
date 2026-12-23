@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react';
+import { animate, useMotionValue, useMotionValueEvent, useTransform } from 'motion/react';
+import { useReducedMotion } from '../lib/motionLite';
 
 import './RubberSegment.css';
 
@@ -90,6 +91,12 @@ export default function RubberSegment({
   const clipPath = useTransform(
     () => `inset(0 ${Math.max(0, innerW.get() - edgeR.get())}px 0 ${Math.max(0, edgeL.get())}px round ${thumbRadius}px)`
   );
+
+  // Se escribe directo en el nodo: el componente `motion.div` traía media librería.
+  const thumbRef = useRef(null);
+  useMotionValueEvent(clipPath, 'change', next => {
+    if (thumbRef.current) thumbRef.current.style.clipPath = next;
+  });
 
   const t = seconds => seconds / speed;
 
@@ -347,14 +354,14 @@ export default function RubberSegment({
           {item.label}
         </button>
       ))}
-      <motion.div className="rubber-segment__thumb" aria-hidden="true" style={{ clipPath }}>
+      <div ref={thumbRef} className="rubber-segment__thumb" aria-hidden="true" style={{ clipPath: clipPath.get() }}>
         {list.map(item => (
           <span key={item.value} className="rubber-segment__item rubber-segment__copy">
             {item.icon}
             {item.label}
           </span>
         ))}
-      </motion.div>
+      </div>
     </div>
   );
 }

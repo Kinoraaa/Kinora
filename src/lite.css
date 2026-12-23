@@ -1,0 +1,141 @@
+/* Página ligera: modo TV u «Optimizar página» en Ajustes (`html[data-lite]`).
+   Aquí va lo que SÍ cambia el aspecto a cambio de procesador y memoria; lo que no
+   se nota va en cada componente y vale para todos.
+
+   Desenfoques: `backdrop-filter` crea contexto de apilado y bloque contenedor, y
+   sin él menús como el de temporadas caen debajo de la lista. `isolation` y
+   `translate: 0px` conservan las dos cosas sin gastar nada.
+   tests/lite.test.mjs avisa si aparece un desenfoque nuevo sin su línea aquí. */
+html[data-lite] :is(
+  .btn--info,
+  .account__menu,
+  .auth,
+  .account-confirm,
+  .animated-list--framed,
+  .browse__filters,
+  .browse__empty,
+  .browse__select-menu,
+  .chatpanel,
+  .chatpanel__emojis,
+  .chroma-grid.has-frame,
+  .chroma-badge,
+  .cmt__emoji-panel,
+  .ck__card,
+  .donate__backdrop,
+  .getapp__backdrop,
+  .events__card,
+  .evscreen__audio,
+  .fp,
+  .mod__backdrop,
+  .profile,
+  .profile__dialog--foil .profile__card,
+  .prompt-bar__menu,
+  .prompt-bar__field,
+  .roommodal__backdrop,
+  .sagas__search,
+  .stage__badge,
+  .settings,
+  .share__panel,
+  .site-gate,
+  .stream-player__panel,
+  .stream-player__flash,
+  .stream-player__msg,
+  .stream-player__center-btn,
+  .titleview__block,
+  .tv__side,
+  .tv__notice,
+  .tvp__backdrop,
+  .watch__side,
+  .watch__pick-menu
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+  translate: 0px;
+}
+
+html[data-lite] .topbar::before,
+html[data-lite] .feedback-dialog::backdrop {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Sin desenfoque lo de atrás se vería nítido a través: se sube la opacidad. */
+html[data-lite] .topbar::before {
+  background: linear-gradient(180deg, rgba(4, 14, 46, 0.985) 0%, rgba(5, 18, 58, 0.96) 100%);
+}
+
+html[data-lite] :is(
+  .auth, .account-confirm, .settings, .profile, .donate__backdrop, .getapp__backdrop,
+  .mod__backdrop, .roommodal__backdrop, .tvp__backdrop
+) {
+  background: rgba(3, 9, 28, 0.9);
+}
+
+html[data-lite] .feedback-dialog::backdrop {
+  background: rgba(3, 9, 28, 0.9);
+}
+
+html[data-lite] .site-gate { background: rgb(4 9 24 / 95%); }
+html[data-lite] .chroma-badge { background: rgba(8, 18, 60, 0.86); }
+html[data-lite] .cmt__emoji-panel { background-color: rgba(10, 24, 64, 0.985); }
+html[data-lite] .fp { background: linear-gradient(180deg, rgb(15, 34, 84) 0%, rgb(6, 15, 40) 100%); }
+html[data-lite] .account__menu { background: linear-gradient(180deg, rgb(19, 46, 118) 0%, rgb(6, 20, 64) 100%); }
+html[data-lite] .chatpanel__emojis { background: rgb(9, 18, 40); }
+html[data-lite] .stream-player__flash { background: rgba(8, 14, 34, 0.84); }
+html[data-lite] .stream-player__msg { background: rgba(8, 8, 15, 0.82); }
+html[data-lite] .stream-player__center-btn { background: rgba(8, 16, 36, 0.78); }
+html[data-lite] .btn--info { background: rgba(10, 30, 120, 0.55); }
+
+/* Filtros y máscaras: obligan a pintar en una capa aparte. */
+html[data-lite] :is(
+  .app__art, .stage__title, .stream-player__gate-bg, .notfound__logo, .tv__mark--brand,
+  .ach-medal img, .ach-medal .ach-svg, .ach-plate__medal img, .ach-plate__medal .ach-svg
+) {
+  filter: none;
+}
+
+html[data-lite] .notfound__hero::before { filter: none; }
+
+html[data-lite] :is(.titleview__block--synopsis > p, .titleview__seasons),
+html[data-lite] .mrow__rail.mrow__rail.mrow__rail .mrow__track {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Sin su máscara este resplandor cortaría en seco contra el contenido. */
+html[data-lite] .foot::after { display: none; }
+
+/* Sombras repetidas en cada tarjeta. */
+html[data-lite] .sagas__wall img { box-shadow: none; }
+
+/* Animaciones de entrada y de adorno. Siguen vivas las que informan: los
+   indicadores de carga, el aviso de logro y el icono del reproductor. */
+html[data-lite] :is(
+  .app__art, .view, .account__menu, .auth, .auth__dialog, .account-confirm, .account-confirm__dialog,
+  .ach-tip, .browse__head, .browse__filters-row, .browse__grid, .browse__skeleton span, .browse__select-menu,
+  .chatpanel__msg, .chatpanel__confirm, .chatpanel--reveal, .cmt__emoji-panel, .getapp__card,
+  .fp, .fp-dock, .mrow__skeleton, .notfound__reel, .nbell__panel,
+  .profile, .profile__dialog, .profile__editor,
+  .prompt-bar__menu, .prompt-bar__submenu, .prompt-bar__chip,
+  .stage__badge, .stage__sub, .stage__bar, .stage__chips, .stage__quick,
+  .settings, .settings__dialog, .share__panel, .site-gate, .stream-player__panel,
+  .titleview__bg, .titleview__inner, .titleview__poster, .titleview__lines span,
+  .tv__live i, .tvp__sheet, .watch__inner, .watch__pick-menu
+),
+html[data-lite] .ach-medal::after,
+html[data-lite] .donate__ad-shine::before,
+html[data-lite] .fp-dock__dot::before,
+html[data-lite] .profile__book.is-decrypt-live::after,
+html[data-lite] .profile__card--holographic::before,
+html[data-lite] .profile__card--holographic::after,
+html[data-lite] .tv__wash::before {
+  animation: none;
+}
+
+/* Estas dos acababan invisibles al terminar su animación. */
+html[data-lite] .app__art--out,
+html[data-lite] .tv__wash::before,
+html[data-lite] .profile__card--holographic::after {
+  opacity: 0;
+}

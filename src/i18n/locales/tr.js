@@ -207,7 +207,7 @@ export default {
     account: 'Hesabın',
     title: 'Kinora\'ya giriş yap',
     subtitle: 'Listeni kaydet ve Google veya Discord hesabınla kaldığın yerden devam et.',
-    guestMediaLimit: 'Misafir denemen bitti. Üç başlık sınırının ötesinde film, bölüm ve canlı kanal izlemeye devam etmek için Google veya Discord ile giriş yap.',
+    downloadLogin: 'İndirmek için Google veya Discord ile giriş yap. Film, dizi ve kanal izlemek için hesap gerekmez.',
     continueGoogle: 'Google ile devam et',
     continueDiscord: 'Discord ile devam et',
     connecting: 'Bağlanıyor…',

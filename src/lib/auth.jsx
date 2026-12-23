@@ -34,6 +34,10 @@ const AuthContext = createContext({
   signOut: () => {}
 });
 
+/** Abre el inicio de sesión; `then` se ejecuta si la persona entra con su cuenta. */
+export const requestLogin = (reason, then) =>
+  window.dispatchEvent(new CustomEvent('kinora:login', { detail: { reason, then } }));
+
 const makeError = (code, extra = {}) => {
   const error = new Error(code);
   error.code = code;

@@ -207,7 +207,7 @@ export default {
     account: 'Akun kamu',
     title: 'Masuk ke Kinora',
     subtitle: 'Simpan daftarmu dan lanjutkan dari tempat terakhir dengan akun Google atau Discord.',
-    guestMediaLimit: 'Masa coba tamumu sudah habis. Masuk dengan Google atau Discord untuk terus menonton film, episode, dan kanal langsung tanpa batas tiga judul.',
+    downloadLogin: 'Masuk dengan Google atau Discord untuk mengunduh. Menonton film, serial, dan kanal tidak memerlukan akun.',
     continueGoogle: 'Lanjutkan dengan Google',
     continueDiscord: 'Lanjutkan dengan Discord',
     connecting: 'Menghubungkan…',

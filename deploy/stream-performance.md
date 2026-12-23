@@ -93,19 +93,16 @@ sin Fetch Metadata cuando el primer acceso tiene referrer de documento.
 
 Las búsquedas de fuentes, el inicio de TV y las precargas comparten un máximo
 de 24 solicitudes por minuto por red y 12 por cookie, además de los límites
-por ruta. La precarga requiere una sesión de reproducción y una cuenta con
-la cuota de invitado activa. Se admiten hasta 16 títulos
+por ruta. La precarga requiere una sesión de reproducción. Se admiten hasta 16 títulos
 distintos por red y minuto, y 18 solicitudes por cuenta y minuto con tope de
 90 por hora. Cada permiso admite 30 listas por minuto con ráfaga de 8 y
 360 segmentos por minuto con ráfaga de 96.
-`KINORA_MEDIA_REQUIRE_LOGIN=1`, el valor predeterminado, exige una cuenta
-después de emitir permisos para tres contenidos distintos. Una película,
-un capítulo o un canal cuenta como un contenido. Las repeticiones y cambios
-de proveedor reutilizan el mismo cupo. SQLite conserva la cuota entre
-reinicios. La cookie dura 90 días y hay un máximo adicional de 12 altas
-de contenidos por red y día para limitar la rotación de cookies. Las cuentas
-admiten cuatro dispositivos activos. Un `0` explícito conserva el acceso
-invitado sin cuota de contenidos.
+Ver contenido no exige cuenta ni tiene cupo de invitado; `/api/download` sí
+pide sesión (401 `login_required`). `KINORA_MEDIA_REQUIRE_LOGIN=1`, el valor
+predeterminado, limita cada cuenta a cuatro dispositivos activos; `0` quita
+ese tope. El reproductor busca la fuente al entrar (`auto=1`) y avisa en
+`POST /api/stream/started` cuando la persona pulsa «Reproducir»: solo eso
+cuenta en `play_stats`.
 
 Para una VM con Nginx en el mismo host, configurar `KINORA_BIND_HOST=127.0.0.1`
 y `KINORA_PUBLIC_HOST_ONLY=1`. Detrás de Cloudflare, configurar

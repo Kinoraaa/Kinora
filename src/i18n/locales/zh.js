@@ -207,7 +207,7 @@ export default {
     account: '你的账户',
     title: '登录 Kinora',
     subtitle: '使用 Google 或 Discord 账户保存你的列表，并从上次看到的地方继续。',
-    guestMediaLimit: '访客试用已结束。使用 Google 或 Discord 登录，即可突破三部作品的限制，继续观看电影、剧集和直播频道。',
+    downloadLogin: '使用 Google 或 Discord 登录后即可下载。观看电影、剧集和频道无需账户。',
     continueGoogle: '使用 Google 继续',
     continueDiscord: '使用 Discord 继续',
     connecting: '正在连接…',

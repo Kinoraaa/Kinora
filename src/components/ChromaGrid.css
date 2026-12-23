@@ -135,12 +135,22 @@ a.chroma-card:focus-visible {
   -webkit-user-drag: none;
 }
 
-.chroma-mono {
+.chroma-grid[data-gray] .chroma-mono {
   filter: grayscale(var(--chroma-gray)) brightness(calc(1 - var(--chroma-dim)));
 }
 
+/* Sin gris, oscurecer un 4 % es un velo negro al 4 %: el mismo color sin aplicar un
+   filtro a cada póster. */
+.chroma-shade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--chroma-dim);
+  pointer-events: none;
+}
+
 [data-lite] .chroma-card,
-[data-lite] .chroma-card .chroma-mono {
+[data-lite] .chroma-grid .chroma-card .chroma-mono {
   filter: none;
   transition: none;
 }
@@ -233,6 +243,12 @@ a.chroma-card:focus-visible {
     inset 0 0 0 1px var(--chroma-accent),
     inset 0 0 16px -8px var(--chroma-accent);
   opacity: calc(var(--chroma-border) * var(--chroma-power));
+}
+
+/* Lejos del foco la máscara las deja transparentes: no se pintan (tres máscaras y
+   una segunda copia del póster por ficha). */
+.chroma-grid[data-reveal='spotlight'] .chroma-card:not([data-near]) :is(.chroma-wash, .chroma-color, .chroma-card-glow) {
+  display: none;
 }
 
 .chroma-grid[data-reveal='card'] .chroma-wash,

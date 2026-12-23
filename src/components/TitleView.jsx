@@ -12,6 +12,8 @@ import { useI18n, useT } from '../i18n';
 import { pathFor } from '../lib/routes';
 import { isUpcoming } from '../lib/release';
 import { prefetchMovie } from '../lib/media';
+import { tmdbSize } from '../lib/tmdbImage';
+import { useTvMode } from '../lib/tvMode';
 import './TitleView.css';
 
 const RATING_LEVELS = new Map([
@@ -92,6 +94,7 @@ export default function TitleView({
   onRoom
 }) {
   const { t, locale } = useI18n();
+  const { lite } = useTvMode();
   const synopsisRef = useScrollEdges();
   const seasonsRef = useScrollEdges();
   const isSeries = (item?.media ?? detail?.kind) === 'tv';
@@ -118,7 +121,8 @@ export default function TitleView({
       controller.abort();
     };
   }, [userId, movieId, imdbId, audioLang, loading, error, isSeries, upcoming, restricted]);
-  const backdrop = detail?.backdrop || item?.backdrop || detail?.poster || item?.poster;
+  const image = detail?.backdrop || item?.backdrop || detail?.poster || item?.poster;
+  const backdrop = lite ? tmdbSize(image, 'w780') : image;
   const poster = detail?.poster || item?.poster;
   const rating = Number(detail?.rating ?? item?.rating ?? 0);
   const genres = detail?.genres ?? [];

@@ -85,10 +85,11 @@ _MEDIA_START_PATHS = frozenset({"/api/stream", "/api/prefetch", "/api/tv/play"})
 _MEDIA_BOOTSTRAP = "/api/session/bootstrap"
 _MEDIA_VERIFY = "/api/session/verify"
 _MEDIA_FEEDBACK = "/api/stream/feedback"
+_MEDIA_STARTED = "/api/stream/started"
 _MEDIA_RENEW = "/api/stream/backup"
 _MEDIA_PROXY_PATHS = frozenset({"/api/hls", "/api/download"})
 _WORKER_RESTRICTED_PATHS = _MEDIA_START_PATHS | _MEDIA_PROXY_PATHS | {
-    _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW, "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
+    _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW, "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
     "/api/tv/catalog", "/api/subs", "/api/subs/download",
 }
 _DESKTOP_AUTH_LIMITS = {
@@ -3682,6 +3683,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_rate_limited()
         if path == _MEDIA_RENEW:
             return self._renew_direct_backup(browser, ip, origin)
+        if path == _MEDIA_STARTED:
+            from streams import play_stats
+
+            play_stats.record((self._session_user() or {}).get("id", ""), browser)
+            return self.send_json(200, {"ok": True})
         if path == _MEDIA_VERIFY:
             user = self._session_user()
             if not user or not consume_challenge(self.headers, browser=browser, ip=ip, origin=origin):
@@ -3744,7 +3750,7 @@ class Handler(SimpleHTTPRequestHandler):
         payload["renewal"] = renewal
         return self.send_json(200, payload)
 
-    def _direct_playback_race(self, params, *, browser, ip, origin, user_id="", consume_guest, direct_only=False, content=""):
+    def _direct_playback_race(self, params, *, browser, ip, origin, user_id="", direct_only=False, content=""):
         from streams import backup_links, direct_routes, resolve_stream
         from streams.playback_access import renewal_binding
         self.send_response(200)
@@ -3756,7 +3762,6 @@ class Handler(SimpleHTTPRequestHandler):
         self.close_connection = True
         self.end_headers()
         sent_providers = list(params.get("exclude") or ())
-        denied = False
         primary_host = ""
         binding = renewal_binding(self.headers, browser=browser, ip=ip, origin=origin, user_id=user_id)
 
@@ -3764,13 +3769,9 @@ class Handler(SimpleHTTPRequestHandler):
             return self._write_raw((json.dumps({"event": event, "data": data}, separators=(",", ":")) + "\n").encode())
 
         def emit(event, data):
-            nonlocal denied, primary_host
+            nonlocal primary_host
             if event == "waiting":
                 return frame(event, None)
-            if event == "primary" and not consume_guest():
-                denied = True
-                frame("error", {"ok": False, "error": "media_login_required"})
-                return False
             provider = data.get("provider")
             if direct_only:
                 payload = _public_stream_payload(data, "", direct_only=True)
@@ -3826,28 +3827,23 @@ class Handler(SimpleHTTPRequestHandler):
             result = {"ok": False, "error": "resolve_exception", "streams": []}
         finally:
             race.close()
-        if not denied:
-            if race.hosts:
-                frame("done", None)
-                return dict(result, ok=True)
-            if result.get("ok"):
-                result = dict(
-                    result, ok=False,
-                    error="no_direct_source" if direct_only else "media_delivery_failed",
-                    streams=[],
-                )
-            payload = _public_stream_payload(result, "", direct_only=direct_only)
-            # El reproductor embebido cuenta como una reproducción para invitados.
-            if payload.get("embeds") and not consume_guest():
-                payload = {"ok": False, "error": "media_login_required"}
-            frame("error", payload)
+        if race.hosts:
+            frame("done", None)
+            return dict(result, ok=True)
+        if result.get("ok"):
+            result = dict(
+                result, ok=False,
+                error="no_direct_source" if direct_only else "media_delivery_failed",
+                streams=[],
+            )
+        frame("error", _public_stream_payload(result, "", direct_only=direct_only))
         return result
 
     def do_POST(self):
         u = _request_url(self.path)
         if u.path in _DESKTOP_AUTH_LIMITS:
             return self._desktop_auth(u.path)
-        if u.path in (_MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW):
+        if u.path in (_MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW):
             return self._media_control(u.path)
         if u.path.startswith("/api/social/"):
             return self._social_post(u.path)
@@ -4650,7 +4646,7 @@ class Handler(SimpleHTTPRequestHandler):
         media_origin = ""
         media_user = None
         if u.path in _MEDIA_START_PATHS:
-            from streams.playback_access import browser_id, browser_request, consume_challenge, login_required
+            from streams.playback_access import browser_id, browser_request, consume_challenge
 
             media_origin = self._media_origin()
             if not media_origin:
@@ -4668,13 +4664,9 @@ class Handler(SimpleHTTPRequestHandler):
             media_user = self._session_user()
             if not media_user and not self._guest_media_visit(media_origin):
                 return self.send_json(403, {"ok": False, "error": "media_visit"})
-            # Usuarios del puente: verificados por Discord, sin cupo de invitado.
-            trial = not media_user and login_required() and not self._activity_bridge()
             if u.path == "/api/prefetch":
                 from streams.playback_access import client_network
 
-                if trial:
-                    return self.send_json(200, {"ok": True, "started": False})
                 prefetch_user = media_user["id"] if media_user else media_browser
                 if (not _RL.allow(f"prefetch-network:{client_network(media_ip)}", 8)
                         or not _RL.allow(f"prefetch-user:{prefetch_user}", 4)):
@@ -4743,7 +4735,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, _public_tv_catalog(language))
 
             if u.path == "/api/tv/play":
-                from streams.playback_access import MAX_SOURCES, allow_title, guest_access, issue, root_url
+                from streams.playback_access import MAX_SOURCES, allow_title, issue, root_url
 
                 value = p.get("channel", "")
                 if not re.fullmatch(r"[\w-]{1,160}", value):
@@ -4833,8 +4825,6 @@ class Handler(SimpleHTTPRequestHandler):
                     if external:
                         return self.send_json(200, {"ok": True, "streams": [], **external})
                     return self.send_json(404, {"error": "no_signal"})
-                if trial and not guest_access(media_browser, media_ip, f"live:{channel['id']}", consume=True):
-                    return self.send_json(401, {"ok": False, "error": "media_login_required"})
                 if not resolved and (_env_flag("KINORA_MEDIA_DIRECT_ONLY") or bool(tvplus_slug)):
                     from streams import direct_routes
 
@@ -5024,6 +5014,9 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/download":
                 from streams.download import handle_download
 
+                # Ver es libre; descargar es una función de las cuentas.
+                if not self._session_user() and not self._activity_bridge():
+                    return self.send_json(401, {"ok": False, "error": "login_required"})
                 # Reutiliza la query firmada de /api/hls: solo se descarga lo
                 # que el player ya podía reproducir.
                 return handle_download(self, p)
@@ -5092,7 +5085,7 @@ class Handler(SimpleHTTPRequestHandler):
                 )
 
             if u.path == "/api/stream":
-                from streams.playback_access import allow_title, guest_access, issue, renewal_binding
+                from streams.playback_access import allow_title, issue, renewal_binding
 
                 # id = TMDB. media=movie|tv. lang=es-MX|es-ES|en|fr|pt-BR.
                 # season/episode solo para tv. imdb opcional.
@@ -5120,11 +5113,12 @@ class Handler(SimpleHTTPRequestHandler):
                     season_num, episode_num = 1, 1
                 content = (f"movie:{int(mid)}" if title_kind == "movie"
                            else f"tv:{int(mid)}:{season_num}:{episode_num}")
-                if trial and not guest_access(media_browser, media_ip, content):
-                    return self.send_json(401, {"ok": False, "error": "media_login_required"})
-                from streams import play_stats
+                # El reproductor busca antes de «Reproducir» (auto=1): esa búsqueda no es
+                # una reproducción; se anota en /api/stream/started al pulsar el botón.
+                if p.get("auto") != "1":
+                    from streams import play_stats
 
-                play_stats.record(media_user["id"] if media_user else "", media_browser)
+                    play_stats.record(media_user["id"] if media_user else "", media_browser)
                 force_proxy =(p.get("force_proxy") or "").lower() in ("1", "true", "yes")
                 # Por defecto cada fuente decide: directo con respaldo proxy. =1 deja
                 # el modo estricto (nunca proxy) para CDNs todos afines al navegador.
@@ -5192,9 +5186,6 @@ class Handler(SimpleHTTPRequestHandler):
                         result = self._direct_playback_race(
                             params, browser=media_browser, ip=media_ip, origin=media_origin,
                             user_id=user_id, direct_only=direct_only, content=content,
-                            consume_guest=lambda: not trial or guest_access(
-                                media_browser, media_ip, content, consume=True,
-                            ),
                         )
                         if result and p.get("report_missing") == "1" and not alt_raw and not p.get("provider"):
                             _record_playback_miss(media, mid, lang, result, p.get("season"), p.get("episode"))
@@ -5213,9 +5204,6 @@ class Handler(SimpleHTTPRequestHandler):
                 # Siempre 200 con ok true/false para que el front muestre el aviso de idioma.
                 # Cada fuente publica su URL solo si el navegador puede intentarla directo.
                 sources = _playable_streams(result) if result.get("ok") else []
-                embed_only = not sources and bool(result.get("embeds"))
-                if (sources or embed_only) and trial and not guest_access(media_browser, media_ip, content, consume=True):
-                    return self.send_json(401, {"ok": False, "error": "media_login_required"})
                 grant = (issue(
                     self.headers, "vod", ip=media_ip,
                     origin=media_origin, sources=[

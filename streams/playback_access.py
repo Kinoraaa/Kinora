@@ -33,7 +33,6 @@ _MAX_GRANTS = 8192
 _ACTIVE_DEVICE_SECONDS = 90
 _LIMITS = {"manifest": (8, 30), "segment": (96, 360), "download": (4, 12)}
 _CHALLENGE_SECONDS = 60
-_GUEST_LIMIT = 3
 _COOKIE_SECONDS = 90 * 86400
 _grants = OrderedDict()
 _challenges = OrderedDict()
@@ -261,34 +260,6 @@ def issue(headers, kind, *, ip, origin, sources, user_id=""):
     return grant
 
 
-def guest_access(browser, ip, content, *, consume=False):
-    """Cuenta claves canónicas y protege la cuota de accesos simultáneos."""
-    from contextlib import closing
-    from streams.comments import _connect
-
-    day = int(time.time()) // 86400
-    network = _cookie_signature("guest-network", client_network(ip))
-    with closing(_connect()) as db, db:
-        if consume:
-            db.execute("BEGIN IMMEDIATE")
-        titles = {row[0] for row in db.execute(
-            "SELECT content FROM guest_media WHERE browser = ?", (browser,),
-        )}
-        if content in titles:
-            return True
-        if len(titles) >= _GUEST_LIMIT:
-            return False
-        attempts = db.execute(
-            "SELECT count(*) FROM guest_media WHERE day = ? AND network = ?", (day, network),
-        ).fetchone()[0]
-        if attempts >= 12:
-            return False
-        if consume:
-            db.execute("DELETE FROM guest_media WHERE day < ?", (day - 90,))
-            db.execute("INSERT INTO guest_media VALUES (?, ?, ?, ?)", (browser, content, day, network))
-        return True
-
-
 def root_url(grant, index):
     return "/api/hls?" + urlencode({"p": grant, "k": index})
 
@@ -303,12 +274,13 @@ def _take(entry, role, now):
     return True
 
 
-def login_required():
+def _limits_devices():
+    """Tope de dispositivos por cuenta. Ver contenido no exige iniciar sesión."""
     return os.environ.get("KINORA_MEDIA_REQUIRE_LOGIN", "1").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _device_allowed(entry, now):
-    if (entry.active and entry.last_seen > now - _ACTIVE_DEVICE_SECONDS) or not entry.user_id or not login_required():
+    if (entry.active and entry.last_seen > now - _ACTIVE_DEVICE_SECONDS) or not entry.user_id or not _limits_devices():
         return True
     devices = {other.browser for other in _grants.values()
                if other.user_id == entry.user_id and other.active and other.until > now

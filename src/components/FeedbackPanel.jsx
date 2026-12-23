@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { AUDIO_LANGS, labelForLang, streamLangFor } from '../lib/audioLangs';
 import { metadataLocale } from '../lib/media';
 import { FEEDBACK_CATEGORIES, FEEDBACK_PATH, feedbackRequest } from '../lib/feedback';
+import { tmdbSize } from '../lib/tmdbImage';
 import FilterSelect from './FilterSelect';
 import './DownloadPanel.css';
 import './ModerationControls.css';
@@ -144,7 +145,7 @@ export default function FeedbackPanel({ onClose, audioLanguage, onLogin }) {
                     <li key={`${item.media}:${item.id}`}>
                       <button type="button" className="mod__item feedback-dialog__result" disabled={busy}
                         aria-pressed={selection === item} onClick={() => { setSelection(item); setManual(false); setError(''); }}>
-                        {item.poster && <img src={item.poster} width="32" height="48" alt="" loading="lazy" />}
+                        {item.poster && <img src={tmdbSize(item.poster, 'w154')} width="32" height="48" alt="" loading="lazy" />}
                         <span><strong dir="auto">{item.title}</strong><small>{label(item)}</small></span>
                         {selection === item && <Check size={18} aria-hidden="true" />}
                       </button>

@@ -207,7 +207,7 @@ export default {
     account: 'Ваш аккаунт',
     title: 'Вход в Kinora',
     subtitle: 'Сохраните свой список и продолжите с того места, где остановились, с аккаунтом Google или Discord.',
-    guestMediaLimit: 'Гостевой пробный доступ закончился. Войдите через Google или Discord, чтобы смотреть фильмы, серии и прямые каналы без ограничения в три тайтла.',
+    downloadLogin: 'Войдите через Google или Discord, чтобы скачивать. Для просмотра фильмов, сериалов и каналов аккаунт не нужен.',
     continueGoogle: 'Продолжить с Google',
     continueDiscord: 'Продолжить с Discord',
     connecting: 'Подключение…',

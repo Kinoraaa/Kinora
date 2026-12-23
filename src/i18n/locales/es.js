@@ -140,7 +140,7 @@ export default {
     account: 'Tu cuenta',
     title: 'Inicia sesión en Kinora',
     subtitle: 'Guarda tu lista y continúa donde lo dejaste con tu cuenta de Google o Discord.',
-    guestMediaLimit: 'Terminó tu prueba como invitado. Inicia sesión con Google o Discord para seguir viendo películas, series y canales sin el límite de tres contenidos.',
+    downloadLogin: 'Inicia sesión con Google o Discord para descargar. Ver películas, series y canales no necesita cuenta.',
     continueGoogle: 'Continuar con Google',
     continueDiscord: 'Continuar con Discord',
     connecting: 'Conectando…',
