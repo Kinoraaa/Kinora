@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { hasTvModel, isTvDevice } from './tvDevice';
 
 const STORAGE_KEY = 'kinora:tv-mode';
 const LITE_KEY = 'kinora:lite-mode';
-// Mismo patrón que `_TV_BROWSER` en streams/media_turnstile.py.
-const TV_BROWSER = /smart[-_ ]?tv|hbbtv|tizen|web[o0]s|netcast|\btv\b|\bmitv|\bAFT[A-Z0-9]+\b|bravia|\bshield\b|chromecast|crkey|vidaa|viera|\broku\b|\b[a-z]*stb[a-z]*\d+|\b[24]k\b|streaming box/i;
 const TV_COOKIE = 'kinora_tv';
 // Teclas del control remoto que devuelven la navegación por foco.
 const REMOTE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'OK', 'Select', 'Enter']);
@@ -32,11 +31,6 @@ function writeFlag(key, on) {
   }
 }
 
-/** Una caja o TV con Android a veces solo dice su modelo; la delata no tener pantalla táctil. */
-export function isTvDevice({ userAgent = '', maxTouchPoints } = window.navigator) {
-  return TV_BROWSER.test(userAgent) || (/Android/i.test(userAgent) && maxTouchPoints === 0);
-}
-
 /** El servidor no le pide a una TV la verificación de Cloudflare, que ahí no termina de cargar. */
 function markTv(active) {
   const on = active || isTvDevice();
@@ -61,6 +55,21 @@ export function TvModeProvider({ children }) {
   const [active, setActive] = useState(initialMode);
   const [optimized, setOptimizedState] = useState(() => readFlag(LITE_KEY) === true);
   const lite = active || optimized;
+
+  useEffect(() => {
+    // Si la persona ya eligió activar o quitar el modo TV, se respeta.
+    if (readFlag(STORAGE_KEY) !== null || isTvDevice()) return undefined;
+    let cancelled = false;
+    hasTvModel().then(isTv => {
+      if (cancelled || !isTv || readFlag(STORAGE_KEY) !== null) return;
+      writeFlag(STORAGE_KEY, true);
+      markTv(true);
+      setActive(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useLayoutEffect(() => {
     if (!active) return undefined;

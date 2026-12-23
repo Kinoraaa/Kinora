@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { loadTurnstile } from '../lib/playbackTurnstile';
+import { maybeTvDevice } from '../lib/tvDevice';
 import { useTvMode } from '../lib/tvMode';
 import './SiteGate.css';
 
 // Buscadores y vistas previas de enlaces no pasan por el captcha (SEO y OG).
 const CRAWLER = /bot|crawler|spider|slurp|facebookexternalhit|whatsapp|telegram|discord|embedly|preview/i;
 
-// Algunas TV se presentan como un PC con Linux: si la verificación no avanza en
-// este tiempo, se les ofrece entrar en modo TV.
+// Algunas TV se presentan como un PC con Linux o una tableta: si la verificación no
+// avanza en este tiempo, o falla, se les ofrece entrar en modo TV.
 const TV_EXIT_MS = 10_000;
-const maybeTv = () => /X11; Linux|Android/i.test(navigator.userAgent || '') && !navigator.maxTouchPoints;
 
 async function postToken(token) {
   const response = await fetch('/api/site/verify', {
@@ -57,10 +57,14 @@ export default function SiteGate() {
   }, [tvMode]);
 
   useEffect(() => {
-    if (!gate || !maybeTv()) return undefined;
+    if (!gate || !maybeTvDevice()) return undefined;
+    if (status === 'error') {
+      setTvExit(true);
+      return undefined;
+    }
     const timer = window.setTimeout(() => setTvExit(true), TV_EXIT_MS);
     return () => window.clearTimeout(timer);
-  }, [gate]);
+  }, [gate, status]);
 
   useEffect(() => {
     if (!gate) return undefined;

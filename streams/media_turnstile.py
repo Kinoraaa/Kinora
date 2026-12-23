@@ -28,7 +28,8 @@ _lock = Lock()
 # de Turnstile se quedaba cargando sin fin y bloqueaba la reproducción.
 _TV_BROWSER = re.compile(
     r"smart[-_ ]?tv|hbbtv|tizen|web[o0]s|netcast|\btv\b|\bmitv|\bAFT[A-Z0-9]+\b|bravia|\bshield\b"
-    r"|chromecast|crkey|vidaa|viera|\broku\b|\b[a-z]*stb[a-z]*\d+|\b[24]k\b|streaming box",
+    r"|chromecast|crkey|vidaa|viera|\broku\b|\b[a-z]*stb[a-z]*\d+|\b[24]k\b|streaming box"
+    r"|\bhidpt|\bhi3[57]\d\d",
     re.I,
 )
 

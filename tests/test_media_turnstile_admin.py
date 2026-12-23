@@ -41,7 +41,7 @@ class TurnstileAdminBypassTest(unittest.TestCase):
 
     def test_boxes_that_only_say_their_model_are_tvs(self):
         for model in ("SMART_TV", "Apollo Premium TV", "Telecentro 4K S2", "KSTB7259", "MiTV-AYFR0",
-                      "onn. 4K Streaming Box", "2K SMART TV", "KODAK Smart TV"):
+                      "onn. 4K Streaming Box", "2K SMART TV", "KODAK Smart TV", "HiDPTAndroid Hi3751V350"):
             agent = f"Mozilla/5.0 (Linux; Android 12; {model} Build/X; wv) AppleWebKit/537.36 Chrome/159.0 Mobile Safari/537.36"
             self.assertTrue(media_turnstile.is_tv_browser(agent), model)
         for model in ("SM-G970U1", "Pixel 8 Pro", "moto g(60)s", "K", "BNTV400"):
@@ -56,7 +56,7 @@ class TurnstileAdminBypassTest(unittest.TestCase):
                 self.assertEqual(media_turnstile.configuration(None, agent), expected, cookie)
 
     def test_page_and_server_recognize_the_same_tvs(self):
-        source = (Path(__file__).parents[1] / "src/lib/tvMode.jsx").read_text(encoding="utf-8")
+        source = (Path(__file__).parents[1] / "src/lib/tvDevice.js").read_text(encoding="utf-8")
         self.assertIn(f"TV_BROWSER = /{media_turnstile._TV_BROWSER.pattern}/i", source)
 
     def test_off_mode_unchanged(self):
