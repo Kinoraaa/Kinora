@@ -74,20 +74,24 @@ export function createWatchParty({ send, onBlocked, onChange }) {
     send({ t: 'playback', action, position });
   };
 
+  // Mientras se transmite a una TV el video de la página está parado a propósito:
+  // ni se publica esa pausa a la sala ni se le obliga a seguir al host.
+  const casting = () => Boolean(findVideo()?.dataset?.casting);
+
   const onPlay = () => {
-    if (!host) return;
+    if (!host || casting()) return;
     emit('play', findVideo()?.currentTime || 0);
     lastBeat = Date.now();
   };
   const onPause = () => {
-    if (!host) return;
+    if (!host || casting()) return;
     emit('pause', findVideo()?.currentTime || 0);
     // El invitado recibe la pausa con el segundo exacto.
   };
   const onSeeked = () => {
     if (!host) return;
     const node = findVideo();
-    if (!node) return;
+    if (!node || casting()) return;
     // Los ajustes internos del reproductor (HLS salta huecos) no son un salto
     // del host: si cae donde ya íbamos, no se publica.
     if (sent) {
@@ -132,7 +136,7 @@ export function createWatchParty({ send, onBlocked, onChange }) {
   };
 
   const enforce = () => {
-    if (host) return;
+    if (host || casting()) return;
     const node = findVideo();
     const target = targetPosition(state);
     if (!node || target == null || node.readyState < 1) return;

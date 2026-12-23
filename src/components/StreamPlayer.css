@@ -265,6 +265,10 @@
   gap: 0.2rem;
 }
 
+.stream-player__btn.is-casting {
+  color: #7cc4ff;
+}
+
 .stream-player__range {
   --sp-vol: 50%;
   width: 74px;

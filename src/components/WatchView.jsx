@@ -807,6 +807,8 @@ export default function WatchView({
             <StreamPlayer
               streams={!waitingForStream && (!isSeries || episode) && streamData?.ok ? streamData.streams || EMPTY : EMPTY}
               poster={poster}
+              title={[detail?.title || item?.title, isSeries && episode ? `${season}x${String(episode.number).padStart(2, '0')}` : '']
+                .filter(Boolean).join(' · ')}
               autoPlay={false}
               loading={loading || streamLoading || episodeLoading || waitingForStream}
               loadingText={playbackRequested && (streamLoading || waitingForStream) ? t('player.searchingSources') : ''}

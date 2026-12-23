@@ -1,5 +1,6 @@
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from streams import media_turnstile
@@ -37,6 +38,26 @@ class TurnstileAdminBypassTest(unittest.TestCase):
             for agent in (TIZEN, WEBOS, "Mozilla/5.0 (Linux; Android 9; AFTMM Build/PS7233) Silk/1.0"):
                 self.assertIsNone(media_turnstile.configuration(None, agent), agent)
             self.assertFalse(media_turnstile.is_tv_browser(CHROME))
+
+    def test_boxes_that_only_say_their_model_are_tvs(self):
+        for model in ("SMART_TV", "Apollo Premium TV", "Telecentro 4K S2", "KSTB7259", "MiTV-AYFR0",
+                      "onn. 4K Streaming Box", "2K SMART TV", "KODAK Smart TV"):
+            agent = f"Mozilla/5.0 (Linux; Android 12; {model} Build/X; wv) AppleWebKit/537.36 Chrome/159.0 Mobile Safari/537.36"
+            self.assertTrue(media_turnstile.is_tv_browser(agent), model)
+        for model in ("SM-G970U1", "Pixel 8 Pro", "moto g(60)s", "K", "BNTV400"):
+            self.assertFalse(media_turnstile.is_tv_browser(f"Mozilla/5.0 (Linux; Android 12; {model}) Chrome/159.0"), model)
+
+    def test_tv_cookie_from_the_page_skips_the_widget(self):
+        for cookie, expected in (("kinora_tv=1", None), ("a=b; kinora_tv=1", None),
+                                 ("kinora_tv=", ("site", "secret")), ("", ("site", "secret"))):
+            with patch.dict(os.environ, ENV):
+                agent = media_turnstile.visitor_agent({"User-Agent": CHROME, "Cookie": cookie})
+                self.assertEqual(media_turnstile.site_configuration(agent), expected, cookie)
+                self.assertEqual(media_turnstile.configuration(None, agent), expected, cookie)
+
+    def test_page_and_server_recognize_the_same_tvs(self):
+        source = (Path(__file__).parents[1] / "src/lib/tvMode.jsx").read_text(encoding="utf-8")
+        self.assertIn(f"TV_BROWSER = /{media_turnstile._TV_BROWSER.pattern}/i", source)
 
     def test_off_mode_unchanged(self):
         with patch.dict(os.environ, {**ENV, "KINORA_TURNSTILE_MODE": "off"}):

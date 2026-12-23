@@ -58,7 +58,8 @@
   color: #fecaca;
 }
 
-.site-gate__error button {
+.site-gate__error button,
+.site-gate__tv {
   padding: 8px 18px;
   border: 1px solid #5b74b8;
   border-radius: 999px;
@@ -68,11 +69,21 @@
   cursor: pointer;
 }
 
-.site-gate__error button:hover {
+.site-gate__error button:hover,
+.site-gate__tv:hover {
   background: #2c4285;
 }
 
 @keyframes site-gate-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.site-gate__tv {
+  margin-top: 14px;
+}
+
+.site-gate__tv:focus-visible {
+  outline: 3px solid #bfe0ff;
+  outline-offset: 3px;
 }

@@ -394,6 +394,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
         key={active?.id ?? 'tv'}
         streams={activePlayback?.streams ?? EMPTY_LIST}
         live
+        title={active?.name}
+        castId={active ? `live:${active.id}` : ''}
         autoPlay={false}
         emptyText={t(activePlayback?.verificationRequired ? 'player.verificationRequired'
           : activePlayback?.limited ? 'tv.playbackLimited'

@@ -2,7 +2,9 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useStat
 
 const STORAGE_KEY = 'kinora:tv-mode';
 const LITE_KEY = 'kinora:lite-mode';
-const TV_BROWSER = /smart[- ]?tv|hbbtv|tizen|web[o0]s|netcast|(?:android|google) tv|\bAFT[A-Z0-9]+\b|bravia|\bshield\b|tv safari/i;
+// Mismo patrón que `_TV_BROWSER` en streams/media_turnstile.py.
+const TV_BROWSER = /smart[-_ ]?tv|hbbtv|tizen|web[o0]s|netcast|\btv\b|\bmitv|\bAFT[A-Z0-9]+\b|bravia|\bshield\b|chromecast|crkey|vidaa|viera|\broku\b|\b[a-z]*stb[a-z]*\d+|\b[24]k\b|streaming box/i;
+const TV_COOKIE = 'kinora_tv';
 // Teclas del control remoto que devuelven la navegación por foco.
 const REMOTE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'OK', 'Select', 'Enter']);
 const REMOTE_CODES = new Set([13, 37, 38, 39, 40]);
@@ -30,7 +32,23 @@ function writeFlag(key, on) {
   }
 }
 
-const initialMode = () => readFlag(STORAGE_KEY) ?? TV_BROWSER.test(window.navigator.userAgent);
+/** Una caja o TV con Android a veces solo dice su modelo; la delata no tener pantalla táctil. */
+export function isTvDevice({ userAgent = '', maxTouchPoints } = window.navigator) {
+  return TV_BROWSER.test(userAgent) || (/Android/i.test(userAgent) && maxTouchPoints === 0);
+}
+
+/** El servidor no le pide a una TV la verificación de Cloudflare, que ahí no termina de cargar. */
+function markTv(active) {
+  const on = active || isTvDevice();
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${TV_COOKIE}=${on ? 1 : ''}; Path=/; SameSite=Lax; Max-Age=${on ? 31536000 : 0}${secure}`;
+}
+
+function initialMode() {
+  const active = readFlag(STORAGE_KEY) ?? isTvDevice();
+  markTv(active);
+  return active;
+}
 
 /**
  * Modo TV = navegación con control remoto + página ligera (sin efectos).
@@ -93,6 +111,7 @@ export function TvModeProvider({ children }) {
     optimized,
     toggle() {
       writeFlag(STORAGE_KEY, !active);
+      markTv(!active);
       setActive(!active);
     },
     setOptimized(on) {

@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, useCallback } from 'react';
 import { reportDirectRoute } from '../lib/media';
 import {
   Captions,
+  Cast,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -29,6 +30,8 @@ import {
 import './StreamPlayer.css';
 import { randomVerse } from '../lib/verses';
 import Psalm91 from './Psalm91';
+import CastPanel from './CastPanel';
+import { castControls, connectCast, loadOnCast, useCast } from '../lib/cast';
 import { getCachedSub, setCachedSub } from '../lib/subCache';
 import { canShowPersonalizedAds } from '../lib/cookies.js';
 import { PREROLL_VAST, fireAdPixel, loadVastPreroll } from '../lib/ads';
@@ -176,7 +179,11 @@ export default function StreamPlayer({
   /** Segundos guardados (historial) para retomar */
   initialTime = 0,
   /** (currentTime, duration) — solo con sesión */
-  onProgress = null
+  onProgress = null,
+  /** Nombre que se ve en la TV al transmitir. */
+  title = '',
+  /** Identifica un canal al transmitir (las películas usan su id de TMDB). */
+  castId = ''
 }) {
   const t = useT();
   const { active: tvMode, lite } = useTvMode();
@@ -259,6 +266,16 @@ export default function StreamPlayer({
   const reResolvingRef = useRef(false);
   const userStartedRef = useRef(false);
   const beginRef = useRef(() => {});
+  // Transmitir a Chromecast. `castingRef` = lo que la TV reproduce, si es este título.
+  const cast = useCast(userStarted && !tvMode);
+  const castTag = castId || [mediaType, tmdbId || imdbId || '', season ?? '', episode ?? ''].join(':');
+  const casting = cast.media?.tag === castTag ? cast.media : null;
+  const castingRef = useRef(casting);
+  castingRef.current = casting;
+  const castWantedRef = useRef(false);
+  const castPositionRef = useRef(null);
+  const [castSending, setCastSending] = useState(false);
+  const [castRequest, setCastRequest] = useState(0);
   const [verse] = useState(() => randomVerse());
   // null | 'ad' — anuncio antes de reproducir (Google AdSense slot)
   const [adPhase, setAdPhase] = useState(null);
@@ -1197,6 +1214,11 @@ export default function StreamPlayer({
       const v = videoRef.current;
       const want = Number(event.detail?.seconds);
       if (!v || !Number.isFinite(want) || want < 0) return;
+      if (castingRef.current) {
+        castControls.seek(want);
+        event.preventDefault();
+        return;
+      }
       const max = Number.isFinite(v.duration) && v.duration > 0 ? Math.max(0, v.duration - 1) : want;
       seekTo(Math.min(want, max));
       v.play?.().catch(() => {});
@@ -1248,6 +1270,10 @@ export default function StreamPlayer({
   }, [clearHide]);
 
   const toggle = useCallback(() => {
+    if (castingRef.current) {
+      castControls.toggle();
+      return;
+    }
     const v = videoRef.current;
     if (!v || (!autoPlay && !userStartedRef.current)) return;
     if (!v.paused) v.pause();
@@ -1258,6 +1284,10 @@ export default function StreamPlayer({
 
   const seekBy = useCallback(
     delta => {
+      if (castingRef.current) {
+        castControls.seek(castingRef.current.time + delta);
+        return;
+      }
       const v = videoRef.current;
       if (!v) return;
       const max = Number.isFinite(v.duration) ? v.duration : Infinity;
@@ -1324,6 +1354,10 @@ export default function StreamPlayer({
   }, [flashVolume, t]);
 
   const nudgeVolume = useCallback(delta => {
+    if (castingRef.current) {
+      castControls.volume(castingRef.current.volume + delta);
+      return;
+    }
     changeVolume((videoRef.current?.muted ? 0 : volumeRef.current) + delta, true);
   }, [changeVolume]);
 
@@ -1851,6 +1885,76 @@ export default function StreamPlayer({
 
   useEffect(() => () => window.clearTimeout(providerNoteTimer.current), []);
 
+  const noteCastError = useCallback(error => {
+    console.warn('[cast]', error?.message || error);
+    setProviderNote(t(error?.message === 'cast_unsupported' ? 'player.castUnsupported' : 'player.castError'));
+    window.clearTimeout(providerNoteTimer.current);
+    providerNoteTimer.current = window.setTimeout(() => setProviderNote(''), 6000);
+  }, [t]);
+
+  // Al conectar una TV, o al empezar otro título con ella conectada, se envía.
+  useEffect(() => {
+    castWantedRef.current = cast.connected && userStarted && !castingRef.current;
+  }, [cast.connected, userStarted, castTag, castRequest]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!castWantedRef.current || !cast.connected || !ready || !video || !streams?.length || casting) return;
+    castWantedRef.current = false;
+    const entry = pickSrc(streams)?.entry;
+    const details = hlsRef.current?.levels?.find(level => level.details)?.details;
+    video.dataset.casting = '1';
+    video.pause();
+    setCastSending(true);
+    loadOnCast({
+      entry,
+      tag: castTag,
+      title,
+      poster,
+      live,
+      time: video.currentTime || resumePosRef.current,
+      fmp4: Boolean(details?.fragments?.some(fragment => fragment.initSegment)),
+      subtitle: activeSub,
+    }).catch(error => {
+      delete video.dataset.casting;
+      noteCastError(error);
+      video.play().catch(() => {});
+    }).finally(() => setCastSending(false));
+  }, [cast.connected, casting, castTag, ready, streams, title, poster, live, activeSub, userStarted, castRequest, pickSrc, noteCastError]);
+
+  // Mientras se ve en la TV, el video de la página no suena ni avanza; al terminar
+  // la transmisión se queda en el mismo minuto.
+  const isCasting = Boolean(casting);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!isCasting || !video) return undefined;
+    const hold = () => video.pause();
+    video.dataset.casting = '1';
+    hold();
+    video.addEventListener('play', hold);
+    return () => {
+      video.removeEventListener('play', hold);
+      delete video.dataset.casting;
+      const position = castPositionRef.current;
+      castPositionRef.current = null;
+      if (!live && position > 0) seekTo(position);
+    };
+  }, [isCasting, live, mediaRevision, seekTo]);
+
+  useEffect(() => {
+    if (!casting || live || !(casting.time > 0)) return;
+    castPositionRef.current = casting.time;
+    if (casting.time < 5 || Math.abs(casting.time - lastSavedRef.current) < 5) return;
+    lastSavedRef.current = casting.time;
+    onProgressRef.current?.(casting.time, casting.duration);
+  }, [casting, live]);
+
+  const onCastClick = () => {
+    // Con la TV ya conectada (terminó o falló lo anterior) basta con enviar otra vez.
+    if (cast.connected) setCastRequest(value => value + 1);
+    else connectCast().catch(noteCastError);
+  };
+
   const surfaceHandlers = {
     onPointerDown: onSurfaceDown,
     onPointerMove: () => {
@@ -2154,6 +2258,18 @@ export default function StreamPlayer({
             >
               <Settings size={17} />
             </button>
+            {cast.available ? (
+              <button
+                type="button"
+                className={`stream-player__btn${cast.connected ? ' is-casting' : ''}`}
+                aria-label={t('player.cast')}
+                title={t('player.cast')}
+                disabled={cast.connecting || castSending}
+                onClick={onCastClick}
+              >
+                <Cast size={17} />
+              </button>
+            ) : null}
             <button
               type="button"
               ref={lockRef}
@@ -2171,6 +2287,8 @@ export default function StreamPlayer({
           </div>
         </div>
       ) : null}
+
+      {casting ? <CastPanel device={cast.device} media={casting} live={live} poster={poster} /> : null}
 
       {locked && (
         <button

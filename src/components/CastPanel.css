@@ -1,0 +1,109 @@
+/* Control remoto del Chromecast, encima del reproductor. */
+.cast-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 2.4vw, 20px);
+  padding: 14px clamp(14px, 4vw, 40px);
+  background: #060c20;
+  color: #eaf2ff;
+}
+
+.cast-panel__bg {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  opacity: 0.22;
+}
+
+.cast-panel > :not(.cast-panel__bg) {
+  position: relative;
+}
+
+.cast-panel__device {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 0;
+  color: #a9cdff;
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.cast-panel__device span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cast-panel__main,
+.cast-panel__time,
+.cast-panel__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.cast-panel__main .stream-player__btn {
+  width: 44px;
+  height: 44px;
+}
+
+.cast-panel__play {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 1px solid rgba(216, 234, 255, 0.75);
+  border-radius: 50%;
+  background: linear-gradient(180deg, #eef6ff, #b5d5ff);
+  color: #0c2868;
+  cursor: pointer;
+}
+
+.cast-panel__play.is-loading {
+  opacity: 0.6;
+}
+
+.cast-panel__play:focus-visible,
+.cast-panel__stop:focus-visible {
+  outline: 2px solid #bfe0ff;
+  outline-offset: 3px;
+}
+
+.cast-panel__time {
+  width: min(100%, 560px);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cast-panel__time .stream-player__range {
+  flex: 1;
+  min-width: 0;
+}
+
+.cast-panel__stop {
+  min-height: 36px;
+  margin-inline-start: 8px;
+  padding: 0 16px;
+  border: 1px solid rgba(150, 198, 255, 0.45);
+  border-radius: 999px;
+  background: rgba(24, 48, 104, 0.8);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.cast-panel__stop:hover {
+  background: rgba(44, 82, 164, 0.9);
+}

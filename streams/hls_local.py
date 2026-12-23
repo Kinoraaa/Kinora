@@ -24,7 +24,7 @@ from urllib.parse import quote, urljoin, urlparse
 import requests
 
 from streams.http_client import aether_media_headers, is_aether_cdn
-from streams.playback_access import LIVE_LINK_SECONDS, MAX_AGE_SECONDS, keep_alive, open_media
+from streams.playback_access import CAST_PATH, LIVE_LINK_SECONDS, MAX_AGE_SECONDS, is_cast, keep_alive, open_media
 from streams.session_cache import SessionCache
 from streams.signing import signed_query
 
@@ -611,12 +611,13 @@ def _rewrite_playlist(
     grant: str = "",
     live: bool = False,
     allow_http: bool = False,
+    path: str = "/api/hls",
 ) -> str:
     """
     mode=full: segmentos + KEY + MAP por /api/hls (misma IP).
     mode=manifest_only: solo playlists anidadas por proxy.
     """
-    prefix = (origin or "").rstrip("/") + "/api/hls"
+    prefix = (origin or "").rstrip("/") + path
     mode = (mode or "full").lower()
     # Cada byte por proxy lo paga la VM: 1440p/4K cuestan 2-4 veces más que 1080p.
     text = _cap_variants(text, _proxy_max_height())
@@ -797,9 +798,9 @@ def _send_accel(handler: Any, target: Dict[str, str]) -> None:
     handler.end_headers()
 
 
-def handle_hls(handler: Any, query: Dict[str, str]) -> None:
+def handle_hls(handler: Any, query: Dict[str, str], *, cast: bool = False) -> None:
     grant = query.get("p", "")
-    parsed, status = open_media(handler, query)
+    parsed, status = open_media(handler, query, cast=cast)
     if status == 429:
         return handler.send_rate_limited(retry=2)
     if parsed is None:
@@ -826,8 +827,9 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
     # la ruta (/type/2/sig/…, sin .m3u8) y por Nginx llegaban sin reescribir, con
     # segmentos relativos que el navegador pedía a /api/MEDIUM00000.ts (404).
     manifest = "k" in query or query.get("m") == "manifest"
-    # Nginx no conoce las cabeceras propias de la fuente: esas van por Python.
-    if not source_headers and _accel_wanted(handler, url, host, catalog=catalog, root_request=manifest):
+    # Nginx no conoce las cabeceras propias de la fuente: esas van por Python. Las de
+    # la TV también: la respuesta de Nginx no lleva el CORS que exige el Chromecast.
+    if not cast and not source_headers and _accel_wanted(handler, url, host, catalog=catalog, root_request=manifest):
         target = _accel_target(url, _referer_for(host, ref))
         if target:
             return _send_accel(handler, target)
@@ -1154,7 +1156,8 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
             try:
                 rewritten = _rewrite_playlist(text, final, ref_final, origin="" if grant else _public_origin(handler),
                                               mode="full" if grant or media_headers else _proxy_mode(),
-                                              grant=grant, live=catalog, allow_http=allow_http)
+                                              grant=grant, live=catalog, allow_http=allow_http,
+                                              path=CAST_PATH if grant and is_cast(grant) else "/api/hls")
             except (ValueError, RuntimeError):
                 return _json_err(handler, 502, "playlist_unavailable", origin=host)
             data = rewritten.encode("utf-8")

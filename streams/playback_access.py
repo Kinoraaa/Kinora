@@ -27,6 +27,9 @@ _COOKIE_KEY = secrets.token_bytes(32)
 START_SECONDS = 300
 _IDLE_SECONDS = 15 * 60
 MAX_AGE_SECONDS = 8 * 60 * 60
+# Una película pausada en la TV no tiene un reproductor que renueve el permiso.
+_CAST_IDLE_SECONDS = 60 * 60
+CAST_PATH = "/api/cast"
 LIVE_LINK_SECONDS = 120
 MAX_SOURCES = 16
 _MAX_GRANTS = 8192
@@ -56,6 +59,10 @@ class Playback:
     last_seen: float = 0
     limits: dict = field(default_factory=dict)
     other_networks: set = field(default_factory=set)
+    # Permiso para una TV (Chromecast): sin cookies, por /api/cast.
+    cast: bool = False
+    subtitle: int = 0
+    tv_networks: dict = field(default_factory=dict)
 
 
 def client_network(ip):
@@ -260,6 +267,57 @@ def issue(headers, kind, *, ip, origin, sources, user_id=""):
     return grant
 
 
+def issue_cast(headers, *, ip, origin, grant, slot, subtitle=0):
+    """Permiso para que la TV lea UNA fuente que este navegador ya podía ver.
+
+    La TV no tiene las cookies del navegador, así que el enlace vale por sí solo:
+    por eso cubre una sola fuente, hay que abrirlo en los primeros minutos, queda
+    atado a la red que lo abre y cada navegador tiene como mucho uno a la vez.
+    """
+    now = time.monotonic()
+    with _lock:
+        entry = _grants.get(grant)
+        # `until` no se mira: si el video va directo del CDN al navegador, el
+        # permiso del proxy no se usa y caduca aunque se siga viendo.
+        if (entry is None or entry.cast or entry.expires <= now or not 0 <= slot < len(entry.sources)
+                or _mismatch(headers, entry, ip, origin, grant)):
+            return ""
+        for token in [token for token, old in _grants.items() if old.cast and old.browser == entry.browser]:
+            del _grants[token]
+        if len(_grants) >= _MAX_GRANTS:
+            _grants.popitem(last=False)
+        token = secrets.token_hex(16)
+        _grants[token] = Playback(entry.browser, entry.network, origin, entry.user_id, entry.session, entry.kind,
+                                  (entry.sources[slot],), now + START_SECONDS, now + MAX_AGE_SECONDS,
+                                  now + START_SECONDS, cast=True, subtitle=subtitle)
+        return token
+
+
+def is_cast(grant):
+    with _lock:
+        entry = _grants.get(grant)
+        return bool(entry and entry.cast)
+
+
+def _tv_network_allowed(entry, ip):
+    """La primera red que abre el enlace se queda con él (una IPv4 y una IPv6)."""
+    network = client_network(ip)
+    return bool(network) and entry.tv_networks.setdefault(_family(network), network) == network
+
+
+def cast_subtitle(grant, *, ip):
+    """`file_id` de los subtítulos que se enviaron con este permiso, o 0."""
+    with _lock:
+        entry = _grants.get(grant)
+        if not entry or not entry.cast or entry.until <= time.monotonic() or not _tv_network_allowed(entry, ip):
+            return 0
+        return entry.subtitle
+
+
+def _idle_seconds(entry):
+    return _CAST_IDLE_SECONDS if entry.cast else _IDLE_SECONDS
+
+
 def root_url(grant, index):
     return "/api/hls?" + urlencode({"p": grant, "k": index})
 
@@ -377,13 +435,13 @@ def _inherit_signing(sources, parsed, *, segment=False):
     return parsed
 
 
-def open_media(handler, query, *, download=False):
+def open_media(handler, query, *, download=False, cast=False):
     """Devuelve (url, ref, tipo) y deniega antes de contactar al origen."""
     grant = query.get("p", "")
     slot = query.get("k")
     if not re.fullmatch(r"[0-9a-f]{32}", grant) or download and slot is None:
         return _deny(handler, query, "bad_grant")
-    origin = handler._media_origin(allow_native=not download)
+    origin = "" if cast else handler._media_origin(allow_native=not download)
     ip = handler._client_ip()
     now = time.monotonic()
     role = "download" if download else "manifest" if slot is not None else query.get("m")
@@ -398,13 +456,16 @@ def open_media(handler, query, *, download=False):
             return _deny(handler, query, "grant_unknown")
         if entry.until <= now:
             return _deny(handler, query, "grant_expired")
-        mismatch = _mismatch(handler.headers, entry, ip, origin, grant)
+        if entry.cast is not cast:
+            return _deny(handler, query, "grant_kind")
+        mismatch = ("" if _tv_network_allowed(entry, ip) else "tv_network") if cast else _mismatch(
+            handler.headers, entry, ip, origin, grant)
         if mismatch:
             return _deny(handler, query, f"grant_mismatch:{mismatch}")
         if download and entry.kind != "vod":
             return _deny(handler, query, "not_vod")
         if not download and slot is not None and not entry.active:
-            if entry.activate_until <= now or not browser_request(
+            if entry.activate_until <= now or not cast and not browser_request(
                 handler.headers, origin, native=True, local=handler._local_preview(),
             ):
                 return _deny(handler, query, "activation")
@@ -431,7 +492,7 @@ def open_media(handler, query, *, download=False):
         if not download:
             entry.active = True
         entry.last_seen = now
-        entry.until = min(entry.expires, now + _IDLE_SECONDS)
+        entry.until = min(entry.expires, now + _idle_seconds(entry))
         _grants.move_to_end(grant)
         # Fuentes de 2 elementos: (url, ref). Las que firman por petición añaden
         # (getter_de_cabeceras, permitir_http) y se devuelven tal cual.
@@ -446,7 +507,7 @@ def keep_alive(grant, *, download=False):
         if not entry or (not entry.active and not download) or entry.until <= now:
             return False
         entry.last_seen = now
-        entry.until = min(entry.expires, now + _IDLE_SECONDS)
+        entry.until = min(entry.expires, now + _idle_seconds(entry))
         _grants.move_to_end(grant)
         return True
 

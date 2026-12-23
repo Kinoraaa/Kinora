@@ -27,13 +27,30 @@ _lock = Lock()
 # Navegadores de TV (mismo patrón que src/lib/tvMode.jsx). En ellos el widget
 # de Turnstile se quedaba cargando sin fin y bloqueaba la reproducción.
 _TV_BROWSER = re.compile(
-    r"smart[- ]?tv|hbbtv|tizen|web[o0]s|netcast|(?:android|google) tv|\bAFT[A-Z0-9]+\b|bravia|\bshield\b|tv safari",
+    r"smart[-_ ]?tv|hbbtv|tizen|web[o0]s|netcast|\btv\b|\bmitv|\bAFT[A-Z0-9]+\b|bravia|\bshield\b"
+    r"|chromecast|crkey|vidaa|viera|\broku\b|\b[a-z]*stb[a-z]*\d+|\b[24]k\b|streaming box",
     re.I,
 )
 
 
 def is_tv_browser(user_agent):
     return bool(user_agent) and bool(_TV_BROWSER.search(str(user_agent)[:512]))
+
+
+TV_COOKIE = "kinora_tv"
+
+
+def visitor_agent(headers):
+    """User-Agent del visitante; «Smart TV» si la página reconoció una TV.
+
+    Muchas cajas y TV con Android solo dicen su modelo («AI PONT», «V81»): la página
+    las distingue porque no tienen pantalla táctil, o porque está en modo TV, y lo
+    deja en una cookie. No es más falsificable que el propio User-Agent.
+    """
+    cookie = _cookies(headers).get(TV_COOKIE)
+    if cookie is not None and cookie.value == "1":
+        return "Smart TV"
+    return headers.get("User-Agent") or ""
 
 
 def configuration(user, user_agent=""):

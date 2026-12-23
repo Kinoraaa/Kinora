@@ -327,6 +327,11 @@ export default {
     resolution: 'Resolution',
     lock: 'Lock controls',
     unlock: 'Unlock controls',
+    cast: 'Cast to TV',
+    castingTo: 'Playing on {device}',
+    castStop: 'Stop casting',
+    castError: 'Could not send the video to the TV.',
+    castUnsupported: 'This video cannot be cast to a TV. Try another provider.',
     subtitles: 'Subtitles',
     quality: 'Quality',
     auto: 'Auto',
@@ -704,6 +709,7 @@ export default {
     }
   },
   siteGate: {
+    tv: 'I’m on a TV: enter',
     title: 'Checking that you are human',
     body: 'Only when you arrive. After that, you can play without interruptions.',
     checking: 'Verifying…',

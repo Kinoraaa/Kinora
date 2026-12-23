@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { loadTurnstile } from '../lib/playbackTurnstile';
+import { useTvMode } from '../lib/tvMode';
 import './SiteGate.css';
 
 // Buscadores y vistas previas de enlaces no pasan por el captcha (SEO y OG).
 const CRAWLER = /bot|crawler|spider|slurp|facebookexternalhit|whatsapp|telegram|discord|embedly|preview/i;
+
+// Algunas TV se presentan como un PC con Linux: si la verificación no avanza en
+// este tiempo, se les ofrece entrar en modo TV.
+const TV_EXIT_MS = 10_000;
+const maybeTv = () => /X11; Linux|Android/i.test(navigator.userAgent || '') && !navigator.maxTouchPoints;
 
 async function postToken(token) {
   const response = await fetch('/api/site/verify', {
@@ -23,12 +29,18 @@ async function postToken(token) {
  */
 export default function SiteGate() {
   const t = useT();
+  const { active: tvMode, toggle: toggleTvMode } = useTvMode();
+  const [tvExit, setTvExit] = useState(false);
   const [gate, setGate] = useState(null); // {sitekey, action} mientras haga falta
   const [status, setStatus] = useState('idle'); // idle | checking | error
   const widgetRef = useRef(null);
   const idRef = useRef(undefined);
 
   useEffect(() => {
+    if (tvMode) {
+      setGate(null);
+      return undefined;
+    }
     if (CRAWLER.test(navigator.userAgent || '')) return undefined;
     let cancelled = false;
     fetch('/api/site/gate', { credentials: 'same-origin', cache: 'no-store' })
@@ -42,7 +54,13 @@ export default function SiteGate() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [tvMode]);
+
+  useEffect(() => {
+    if (!gate || !maybeTv()) return undefined;
+    const timer = window.setTimeout(() => setTvExit(true), TV_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [gate]);
 
   useEffect(() => {
     if (!gate) return undefined;
@@ -111,6 +129,9 @@ export default function SiteGate() {
             <p>{t('siteGate.error')}</p>
             <button type="button" onClick={retry}>{t('siteGate.retry')}</button>
           </div>
+        ) : null}
+        {tvExit && status !== 'checking' ? (
+          <button type="button" className="site-gate__tv" autoFocus onClick={toggleTvMode}>{t('siteGate.tv')}</button>
         ) : null}
       </div>
     </div>

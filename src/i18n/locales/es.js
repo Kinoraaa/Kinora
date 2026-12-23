@@ -328,6 +328,11 @@ export default {
     resolution: 'Resolución',
     lock: 'Bloquear controles',
     unlock: 'Desbloquear controles',
+    cast: 'Transmitir a la TV',
+    castingTo: 'Viendo en {device}',
+    castStop: 'Dejar de transmitir',
+    castError: 'No se pudo enviar el video a la TV.',
+    castUnsupported: 'Este video no se puede transmitir a la TV. Prueba con otro proveedor.',
     subtitles: 'Subtítulos',
     quality: 'Calidad',
     auto: 'Auto',
@@ -642,6 +647,7 @@ export default {
     more: 'Cargar más'
   },
   siteGate: {
+    tv: 'Estoy en una TV: entrar',
     title: 'Comprobando que eres una persona',
     body: 'Solo al entrar. Después reproduces sin interrupciones.',
     checking: 'Verificando…',

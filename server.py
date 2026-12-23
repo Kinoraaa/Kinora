@@ -88,6 +88,8 @@ _MEDIA_FEEDBACK = "/api/stream/feedback"
 _MEDIA_STARTED = "/api/stream/started"
 _MEDIA_RENEW = "/api/stream/backup"
 _MEDIA_PROXY_PATHS = frozenset({"/api/hls", "/api/download"})
+_CAST_MEDIA = "/api/cast"
+_CAST_START = "/api/cast/start"
 _WORKER_RESTRICTED_PATHS = _MEDIA_START_PATHS | _MEDIA_PROXY_PATHS | {
     _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW, "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
     "/api/tv/catalog", "/api/subs", "/api/subs/download",
@@ -3004,6 +3006,11 @@ class Handler(SimpleHTTPRequestHandler):
             if origin and origin == self._media_origin():
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Access-Control-Allow-Credentials", "true")
+        if path == _CAST_MEDIA:
+            # Lo lee el receptor de Google Cast desde otro origen y sin cookies: el
+            # permiso va en el enlace (ver playback_access.issue_cast).
+            self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
+            self.send_header("Access-Control-Allow-Origin", "*")
         frames = "'self'"
         if urlparse(self.path).path == "/auth/desktop.html":
             frames = "'none'"
@@ -3021,7 +3028,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         path = _request_url(self.path).path
         sensitive = path.startswith(
-            ("/api/stream", "/api/tv/play", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat", "/api/social",
+            ("/api/stream", "/api/tv/play", "/api/cast", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat", "/api/social",
              "/api/site/", "/api/events", "/api/feedback", "/api/admin/", "/api/mod/")
         ) or path in ("/_kinora/local-preview", "/api/session", _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, "/api/comments", "/api/notifications", "/api/settings", "/api/home/recommendations",
                       "/api/app-downloads", "/api/admin/app-downloads", *_DESKTOP_AUTH_LIMITS)
@@ -3617,6 +3624,12 @@ class Handler(SimpleHTTPRequestHandler):
     def do_OPTIONS(self):
         origin = (self.headers.get("Origin") or "").strip()
         path = _request_url(self.path).path
+        if path == _CAST_MEDIA:
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Range, Content-Type")
+            self.send_header("Access-Control-Max-Age", "600")
+            return self.end_headers()
         media = path in _MEDIA_START_PATHS or path in _MEDIA_PROXY_PATHS or path == "/api/subs/download"
         allowed = bool(origin and origin == self._media_origin())
         self.send_response(204 if allowed else 403)
@@ -3635,13 +3648,65 @@ class Handler(SimpleHTTPRequestHandler):
 
         if self._activity_bridge():
             return ""  # El puente ya verificó al usuario con Discord (OAuth).
-        config = media_turnstile.configuration(user, self.headers.get("User-Agent", ""))
+        config = media_turnstile.configuration(user, media_turnstile.visitor_agent(self.headers))
         if config is not None and not all(config):
             return "media_turnstile_unavailable"
         values = dict(browser=browser, ip=ip, origin=origin, config=config)
         if config and not media_turnstile.verified(self.headers, **values):
             return media_turnstile.verify(self.headers, **values)
         return ""
+
+    def _cast_start(self):
+        """Cambia el permiso del navegador por un enlace que la TV puede abrir sola."""
+        from streams.playback_access import CAST_PATH, browser_request, client_network, issue_cast, subtitles_allowed
+
+        origin = self._media_origin()
+        if self._scrape_reject() or not browser_request(self.headers, origin, local=self._local_preview()):
+            return self.send_json(403, {"ok": False, "error": "media_browser"})
+        ip = self._client_ip()
+        if not _RL.allow(f"{_CAST_START}:{client_network(ip)}", 12):
+            return self.send_rate_limited()
+        try:
+            body = json.loads(self._read_body().decode("utf-8") or "{}")
+            grant, slot = str(body["p"]), int(body["k"])
+            subtitle = int(body.get("sub") or 0)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            return self.send_json(400, {"ok": False, "error": "invalid_cast"})
+        if not 0 <= subtitle < 10**12:
+            return self.send_json(400, {"ok": False, "error": "invalid_cast"})
+        if subtitle and not subtitles_allowed(self.headers, ip=ip):
+            subtitle = 0
+        token = issue_cast(self.headers, ip=ip, origin=origin, grant=grant, slot=slot, subtitle=subtitle)
+        if not token:
+            return self.send_json(403, {"ok": False, "error": "playback_expired"})
+        base = f"{origin}{CAST_PATH}?p={token}"
+        return self.send_json(200, {"ok": True, "url": f"{base}&k=0",
+                                    "subtitles": f"{base}&sub=1" if subtitle else ""})
+
+    def _cast_media(self, query):
+        """Listas, segmentos y subtítulos que pide la TV."""
+        if self._external_worker():
+            return self.send_json(403, {"ok": False, "error": "forbidden"})
+        if "sub" not in query:
+            from streams.hls_local import handle_hls
+
+            return handle_hls(self, query, cast=True)
+        from streams.playback_access import cast_subtitle
+        from streams.subtitles import download_sub
+
+        file_id = cast_subtitle(query.get("p", ""), ip=self._client_ip())
+        if not file_id:
+            return self.send_json(403, {"ok": False, "error": "playback_expired"})
+        result = download_sub(file_id)
+        if not result.get("ok"):
+            return self.send_json(502, {"ok": False, "error": "subtitles_unavailable"})
+        raw = (result.get("vtt") or "").encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/vtt; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "private, no-store")
+        self.end_headers()
+        self._write_raw(raw)
 
     def _site_verify(self):
         """Turnstile una sola vez al entrar: deja la cookie que acepta el reproductor."""
@@ -3652,7 +3717,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(403, {"ok": False, "error": "site_origin"})
         if not _RL.allow(f"site-verify:{self._client_ip()}", 20):
             return self.send_rate_limited()
-        config = media_turnstile.site_configuration(self.headers.get("User-Agent", ""))
+        config = media_turnstile.site_configuration(media_turnstile.visitor_agent(self.headers))
         if not config:
             return self.send_json(200, {"ok": True})
         if not all(config):
@@ -3847,6 +3912,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._media_control(u.path)
         if u.path.startswith("/api/social/"):
             return self._social_post(u.path)
+        if u.path == _CAST_START:
+            return self._cast_start()
         if u.path == "/api/site/verify":
             return self._site_verify()
         if u.path == _MEDIA_BOOTSTRAP:
@@ -3862,7 +3929,7 @@ class Handler(SimpleHTTPRequestHandler):
             ip = self._client_ip()
             if not _RL.allow(f"media-bootstrap:{client_network(ip)}", 30):
                 return self.send_rate_limited()
-            config = media_turnstile.configuration(user, self.headers.get("User-Agent", ""))
+            config = media_turnstile.configuration(user, media_turnstile.visitor_agent(self.headers))
             if config is not None and not all(config):
                 return self.send_json(503, {"ok": False, "error": "media_turnstile_unavailable"})
             options = {}
@@ -4515,6 +4582,8 @@ class Handler(SimpleHTTPRequestHandler):
             local_preview = self._local_preview()
             return self.send_json(200 if local_preview else 404, {"local_preview": local_preview})
 
+        if u.path == _CAST_MEDIA:
+            return self._cast_media({k: v[0] for k, v in parse_qs(u.query).items() if v})
         sgif = re.fullmatch(r"/api/sgif/([A-Za-z0-9]{5,40})(_d)?\.webp", u.path)
         if sgif:
             return self._social_gif(sgif.group(1), "200w_d" if sgif.group(2) else "200w")
@@ -4702,7 +4771,7 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/site/gate":
                 from streams import media_turnstile
 
-                config = media_turnstile.site_configuration(self.headers.get("User-Agent", ""))
+                config = media_turnstile.site_configuration(media_turnstile.visitor_agent(self.headers))
                 origin = self._media_origin()
                 if not config or not all(config) or not origin or media_turnstile.site_passed(self.headers, origin):
                     return self.send_json(200, {"ok": True, "required": False})
