@@ -826,7 +826,8 @@ def handle_hls(handler: Any, query: Dict[str, str]) -> None:
     # la ruta (/type/2/sig/…, sin .m3u8) y por Nginx llegaban sin reescribir, con
     # segmentos relativos que el navegador pedía a /api/MEDIUM00000.ts (404).
     manifest = "k" in query or query.get("m") == "manifest"
-    if _accel_wanted(handler, url, host, catalog=catalog, root_request=manifest):
+    # Nginx no conoce las cabeceras propias de la fuente: esas van por Python.
+    if not source_headers and _accel_wanted(handler, url, host, catalog=catalog, root_request=manifest):
         target = _accel_target(url, _referer_for(host, ref))
         if target:
             return _send_accel(handler, target)
@@ -901,8 +902,11 @@ def _request_hls(
 ):
     """Fuentes firmadas (XuperTV): la petición al CDN va serializada por canal
     y la respuesta se lee entera dentro del lock, que se suelta antes de
-    escribir al cliente. Así un visor lento no frena a los demás."""
-    lock = _source_lock(source_headers, host) if source_headers else None
+    escribir al cliente. Así un visor lento no frena a los demás.
+
+    Las cabeceras fijas (credencial o cookie) no necesitan turno: con él se
+    encolaban los fragmentos y los de más de 2 MB llegaban cortados."""
+    lock = _source_lock(source_headers, host) if callable(source_headers) else None
     return _request_hls_unlocked(
         handler, sess, url, ref, host, grant, catalog, root_request=root_request,
         source_headers=source_headers, allow_http=allow_http, lock=lock,
@@ -1018,14 +1022,14 @@ def _request_hls_unlocked(
                                        **({"proxies": out_proxies} if out_proxies else {}))
             except Exception as exc:  # noqa: BLE001 - sin curl_cffi no hay reintento TLS
                 print(f"[hls-proxy] reintento TLS: {type(exc).__name__}", flush=True)
-                return _json_err(handler, 502, "upstream_unavailable")
+                return _json_err(handler, 502, "upstream_unavailable", origin=host)
         if lock is not None and upstream is not None:
             # Playlist pequeña: se lee aquí para soltar el lock antes de enviar.
             upstream = _BufferedUpstream(upstream, _MAX_PLAYLIST_BYTES)
             reopen_range = None
     except Exception as exc:
         print(f"[hls-proxy] upstream fail: {type(exc).__name__}", flush=True)
-        return _json_err(handler, 502, "upstream_unavailable")
+        return _json_err(handler, 502, "upstream_unavailable", origin=host)
     finally:
         if held:
             lock.release()
@@ -1093,7 +1097,7 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
     status = upstream.status_code
     # Nunca redirigimos al cliente: si el upstream es 3xx ya lo siguió requests.
     if status in (301, 302, 303, 307, 308):
-        return _json_err(handler, 502, f"unexpected_redirect:{status}")
+        return _json_err(handler, 502, f"unexpected_redirect:{status}", origin=host)
 
     ctype = (upstream.headers.get("Content-Type") or "").lower()
 
@@ -1111,7 +1115,7 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
                 peek = chunk
                 break
     except Exception:
-        return _json_err(handler, 502, "upstream_read_failed")
+        return _json_err(handler, 502, "upstream_read_failed", origin=host)
 
     is_pl = (
         "mpegurl" in ctype
@@ -1152,7 +1156,7 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
                                               mode="full" if grant or media_headers else _proxy_mode(),
                                               grant=grant, live=catalog, allow_http=allow_http)
             except (ValueError, RuntimeError):
-                return _json_err(handler, 502, "playlist_unavailable")
+                return _json_err(handler, 502, "playlist_unavailable", origin=host)
             data = rewritten.encode("utf-8")
             handler.send_response(200)
             handler.send_header("Content-Type", "application/vnd.apple.mpegurl")
@@ -1169,7 +1173,7 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
             f"[hls-proxy] not_playlist status={status} bytes={len(body)}",
             flush=True,
         )
-        return _json_err(handler, 502, "not_a_playlist")
+        return _json_err(handler, 502, "not_a_playlist", origin=host)
 
     # Segmento / MP4 — passthrough con el mismo status (200 o 206)
     if status in (404, 410):
@@ -1178,9 +1182,9 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
         # reintentándolo; con 404 sabe que debe saltarlo.
         return _json_err(handler, 404, "segment_missing")
     if status not in (200, 206):
-        return _json_err(handler, 502, f"upstream_status:{status}")
+        return _json_err(handler, 502, f"upstream_status:{status}", origin=host)
     if ctype.startswith(("text/html", "application/json", "application/xhtml+xml")):
-        return _json_err(handler, 502, "media_unavailable")
+        return _json_err(handler, 502, "media_unavailable", origin=host)
 
     handler.send_response(status)
     handler.send_header(
@@ -1247,16 +1251,18 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
 _json_err_counts: dict = {}
 
 
-def _json_err(handler: Any, status: int, error: str) -> None:
+def _json_err(handler: Any, status: int, error: str, *, origin: str = "") -> None:
     import json
 
     if status >= 500 or error == "segment_missing":
-        key = (status, error[:120])
+        # Por alojamiento: así el registro dice quién falla, no solo que algo falla.
+        key = (status, error[:120], origin)
+        if len(_json_err_counts) > 2000:
+            _json_err_counts.clear()
         _json_err_counts[key] = _json_err_counts.get(key, 0) + 1
         count = _json_err_counts[key]
         if count <= 5 or count % 50 == 0:
-            host = handler.headers.get("Host", "?")
-            print(f"[hls-proxy] {status} {error[:160]} host={host} x{count}", flush=True)
+            print(f"[hls-proxy] {status} {error[:160]} host={origin or '?'} x{count}", flush=True)
     body = json.dumps({"error": error}).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json; charset=utf-8")

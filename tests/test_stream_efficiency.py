@@ -134,6 +134,24 @@ class StreamEfficiencyTests(TestCase):
         handler.send_header.assert_any_call("Content-Length", "8")
         self.assertEqual(handler.wfile.getvalue(), b"headbody")
 
+    def test_segments_with_a_credential_carry_it_and_are_not_cut(self):
+        url = "https://s1.vimeos.net/seg-1.ts"
+        part = b"x" * (1024 * 1024)
+        handler = Mock(headers={"X-Kinora-Accel": "1"}, wfile=io.BytesIO())
+        upstream = Mock(url=url, status_code=200, headers={"Content-Type": "video/mp2t"})
+        upstream.iter_content.return_value = iter([part] * 4)
+        with (
+            patch.object(hls_local, "open_media", return_value=((url, "", "vod", {"X-XVS-Playback": "abc"}), 200)),
+            patch.object(hls_local, "_host_ok", return_value=(True, "")),
+            patch.object(hls_local, "_session_for") as session,
+            redirect_stdout(io.StringIO()),
+        ):
+            client = session.return_value.__enter__.return_value
+            client.get.return_value = upstream
+            hls_local.handle_hls(handler, {})
+        self.assertEqual(client.get.call_args.kwargs["headers"]["X-XVS-Playback"], "abc")
+        self.assertEqual(len(handler.wfile.getvalue()), 4 * len(part))
+
     def test_hls_proxy_reports_a_missing_origin_segment_as_404(self):
         url = "https://cdn.example/segment.image"
         for origin_status in (404, 410):

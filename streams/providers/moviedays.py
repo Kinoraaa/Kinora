@@ -3,7 +3,7 @@ Provider ES: moviedays.lat — embed engine por TMDB.
 
 Flujo:
   1) GET https://moviedays.lat/ → extrae MD_EMBED_TS + MD_EMBED_SIG
-  2) GET /api/embed.php?tmdb=&type=movie|tv|anime&_ts=&_sig=[&se=&ep=]
+  2) GET /api/embed.php?tmdb=&type=movie|serie|anime&_ts=&_sig=[&se=&ep=]
   3) Por cada server.url (vimeos, voe, etc.) → hosters.resolve_hoster_url → m3u8/mp4
 
 Sin iframes al player: solo URLs de stream.
@@ -97,7 +97,9 @@ def _resolve(
 
     kind = (media or "movie").lower()
     if kind in ("tv", "serie", "series"):
-        api_type = "tv"
+        # El sitio dejó de entender "tv": lo tomaba como película y respondía
+        # "No se pudo obtener info de TMDB" u otra película con el mismo número.
+        api_type = "serie"
     elif kind == "anime":
         api_type = "anime"
     else:
@@ -115,7 +117,7 @@ def _resolve(
         "_ts": ts,
         "_sig": sig,
     }
-    if api_type in ("tv", "anime"):
+    if api_type != "movie":
         params["se"] = int(season)
         params["ep"] = int(episode)
 
@@ -130,6 +132,11 @@ def _resolve(
         err = data.get("error") or "moviedays_no_success"
         print(f"[MOVIEDAYS] fail: {err}")
         return empty_result("moviedays", error=str(err)[:120], ref_url=_BASE + "/")
+
+    answered = str(data.get("type") or api_type)
+    if (answered == "movie") != (api_type == "movie"):
+        print(f"[MOVIEDAYS] fail: pedí {api_type} y respondió {answered}")
+        return empty_result("moviedays", error="moviedays_wrong_type", ref_url=_BASE + "/")
 
     servers = data.get("servers") or []
     if not servers:

@@ -132,6 +132,19 @@ class SignedProxyTests(unittest.TestCase):
         plain = (("https://cdn.example/master.m3u8", ""),)
         self.assertEqual(_inherit_signing(plain, variant), variant)
 
+    def test_segments_inherit_only_the_fixed_headers_of_their_source(self):
+        from streams.playback_access import _inherit_signing
+
+        credential = {"X-XVS-Playback": "abc"}
+        segment = ("https://s1.vimeos.net/seg-1.ts", "")
+        fixed = (("https://s1.vimeos.net/master.m3u8", "", credential),)
+        self.assertEqual(_inherit_signing(fixed, segment, segment=True), (*segment, credential))
+        other = ("https://cdn.other/seg-1.ts", "")
+        self.assertEqual(_inherit_signing(fixed, other, segment=True), other)
+        # XuperTV: sus fragmentos ya van autorizados en la URL y no se firman.
+        signed = (("https://s1.vimeos.net/a.m3u8", "", _Session().headers, True),)
+        self.assertEqual(_inherit_signing(signed, segment, segment=True), segment)
+
     def test_each_channel_has_its_own_lock(self):
         from streams import hls_local
 
