@@ -1,3 +1,4 @@
+import './lib/oldTv.js';
 import { createRoot } from 'react-dom/client';
 import DesktopSignIn from './components/DesktopSignIn';
 import { I18nProvider, i18nReady } from './i18n';

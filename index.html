@@ -30,7 +30,7 @@
           }
         }
 
-        const canonical = document.querySelector('link[rel="canonical"]')?.getAttribute('href');
+        const canonical = (document.querySelector('link[rel="canonical"]') || {}).href;
         const path = location.pathname;
         const savedFile = location.protocol === 'file:' || /\.html?$/i.test(path);
         const target = new URL(official);

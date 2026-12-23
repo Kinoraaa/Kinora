@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import oldTvCss from './scripts/old-tv-css.mjs';
 
 const PUBLIC_OAUTH_ENV = ['VITE_GOOGLE_CLIENT_ID', 'VITE_DISCORD_CLIENT_ID', 'VITE_DISCORD_REDIRECT_URI'];
 
@@ -37,7 +38,11 @@ export default defineConfig(({ mode }) => {
       `import.meta.env.${key}`,
       JSON.stringify(env[key] ?? '')
     ])),
+    css: { postcss: { plugins: [oldTvCss()] } },
     build: {
+      // Lo habitual de Vite, pero con Chrome 79: es el navegador de los LG de 2021.
+      // Sin esto la página ni arranca allí (`?.` y `??` son de Chrome 80).
+      target: ['es2020', 'chrome79', 'edge88', 'firefox78', 'safari14'],
       reportCompressedSize: false,
       sourcemap: false,
       rollupOptions: {

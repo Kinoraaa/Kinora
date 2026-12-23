@@ -266,7 +266,7 @@ export default function BrowseView({
                   onClick={() => setAdvanced(value => !value)}
                 >
                   <SlidersHorizontal size={14} />
-                  {t('filters.advanced')}
+                  <span>{t('filters.advanced')}</span>
                   {advancedCount ? <span className="browse__adv-count">{advancedCount}</span> : null}
                   <ChevronDown size={14} className="browse__adv-caret" aria-hidden />
                 </button>
