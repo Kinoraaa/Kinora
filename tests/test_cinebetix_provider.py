@@ -129,8 +129,13 @@ class CinebetixProviderTests(unittest.TestCase):
         request.assert_not_called()
         self.assertEqual(cinebetix.CinebetixProvider().resolve_movie("tt123")["error"], "cinebetix_needs_tmdb")
 
-    def test_cookie_rejected_returns_clear_error_without_leaking_cookie(self):
+    def test_a_blocked_server_is_not_reported_as_an_expired_cookie(self):
         with patch.object(cinebetix, "_request_json", return_value=(403, None)):
+            result = cinebetix.CinebetixProvider().resolve_movie("1368337")
+        self.assertEqual(result["error"], "cinebetix_blocked")
+
+    def test_cookie_rejected_returns_clear_error_without_leaking_cookie(self):
+        with patch.object(cinebetix, "_request_json", return_value=(401, None)):
             result = cinebetix.CinebetixProvider().resolve_movie("1368337")
         self.assertEqual(result["error"], "cinebetix_cookie_expired")
         self.assertEqual(result["candidates"], [])

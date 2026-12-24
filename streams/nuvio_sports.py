@@ -23,7 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.hls_local import _host_ok
 
 HOST = "https://nuviosports.xyz"
@@ -39,6 +39,8 @@ _FRESH_TTL = 120
 _RETRY_WINDOW = 120
 _BAD_COPY_TTL = 600
 _MAX_WORKERS = 5
+_MAX_COPIES = 6
+_COPY_BATCH = 3
 _REF_RE = re.compile(r"^nuvio_sport_[\w.-]+$")
 _CATALOG_PREFIX = "Nuvio Sports"
 
@@ -389,13 +391,30 @@ def _stream_playable(stream: Dict[str, Any]) -> bool:
         return False
 
 
+def _first_playable(ref: str, streams: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """La copia mejor ordenada que responda, comprobándolas de tres en tres."""
+    for start in range(0, len(streams), _COPY_BATCH):
+        cancel.check()
+        batch = streams[start:start + _COPY_BATCH]
+        with ThreadPoolExecutor(max_workers=len(batch)) as pool:
+            alive = list(pool.map(_stream_playable, batch))
+        for stream, ok in zip(batch, alive):
+            if ok:
+                with _try_lock:
+                    state = _tries.get(ref) or {}
+                    _tries[ref] = {"t": time.time(), "url": stream["url"], "bad": state.get("bad") or []}
+                return stream
+            _mark_bad(ref, stream["url"])
+    return None
+
+
 def resolve(slug: str) -> Optional[Dict[str, Any]]:
     key = str(slug or "").strip()
     if key.startswith("ns-"):
         key = key[3:]
     if not _REF_RE.fullmatch(key):
         return None
-    if not _resolves.acquire(blocking=False):
+    if not tv_health.acquire(_resolves):
         return None
     try:
         data = _get_json(f"/stream/tv/{key}.json", (12, 6))
@@ -407,14 +426,15 @@ def resolve(slug: str) -> Optional[Dict[str, Any]]:
             print(f"[nuvio-sports] {key} sin señal", flush=True)
             return None
         chosen = None
-        for _attempt in range(3):
-            candidate = _choose_stream(key, ordered)
-            if candidate is None:
-                break
-            if _stream_playable(candidate):
-                chosen = candidate
-                break
+        # Muchas copias están caídas en el servidor de Nuvio (503 o sin respuesta,
+        # 6 s cada una): tras la preferida se comprueban varias a la vez.
+        candidate = _choose_stream(key, ordered)
+        if _stream_playable(candidate):
+            chosen = candidate
+        else:
             _mark_bad(key, candidate["url"])
+            rest = [stream for stream in ordered if stream["url"] != candidate["url"]][:_MAX_COPIES]
+            chosen = _first_playable(key, rest)
         if chosen is None:
             print(f"[nuvio-sports] {key} sin señal", flush=True)
             return None

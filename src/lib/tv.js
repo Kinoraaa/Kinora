@@ -64,6 +64,19 @@ export const channelPath = channel => (channel ? `/tv/${channelSlug(channel)}` :
 export const loadChannelStreams = (channel, signal) =>
   api('/api/tv/play', { channel }, signal);
 
+/** Cuenta al servidor si el canal cargó: los que fallan a varios usuarios se ocultan. */
+export function reportChannel(channel, played) {
+  // Sin internet el fallo es del usuario, no del canal.
+  if (!played && navigator.onLine === false) return;
+  fetch('/api/tv/report', {
+    method: 'POST',
+    headers: { 'X-Kinora-Channel': channel, 'X-Kinora-Played': played ? '1' : '0' },
+    credentials: 'same-origin',
+    referrerPolicy: 'same-origin',
+    keepalive: true
+  }).catch(() => {});
+}
+
 export function tvPlusWatchUrl(value) {
   try {
     const link = new URL(value);

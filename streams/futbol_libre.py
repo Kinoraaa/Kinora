@@ -22,7 +22,7 @@ from threading import BoundedSemaphore
 from typing import Any, Dict, List, Optional
 from urllib.parse import urljoin
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.hls_local import _host_ok
 
 LA18 = "https://la18hd.su/vivo/canal.php?stream={}"
@@ -158,7 +158,7 @@ def _playable(session, url: str) -> str:
 def resolve(slug: str) -> Optional[Dict[str, str]]:
     """{url} del canal, probando la18 y luego streamtp. None si no hay señal."""
     stream = _BY_SLUG.get(str(slug or "").strip())
-    if not stream or not _RESOLVES.acquire(blocking=False):
+    if not stream or not tv_health.acquire(_RESOLVES):
         return None
     try:
         with requests.Session() as session:

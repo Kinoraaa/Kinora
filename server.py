@@ -90,11 +90,12 @@ _MEDIA_VERIFY = "/api/session/verify"
 _MEDIA_FEEDBACK = "/api/stream/feedback"
 _MEDIA_STARTED = "/api/stream/started"
 _MEDIA_RENEW = "/api/stream/backup"
+_TV_REPORT = "/api/tv/report"
 _MEDIA_PROXY_PATHS = frozenset({"/api/hls", "/api/download"})
 _CAST_MEDIA = "/api/cast"
 _CAST_START = "/api/cast/start"
 _WORKER_RESTRICTED_PATHS = _MEDIA_START_PATHS | _MEDIA_PROXY_PATHS | {
-    _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW, "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
+    _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW, _TV_REPORT, "/api/home", "/api/browse", "/api/search", "/api/smart-search", "/api/detail", "/api/season",
     "/api/tv/catalog", "/api/subs", "/api/subs/download",
 }
 _DESKTOP_AUTH_LIMITS = {
@@ -2585,11 +2586,13 @@ def _tv_catalog(language="es"):
     except (OSError, ValueError) as exc:
         print(f"[tv] catálogo ilegible: {exc}", flush=True)
         return []
-    categories = []
+    from streams import tv_groups
+
+    # Las categorías de cada fuente se reparten en las pocas de `tv_groups`.
+    groups = {}
     for cat in raw.get("categories") or []:
-        label = str(cat.get("label") or cat.get("name") or cat.get("id") or "").strip()
-        cid = str(cat.get("id") or _slugify(label)).strip()
-        channels = []
+        source_label = str(cat.get("label") or cat.get("name") or cat.get("id") or "").strip()
+        source_id = str(cat.get("id") or _slugify(source_label)).strip()
         for entry in cat.get("channels") or []:
             if not isinstance(entry, dict):
                 continue
@@ -2599,8 +2602,10 @@ def _tv_catalog(language="es"):
             if not name:
                 continue
             channel_id = str(entry.get("id") or entry.get("tvg-id") or _slugify(name))
-            country = str(entry.get("country") or "").upper().strip()
-            channels.append(
+            country = str(entry.get("country") or tv_groups.country_of(source_id) or "").upper().strip()
+            cid = tv_groups.group_of(source_id, source_label, name)
+            label = tv_groups.GROUPS[cid]
+            groups.setdefault(cid, []).append(
                 {
                     "id": channel_id,
                     "name": name,
@@ -2628,8 +2633,10 @@ def _tv_catalog(language="es"):
                     **({"nuvio_slug": channel_id.removeprefix("ns-")} if language == "nuvio" else {}),
                 }
             )
-        if channels:
-            categories.append({"id": cid, "label": label, "channels": channels})
+    categories = [
+        {"id": cid, "label": label, "channels": groups[cid]}
+        for cid, label in tv_groups.GROUPS.items() if cid in groups
+    ]
     with _TV_CACHE_LOCK:
         _TV_CACHE[language] = (version, categories)
     return categories
@@ -2705,6 +2712,7 @@ def _without_gone_pluto(feed):
 
 def _tv_language_catalog(language):
     if language == "intl":
+        # Ya viene agrupado y sin duplicados de otras fuentes.
         return _without_gone_pluto(_tv_catalog("intl"))
     feed = _tv_catalog("es")
     if language in ("all", "en"):
@@ -2714,8 +2722,8 @@ def _tv_language_catalog(language):
     if language in ("all", "es") and _env_flag("KINORA_TVPLUS_ENABLED"):
         feed = feed + _tv_catalog("tvplus")
     if language in ("all", "es"):
-        # Canales deportivos de Fútbol Libre (la18hd / streamtp) y de ZicoTV.
-        feed = feed + _tv_catalog("futbol") + _tv_catalog("zico")
+        # Partidos y canales deportivos de ZicoTV.
+        feed = feed + _tv_catalog("zico")
     if language in ("all", "es") and _env_flag("KINORA_XUPER_LIVE_ENABLED", "0"):
         # Vivo del portal «masnew» (XuperTV); requiere semilla en data/.
         feed = feed + _tv_catalog("xuper")
@@ -2729,6 +2737,8 @@ def _tv_language_catalog(language):
     if language in ("all", "es") and _env_flag("KINORA_NUVIO_SPORTS_ENABLED"):
         feed = feed + _tv_catalog("nuvio")
     if language in ("all", "es"):
+        # Fútbol Libre va al final: sus dos reproductores no dan señal desde dic-2026.
+        feed = feed + _tv_catalog("futbol")
         # Se compara contra todos los catálogos fijos para que "es" y "all" muestren los mismos.
         known = _tv_catalog("es") + _tv_catalog("en") + _tv_catalog("intl")
         if _env_flag("KINORA_TVPLUS_ENABLED"):
@@ -2752,7 +2762,12 @@ def _tv_language_catalog(language):
         for channel in cat["channels"]:
             if language == "all" or channel["language"] == language:
                 group["channels"].setdefault(channel["id"], channel)
-    return [{**group, "channels": list(group["channels"].values())} for group in groups.values() if group["channels"]]
+    from streams.tv_groups import ORDER
+
+    return [
+        {**group, "channels": list(group["channels"].values())}
+        for group in sorted(groups.values(), key=lambda group: ORDER[group["id"]]) if group["channels"]
+    ]
 
 
 def _tv_channels(language="es"):
@@ -2760,6 +2775,10 @@ def _tv_channels(language="es"):
 
 
 def _public_tv_catalog(language):
+    from streams import tv_health
+
+    # Los que fallan a varios usuarios no se listan; su enlace directo sigue vivo.
+    hidden = tv_health.hidden()
     public_fields = ("id", "name", "logo", "slug", "language", "country", "categoryId", "tags", "color")
     return {"categories": [
         {"id": cat["id"], "label": cat["label"], "channels": [
@@ -2775,7 +2794,7 @@ def _public_tv_catalog(language):
                  or channel.get("cablevision_slug")
                  or channel.get("nuvio_slug")
              )}
-            for channel in cat["channels"]
+            for channel in cat["channels"] if channel["id"] not in hidden
         ]}
         for cat in _tv_language_catalog(language)
     ]}
@@ -3784,6 +3803,8 @@ class Handler(SimpleHTTPRequestHandler):
 
             play_stats.record((self._session_user() or {}).get("id", ""), browser)
             return self.send_json(200, {"ok": True})
+        if path == _TV_REPORT:
+            return self._tv_report(client_network(ip))
         if path == _MEDIA_VERIFY:
             user = self._session_user()
             if not user or not consume_challenge(self.headers, browser=browser, ip=ip, origin=origin):
@@ -3798,6 +3819,23 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(400, {"ok": False, "error": "invalid_feedback"})
             if not direct_routes.record(ticket, played == "1", browser=browser, ip=ip, origin=origin):
                 return self.send_json(403, {"ok": False, "error": "invalid_feedback"})
+        return self.send_json(200, {"ok": True})
+
+    def _tv_report(self, network):
+        """El reproductor cuenta si el canal cargó. Solo vale si se le entregó señal."""
+        from streams import tv_health
+
+        value = self.headers.get("X-Kinora-Channel", "")
+        played = self.headers.get("X-Kinora-Played", "")
+        if not re.fullmatch(r"[\w-]{1,160}", value) or played not in ("0", "1"):
+            return self.send_json(400, {"ok": False, "error": "invalid_report"})
+        channel = _tv_find(value)
+        if channel and tv_health.was_opened(channel["id"], network):
+            if played == "1":
+                tv_health.worked(channel["id"])
+            else:
+                tv_health.failed(channel["id"], network, (self._session_user() or {}).get("id", ""),
+                                 event=channel["categoryId"] == "partidos")
         return self.send_json(200, {"ok": True})
 
     def _renew_direct_backup(self, browser, ip, origin):
@@ -3939,7 +3977,7 @@ class Handler(SimpleHTTPRequestHandler):
         u = _request_url(self.path)
         if u.path in _DESKTOP_AUTH_LIMITS:
             return self._desktop_auth(u.path)
-        if u.path in (_MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW):
+        if u.path in (_MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW, _TV_REPORT):
             return self._media_control(u.path)
         if u.path.startswith("/api/social/"):
             return self._social_post(u.path)
@@ -4795,10 +4833,11 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/admin/provider-metrics":
                 if not self._admin_user():
                     return self.send_json(403, {"ok": False, "error": "forbidden"})
-                from streams import epic_tv
+                from streams import epic_tv, tv_health
                 from streams.registry import metrics_snapshot
 
-                return self.send_json(200, {"ok": True, **metrics_snapshot(), "epic_tv": epic_tv.status()})
+                return self.send_json(200, {"ok": True, **metrics_snapshot(), "epic_tv": epic_tv.status(),
+                                            "tv_hidden": tv_health.snapshot()})
 
             if u.path == "/api/site/gate":
                 from streams import media_turnstile
@@ -4836,8 +4875,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, _public_tv_catalog(language))
 
             if u.path == "/api/tv/play":
-                from streams.playback_access import MAX_SOURCES, allow_title, issue, root_url
+                from streams import tv_health
+                from streams.playback_access import MAX_SOURCES, allow_title, client_network, issue, root_url
 
+                tv_health.begin()
                 value = p.get("channel", "")
                 if not re.fullmatch(r"[\w-]{1,160}", value):
                     return self.send_json(400, {"error": "invalid_channel"})
@@ -4925,7 +4966,13 @@ class Handler(SimpleHTTPRequestHandler):
                 if not urls:
                     if external:
                         return self.send_json(200, {"ok": True, "streams": [], **external})
+                    if tv_health.was_busy():
+                        # Todos los turnos ocupados: el canal no tiene la culpa.
+                        return self.send_json(503, {"error": "tv_busy"})
+                    tv_health.failed(channel["id"], client_network(media_ip), (media_user or {}).get("id", ""),
+                                     event=channel["categoryId"] == "partidos")
                     return self.send_json(404, {"error": "no_signal"})
+                tv_health.opened(channel["id"], client_network(media_ip))
                 if not resolved and (_env_flag("KINORA_MEDIA_DIRECT_ONLY") or bool(tvplus_slug)):
                     from streams import direct_routes
 

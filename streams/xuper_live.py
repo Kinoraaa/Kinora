@@ -24,7 +24,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from streams import portal
+from streams import portal, tv_groups
 from streams.xuper_sign import now_moment_ms, sign_o3
 
 _ROOT_CODE = "masnew_live"
@@ -32,10 +32,16 @@ _TIMEOUT = 20.0
 _CATALOG_TTL = 600.0
 _SLB_TTL = 300.0
 _CHANNEL_PAGE = 1000
+_MAX_PAGES = 5
+_COLUMN_PAGE = 30
+_COLUMNS_TTL = 6 * 3600.0
+_COLUMNS_RETRY = 900.0
 _UA = portal.UA_CDN
 
 _lock = threading.Lock()
 _catalog_state: Dict[str, Any] = {"at": 0.0, "version": 0, "data": None}
+# Lo que dicen las columnas del portal de cada canal: {código: (grupo, país)}.
+_columns: Dict[str, Any] = {"next": 0.0, "groups": {}, "running": False}
 _slb_cache: Dict[str, Tuple[float, Dict[str, str]]] = {}
 
 
@@ -60,12 +66,21 @@ def _host_only(value: str) -> str:
 
 def categories() -> List[Dict[str, Any]]:
     """Categorías del vivo; la primera suele ser `ChannelList` (todos)."""
-    data = _call(
-        "getNextColumns",
-        {"columnCode": _ROOT_CODE, "pageNum": 1, "pageSize": 30, "version": ""},
-    ) or {}
+    items: List[Any] = []
+    for page in range(1, _MAX_PAGES + 1):
+        data = _call(
+            "getNextColumns",
+            {"columnCode": _ROOT_CODE, "pageNum": page, "pageSize": _COLUMN_PAGE, "version": ""},
+        ) or {}
+        rows = data.get("recommendList") or []
+        # Un portal que ignore la página devolvería siempre la misma.
+        if rows and rows[0] in items:
+            break
+        items.extend(rows)
+        if len(rows) < _COLUMN_PAGE:
+            break
     out: List[Dict[str, Any]] = []
-    for item in data.get("recommendList") or []:
+    for item in items:
         if not isinstance(item, dict):
             continue
         try:
@@ -79,17 +94,94 @@ def categories() -> List[Dict[str, Any]]:
 
 
 def _channel_list(column_id: int) -> List[Dict[str, Any]]:
-    data = _call(
-        "v6/getLiveData",
-        {
-            "columnId": int(column_id),
-            "pageNum": 1,
-            "pageSize": _CHANNEL_PAGE,
-            "dataVersion": "",
-            "expireTimeStr": "",
-        },
-    ) or {}
-    return [item for item in (data.get("channelList") or []) if isinstance(item, dict)]
+    out: List[Dict[str, Any]] = []
+    for page in range(1, _MAX_PAGES + 1):
+        data = _call(
+            "v6/getLiveData",
+            {
+                "columnId": int(column_id),
+                "pageNum": page,
+                "pageSize": _CHANNEL_PAGE,
+                "dataVersion": "",
+                "expireTimeStr": "",
+            },
+        ) or {}
+        rows = [item for item in (data.get("channelList") or []) if isinstance(item, dict)]
+        if rows and out and rows[0].get("channelCode") == out[0].get("channelCode"):
+            break
+        out.extend(rows)
+        if len(rows) < _CHANNEL_PAGE:
+            break
+    return out
+
+
+_COUNTRIES = {
+    "venezuela": "VE", "colombia": "CO", "ecuador": "EC", "chile": "CL", "méxico": "MX", "perú": "PE",
+    "bolivia": "BO", "uruguay": "UY", "paraguay": "PY", "panamá": "PA", "puerto rico": "PR",
+    "españa": "ES", "costa rica": "CR", "estados unidos": "US", "argentina": "AR", "guatemala": "GT",
+    "honduras": "HN", "el salvador": "SV", "nicaragua": "NI", "república dominicana": "DO", "cuba": "CU",
+    "centroamérica": "",
+}
+
+
+def _column_kind(name: str) -> Optional[Tuple[str, str]]:
+    """(grupo, país) de una columna del portal; None si no clasifica nada."""
+    key = name.lower().strip()
+    if key in _COUNTRIES:
+        return "", _COUNTRIES[key]
+    if key.endswith(" pass"):
+        return "deportes", ""
+    if key in ("channellist", "vivo gratis", "más popular", "full hd", "hd+(265)", "playback"):
+        return None
+    group = tv_groups.by_name(name)
+    return (group, "") if group else None
+
+
+def _load_columns(groups: List[Dict[str, Any]]) -> None:
+    """Lee las columnas (unas 25 llamadas) en segundo plano y las guarda 6 h."""
+    found: Dict[str, Tuple[str, Optional[str]]] = {}
+    complete = True
+    for group in groups:
+        kind = _column_kind(group["name"])
+        if kind is None:
+            continue
+        try:
+            rows = _channel_list(group["id"])
+        except Exception as exc:  # noqa: BLE001 - una columna caída no descarta las demás
+            print(f"[xuper-live] columna {group['id']}: {type(exc).__name__}", flush=True)
+            complete = False
+            continue
+        for item in rows:
+            code = _clean(item.get("channelCode"))
+            theme, country = found.get(code, ("", None))
+            found[code] = (theme or kind[0], country or (kind[1] if not kind[0] else country))
+    with _lock:
+        if found:
+            _columns["groups"] = {**_columns["groups"], **found}
+            # El próximo pedido rearma el catálogo ya clasificado.
+            _catalog_state["at"] = -_CATALOG_TTL
+        _columns["next"] = time.monotonic() + (_COLUMNS_TTL if complete else _COLUMNS_RETRY)
+        _columns["running"] = False
+
+
+def _refresh_columns(groups: List[Dict[str, Any]]) -> None:
+    with _lock:
+        if _columns["running"] or time.monotonic() < _columns["next"]:
+            return
+        _columns["running"] = True
+    threading.Thread(target=_load_columns, args=(groups,), daemon=True).start()
+
+
+def _place(code: str, name: str) -> Tuple[str, str]:
+    """(grupo, país) del canal: manda su nombre, luego el país y por último la columna.
+
+    El portal mete en «Deportes» o «Cine y Series» a los canales nacionales que
+    alguna vez dan un partido o una película (Caracol, América TV, Latina).
+    """
+    with _lock:
+        theme, country = _columns["groups"].get(code, ("", None))
+    group = tv_groups.by_name(name) or ("nacionales" if country is not None else theme) or "entretenimiento"
+    return group, country or ""
 
 
 def _catalog() -> Dict[str, Any]:
@@ -97,7 +189,8 @@ def _catalog() -> Dict[str, Any]:
     groups = categories()
     root = next((group for group in groups if group["name"].lower() == "channellist"), None)
     root = root or (groups[0] if groups else {"id": 76182, "name": "ChannelList"})
-    channels: List[Dict[str, Any]] = []
+    _refresh_columns(groups)
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
     seen = set()
     for item in _channel_list(root["id"]):
         code = _clean(item.get("channelCode"))
@@ -105,7 +198,8 @@ def _catalog() -> Dict[str, Any]:
         if not code or not name or code in seen:
             continue
         seen.add(code)
-        channels.append(
+        group, country = _place(code, name)
+        grouped.setdefault(group, []).append(
             {
                 "id": f"xu-{code}",
                 "slug": f"xu-{code}",
@@ -113,17 +207,14 @@ def _catalog() -> Dict[str, Any]:
                 "logo": _clean(item.get("posterUrl")),
                 "language": "es",
                 "type": "hls",
+                "country": country,
             }
         )
-    if not channels:
-        return {"categories": []}
     return {
         "categories": [
-            {
-                "id": "xuper",
-                "label": "Xuper TV",
-                "channels": channels,
-            }
+            {"id": group, "label": label, "channels": grouped[group]}
+            for group, label in tv_groups.GROUPS.items()
+            if group in grouped
         ]
     }
 

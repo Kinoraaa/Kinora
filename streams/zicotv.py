@@ -29,7 +29,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.hls_local import _host_ok
 
 BASE = "https://bp.zicotv.cc"
@@ -308,7 +308,7 @@ def resolve(slug: str) -> Optional[Dict[str, str]]:
     key = str(slug or "").strip()
     if not (key in _BY_SLUG or key.startswith("ev-")):
         return None
-    if not _RESOLVES.acquire(blocking=False):
+    if not tv_health.acquire(_RESOLVES):
         return None
     try:
         with requests.Session() as session:

@@ -107,7 +107,7 @@ FINGERPRINT_FIXED: Dict[str, str] = {
 }
 
 _lock = threading.Lock()
-_state: Dict[str, Any] = {"host": "", "dead": {}, "session": None, "session_at": 0.0}
+_state: Dict[str, Any] = {"host": "", "dead": {}, "session": None, "session_at": 0.0, "seed_file": None}
 
 
 class PortalError(RuntimeError):
@@ -202,6 +202,13 @@ def current_session(*, refresh: bool = False) -> Dict[str, str]:
     """Semilla activa en memoria (TTL corto). Sin semilla → `xuper_needs_seed`."""
     with _lock:
         cached = _state.get("session")
+        # Tras un `--activate` el archivo cambia: se usa enseguida, sin reiniciar el servidor.
+        try:
+            seed_file = seed_path().stat().st_mtime_ns
+        except OSError:
+            seed_file = None
+        if seed_file != _state.get("seed_file"):
+            refresh = True
         fresh = cached and time.time() - float(_state.get("session_at") or 0) < _SESSION_TTL
         if cached and fresh and not refresh:
             return dict(cached)
@@ -212,6 +219,7 @@ def current_session(*, refresh: bool = False) -> Dict[str, str]:
                 code="needs_seed",
             )
         _state["session"] = seed
+        _state["seed_file"] = seed_file
         _state["session_at"] = time.time()
         return dict(seed)
 

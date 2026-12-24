@@ -164,6 +164,7 @@ export default function StreamPlayer({
   startImmediately = false,
   /** Callback opcional: () => Promise|void — re-pide /api/stream sin recargar la página */
   onReResolve = null,
+  onOutcome = null,
   /**
    * "Cambiar de proveedor": busca otro servidor para el mismo título e idioma.
    * Debe resolver a true si hay stream nuevo y a false si no quedan proveedores
@@ -195,6 +196,9 @@ export default function StreamPlayer({
   const videoRef = useRef(null);
   const reResolve = useRef(onReResolve);
   useEffect(() => { reResolve.current = onReResolve; }, [onReResolve]);
+  // Aviso de si la señal cargó (true) o se agotaron las fuentes (false).
+  const outcome = useRef(onOutcome);
+  useEffect(() => { outcome.current = onOutcome; }, [onOutcome]);
   const [mediaRevision, setMediaRevision] = useState(0);
   const pendingNativeRef = useRef(null);
   const audioGraphRef = useRef(null);
@@ -215,6 +219,8 @@ export default function StreamPlayer({
   const key = streamsKey(streams);
 
   const [failedSource, setFailedSource] = useState(null);
+  const exhausted = Boolean(streams?.length) && failedSource === key;
+  useEffect(() => { if (exhausted) outcome.current?.(false); }, [exhausted]);
   const [playing, setPlaying] = useState(false);
   const [ready, setReady] = useState(false);
   const [current, setCurrent] = useState(0);
@@ -1131,6 +1137,7 @@ export default function StreamPlayer({
     const onWaiting = () => { bufferingRef.current = true;  setBuffering(true); };
     const onPlaying = () => {
       hadPlaybackRef.current = true;
+      outcome.current?.(true);
       recoverTriesRef.current = 0;
       bufferingRef.current = false;
       setBuffering(false);

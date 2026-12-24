@@ -286,7 +286,7 @@ class EpicTvTests(unittest.TestCase):
         ):
             cats = server._tv_catalog("epic")
             rows = [channel for cat in cats for channel in cat["channels"]]
-            self.assertEqual(rows[0]["epic_slug"], "evt:agenda-45017")
+            self.assertIn("evt:agenda-45017", [row["epic_slug"] for row in rows if row["categoryId"] == "partidos"])
             found = next(channel for channel in rows if channel["id"] == "epic-latinoamerica-espnmx")
             self.assertEqual(found["epic_slug"], "espnmx")
             self.assertEqual(server._tv_find("epic-latinoamerica-espnmx")["id"], found["id"])

@@ -29,7 +29,7 @@ from threading import BoundedSemaphore
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urljoin, urlsplit
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.hls_local import _host_ok
 
 BASE = "https://cinebetix.com"
@@ -374,7 +374,10 @@ def _columns(ttl: float = _CHANNELS_TTL) -> List[Dict[str, Any]]:
             _channels_state.update(at=time.monotonic(), columns=columns)
         _set_status("ok", f"{len(columns)} columnas", checked=True)
         return columns
-    if status in (401, 403):
+    if status == 403:
+        # 403 lo da su servidor web antes de mirar la cookie: renovarla no sirve.
+        _set_status("unavailable", "HTTP 403: Cinebetix bloquea a este servidor, no es la cookie", checked=True)
+    elif status == 401:
         _set_status("expired", f"HTTP {status}", checked=True)
     elif status == 200:
         _set_status("expired", "respuesta sin liveColumnList", checked=True)
@@ -610,7 +613,7 @@ def resolve(slug: str) -> Optional[Dict[str, Any]]:
     key = str(slug or "").strip()
     if not key or len(key) > 200:
         return None
-    if not _RESOLVES.acquire(blocking=False):
+    if not tv_health.acquire(_RESOLVES):
         return None
     try:
         if key.startswith("evt:"):

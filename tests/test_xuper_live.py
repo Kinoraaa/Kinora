@@ -1,7 +1,10 @@
+import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from streams import xuper_live
+from streams import portal, xuper_live
 from streams.xuper_sign import sign_o3
 
 
@@ -11,6 +14,22 @@ class XuperSignTests(unittest.TestCase):
             sign_o3("941d98961990d67e249dcd1ac57378c8", 1786229709567),
             "0cccdfc85f900a6ee407eedd13003494",
         )
+
+
+class PortalSessionTests(unittest.TestCase):
+    def test_a_new_activation_is_used_without_restarting(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "seed.json"
+            state = {"host": "", "dead": {}, "session": None, "session_at": 0.0, "seed_file": None}
+            with patch.object(portal, "seed_path", return_value=path), patch.dict(portal._state, state, clear=True):
+                portal.save_seed({"sn": "a", "userId": "1", "userToken": "viejo"})
+                self.assertEqual(portal.current_session()["userToken"], "viejo")
+                portal.save_seed({"sn": "b", "userId": "2", "userToken": "nuevo"})
+                os.utime(path, ns=(1, 1))
+                self.assertEqual(portal.current_session()["userToken"], "nuevo")
+                with patch.object(portal, "load_seed") as load:
+                    portal.current_session()
+                load.assert_not_called()
 
 
 class XuperLiveTests(unittest.TestCase):

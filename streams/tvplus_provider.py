@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import BoundedSemaphore, Lock, Thread
 from urllib.parse import urljoin, urlsplit
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.concurrent_lookup import LookupPool
 from streams.hls_local import _host_ok
 
@@ -297,7 +297,7 @@ def resolve(slug):
     `ref` es la página del player del sitio: el CDN exige ese Referer, así que
     el stream solo se puede servir por nuestro proxy (que lo reenvía).
     """
-    if not _SLUG.fullmatch(slug) or not _RESOLVES.acquire(blocking=False):
+    if not _SLUG.fullmatch(slug) or not tv_health.acquire(_RESOLVES):
         return None
     try:
         deadline = time.monotonic() + 10

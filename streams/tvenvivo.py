@@ -19,7 +19,7 @@ from threading import BoundedSemaphore
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urljoin
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.hls_local import _host_ok
 
 BASE = "https://www.tvenvivo.org"
@@ -282,7 +282,7 @@ def resolve(slug: str) -> Optional[Dict[str, str]]:
     if key.startswith("tvv-"):
         key = key[4:]
     canal = _BY_SLUG.get(key)
-    if not canal or not _RESOLVES.acquire(blocking=False):
+    if not canal or not tv_health.acquire(_RESOLVES):
         return None
     try:
         with requests.Session() as session:

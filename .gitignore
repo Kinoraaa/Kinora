@@ -51,3 +51,5 @@ data/xuper_seeds.json
 data/telelatino_session.json
 # Cookie bx_web de Epic TV (Cinebetix; credencial de sesión)
 data/epic_cookie.txt
+data/tv-health.json
+data/tv-health.tmp

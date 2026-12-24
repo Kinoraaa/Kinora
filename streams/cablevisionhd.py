@@ -24,7 +24,7 @@ from threading import BoundedSemaphore
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlsplit
 
-from streams import cancel, guarded_requests as requests
+from streams import cancel, guarded_requests as requests, tv_health
 from streams.hls_local import _host_ok
 
 BASE = "https://www.cablevisionhd.org"
@@ -326,7 +326,7 @@ def resolve(slug: str) -> Optional[Dict[str, Any]]:
     if (
         not re.fullmatch(r"[a-z0-9-]{1,120}-en-vivo", key)
         or key in _ADULT_SLUGS
-        or not _RESOLVES.acquire(blocking=False)
+        or not tv_health.acquire(_RESOLVES)
     ):
         return None
     try:

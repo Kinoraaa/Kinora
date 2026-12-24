@@ -15,7 +15,7 @@ Flujo de resolucion (por TMDB id, como el resto de providers de Kinora):
   3) La fuente `isDirect` es un MP4 firmado; queda como ultimo recurso.
   4) Los headers del stream llevan la cookie solo si el host es cinebetix.com.
 
-Si falta la cookie o Cinebetix la rechaza (401/403), el provider devuelve un
+Si falta la cookie, la rechaza (401) o bloquea al servidor (403), el provider devuelve un
 error claro sin tumbar la cadena. No usa WebView ni `bx_humano` (Full FHD).
 """
 from __future__ import annotations
@@ -223,7 +223,10 @@ def _resolve(content_id: str, *, is_tv: bool, season: int = 1, episode: int = 1)
         return empty_result("cinebetix", error="cinebetix_busy", ref_url=BASE + "/")
     try:
         status, data = _request_json("POST", BASE + "/api/vod/sources", payload, cookie)
-        if status in (401, 403):
+        if status == 403:
+            # Su servidor web corta antes de mirar la cookie; con una mala contesta 401.
+            return empty_result("cinebetix", error="cinebetix_blocked", ref_url=BASE + "/")
+        if status == 401:
             print(f"[cinebetix] cookie bx_web rechazada (HTTP {status})", flush=True)
             return empty_result("cinebetix", error="cinebetix_cookie_expired", ref_url=BASE + "/")
         if status == 0:

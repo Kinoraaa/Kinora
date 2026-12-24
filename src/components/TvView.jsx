@@ -16,6 +16,7 @@ import {
   loadChannelStreams,
   loadTvCatalog,
   markColors,
+  reportChannel,
   tvPlusWatchUrl
 } from '../lib/tv';
 import { slugify } from '../lib/routes';
@@ -244,7 +245,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
     } catch (error) {
       if (!request.signal.aborted) {
         setPlayback({ id: activeId, loading: false, streams: EMPTY_LIST,
-          limited: error.status === 429 ? Date.now() : 0,
+          limited: error.status === 429 || error.message === 'tv_busy' ? Date.now() : 0,
           verificationRequired: isPlaybackVerificationError(error) });
       }
       return false;
@@ -252,6 +253,14 @@ export default function TvView({ slug = '', onSelectChannel }) {
   }, [activeId]);
 
   useEffect(() => () => playbackRequest.current?.abort(), [activeId]);
+  // Un aviso por canal y resultado: `playing` se repite tras cada pausa.
+  const reported = useRef('');
+  const reportOutcome = useCallback(played => {
+    const mark = `${activeId}:${played}`;
+    if (!activeId || reported.current === mark) return;
+    reported.current = mark;
+    reportChannel(activeId, played);
+  }, [activeId]);
   // Límite de zapping: el servidor libera cupo en segundos (ventana deslizante),
   // así que se reintenta solo en vez de dejar el aviso hasta recargar la página.
   // Un intento rechazado no consume cupo.
@@ -406,6 +415,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
           return loadStreams();
         } : null}
         startImmediately={guide && everStarted}
+        onOutcome={reportOutcome}
         onReResolve={active?.playable ? ({ reason }) => {
           if (reason !== 'manual' && activePlayback?.streams?.some(source => source.feedback)) return false;
           return loadStreams();
