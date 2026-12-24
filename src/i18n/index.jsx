@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { isCrawler } from '../lib/crawler';
 
 // Cada diccionario va en su propio archivo y solo se descarga el que se usa:
 // los quince juntos eran ~550 kB de JavaScript en cada visita.
@@ -54,6 +55,8 @@ function detect() {
     /* ignore */
   }
   if (typeof navigator === 'undefined') return DEFAULT_LOCALE;
+  // Google navega en inglés: la dirección oficial de /peliculas/… pasaba a /movies/….
+  if (isCrawler()) return 'es';
   const tags = navigator.languages?.length ? navigator.languages : [navigator.language];
   return resolveLocale(tags);
 }

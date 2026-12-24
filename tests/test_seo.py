@@ -33,6 +33,34 @@ class SeoTests(TestCase):
         self.assertIn("Arena &amp; especia.", rendered)
         self.assertNotIn("<b>", rendered)
 
+    def test_title_page_carries_the_title_for_the_app(self):
+        # Google no puede llamar a /api/search: la app abre la ficha con este bloque.
+        meta = {"media": "tv", "id": 7, "title": "Duna </script>", "year": 2024, "overview": "x" * 300, "poster": "",
+                "backdrop": "", "rating": 8, "genres": [], "slug": "duna", "runtime": None}
+        with (
+            patch.object(server, "_seo_title_meta", return_value=meta),
+            patch.object(server, "_index_raw_html", return_value='<head></head><div id="root"></div>'),
+        ):
+            rendered = server._render_index("/series/duna")
+            watch = server._render_index("/series/duna/watch")
+        block = rendered.split('id="kinora-page-title">')[1].split("</script>")[0]
+        item = server.json.loads(block)
+        self.assertEqual((item["slug"], item["id"], item["media"]), ("duna", 7, "tv"))
+        self.assertEqual(item["title"], "Duna </script>")
+        self.assertEqual(len(item["overview"]), 300)
+        self.assertNotIn("kinora-page-title", watch)
+
+    def test_tmdb_outage_does_not_mark_the_page_noindex(self):
+        with patch.object(server, "search", side_effect=server.URLError("caido")):
+            seo = server._seo_for_path("/peliculas/duna")
+            watch = server._seo_for_path("/peliculas/duna/watch")
+        self.assertTrue(seo["robots"].startswith("index"))
+        self.assertEqual(seo["canonical"], f"{server.SITE_URL}/peliculas/duna")
+        self.assertTrue(watch["robots"].startswith("noindex"))
+        self.assertEqual(server._SEO_CACHE, {})
+        with patch.object(server, "search", return_value=([], {})):
+            self.assertTrue(server._seo_for_path("/peliculas/duna")["robots"].startswith("noindex"))
+
     def test_watch_page_stays_without_body(self):
         meta = {"media": "movie", "id": 1, "title": "Duna", "year": 2024, "overview": "", "poster": "",
                 "backdrop": "", "rating": "", "genres": [], "slug": "duna", "runtime": None}

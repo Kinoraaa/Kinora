@@ -2031,14 +2031,19 @@ def _jsonld_script(data: dict, script_id: str = "") -> str:
 
 
 def _seo_title_meta(media: str, slug: str):
-    """slug de ficha → meta de la ficha (o None si TMDB no la encuentra)."""
+    """slug de ficha → meta de la ficha (o None si TMDB no la encuentra).
+
+    Si TMDB falla, lanza RuntimeError: no es lo mismo que «el título no existe».
+    """
     words = re.sub(r"[-_.]+", " ", slug or "").strip()
     if not words:
         return None
+    failed = False
     for try_media in (media, "tv" if media == "movie" else "movie"):
         try:
             found = search(words, try_media, "all", 1, title_only=True)
         except Exception:
+            failed = True
             continue
         # `search()` devuelve (filas, data), no un dict: al tratarlo como dict
         # toda ficha reventaba y servía el index sin metas OG (el enlace
@@ -2071,6 +2076,8 @@ def _seo_title_meta(media: str, slug: str):
             "slug": _slugify(data.get("title") or slug),
             "runtime": data.get("runtime") or None,
         }
+    if failed:
+        raise RuntimeError("tmdb_unavailable")
     return None
 
 
@@ -2174,7 +2181,15 @@ def _seo_for_path(path: str) -> dict:
         if cached and now - cached[0] < _SEO_TTL:
             return cached[1]
 
-    meta = _seo_title_meta(media, slug)
+    try:
+        meta = _seo_title_meta(media, slug)
+    except RuntimeError:
+        # Fallo pasajero de TMDB: un noindex aquí sacaría de Google una ficha real.
+        base["title"] = f"{slug.replace('-', ' ').title()} — {SITE_NAME}"
+        base["canonical"] = f"{SITE_URL}/{parts[0]}/{slug}"
+        if is_watch:
+            base["robots"] = "noindex, follow"
+        return base
     if not meta:
         base["robots"] = "noindex, follow"
         base["title"] = f"{slug.replace('-', ' ').title()} — {SITE_NAME}"
@@ -2188,7 +2203,7 @@ def _seo_for_path(path: str) -> dict:
     kind_label = "Serie" if meta["media"] == "tv" else "Película"
     year_txt = f" ({meta['year']})" if meta.get("year") else ""
     title = f"{meta['title']}{year_txt} — Ver online en {SITE_NAME}"
-    overview = re.sub(r"\s+", " ", meta.get("overview") or "").strip()
+    overview = overview_full = re.sub(r"\s+", " ", meta.get("overview") or "").strip()
     if len(overview) > 155:
         overview = overview[:152].rsplit(" ", 1)[0] + "…"
     description = overview or (
@@ -2226,6 +2241,14 @@ def _seo_for_path(path: str) -> dict:
         "image": image,
         "jsonld": jsonld,
         "og_type": "video.tv_show" if meta["media"] == "tv" else "video.movie",
+        # La app abre la ficha con esto si no puede consultar /api/search (Google
+        # ejecuta la página pero robots.txt le veda /api/). Ver src/lib/pageTitle.js.
+        "item": None if is_watch else {
+            "slug": _slugify(slug), "id": meta["id"], "media": meta["media"], "kind": meta["media"],
+            "title": meta["title"], "year": meta.get("year") or "", "overview": overview_full,
+            "poster": meta.get("poster") or None, "backdrop": meta.get("backdrop") or None,
+            "rating": meta.get("rating") or None, "genres": meta.get("genres") or [],
+        },
         "page": {
             "heading": f"{meta['title']}{year_txt}",
             "kind": kind_label,
@@ -2305,6 +2328,9 @@ def _render_index(path: str) -> str:
                 "kinora-jsonld-breadcrumb",
             )
         )
+    if meta.get("item"):
+        encoded = json.dumps(meta["item"], ensure_ascii=False).replace("<", r"\u003c")
+        blocks.append(f'<script type="application/json" id="kinora-page-title">{encoded}</script>')
     if blocks:
         raw = raw.replace("</head>", "".join(blocks) + "\n</head>", 1)
     return raw

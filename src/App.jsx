@@ -16,6 +16,7 @@ import FriendsHost from './components/FriendsHost';
 import SiteGate from './components/SiteGate';
 import AchievementUnlock from './components/AchievementUnlock';
 import { resolveLocale, useT, useI18n } from './i18n';
+import { embeddedTitle } from './lib/pageTitle';
 import { useRouteSeo } from './lib/seo';
 import { normalizeAudioLang, streamLangFor } from './lib/audioLangs';
 import { api, audioFilter, mediaKey, metadataLocale, primePlaybackVerification } from './lib/media';
@@ -860,6 +861,12 @@ export default function App() {
       return undefined;
     }
     let cancelled = false;
+    const open = item => {
+      const next = { name: 'title', item };
+      routeRef.current = next;
+      setRoute(next);
+      writeUrl(next, { replace: true });
+    };
     api('/api/search', { q: words, type: media, audio: 'all', page: 1, mode: 'title' })
       .then(data => {
         if (cancelled) return;
@@ -873,13 +880,13 @@ export default function App() {
           runSearch(words, { model: { key: media }, audio: { key: 'all' } }, { fromUrl: true });
           return;
         }
-        const next = { name: 'title', item: match };
-        routeRef.current = next;
-        setRoute(next);
-        writeUrl(next, { replace: true });
+        open(match);
       })
       .catch(() => {
-        if (!cancelled) {
+        if (cancelled) return;
+        const known = embeddedTitle(slug);
+        if (known) open(known);
+        else {
           runSearch(words, { model: { key: media }, audio: { key: 'all' } }, { fromUrl: true });
         }
       });

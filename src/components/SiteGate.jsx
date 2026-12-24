@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { isCrawler } from '../lib/crawler';
 import { loadTurnstile } from '../lib/playbackTurnstile';
 import { maybeTvDevice } from '../lib/tvDevice';
 import { useTvMode } from '../lib/tvMode';
 import './SiteGate.css';
-
-// Buscadores y vistas previas de enlaces no pasan por el captcha (SEO y OG).
-const CRAWLER = /bot|crawler|spider|slurp|facebookexternalhit|whatsapp|telegram|discord|embedly|preview/i;
 
 // Algunas TV se presentan como un PC con Linux o una tableta: si la verificación no
 // avanza en este tiempo, o falla, se les ofrece entrar en modo TV.
@@ -41,7 +39,8 @@ export default function SiteGate() {
       setGate(null);
       return undefined;
     }
-    if (CRAWLER.test(navigator.userAgent || '')) return undefined;
+    // Buscadores y vistas previas de enlaces no pasan por el captcha (SEO y OG).
+    if (isCrawler()) return undefined;
     let cancelled = false;
     fetch('/api/site/gate', { credentials: 'same-origin', cache: 'no-store' })
       .then(response => (response.ok ? response.json() : null))
