@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock, patch
 
 from streams import registry
 from streams.hls_local import _inherit_query
@@ -47,6 +48,57 @@ class OkRuPickTests(unittest.TestCase):
         self.assertEqual(okru.pick(sub, titles, 1984, 150, "de", "de"), "1")
         self.assertIsNone(okru.pick(dub, titles, 1984, 150, "de", "de"))
         self.assertIsNone(okru.pick(sub, titles, 1984, 150, "en", "de"))
+
+
+DUTY = TitleVariants(["Misión del deber", "Tour of Duty"], 1987, "")
+
+
+class OkRuEpisodeTests(unittest.TestCase):
+    def pick(self, uploads, season, episode, lang="es-MX", titles=DUTY, original="en"):
+        results = [(str(i), title, minutes * 60) for i, (title, minutes) in enumerate(uploads)]
+        return okru.pick_episodes(results, titles, 1987, [60], season, episode, lang, original)
+
+    def test_reads_the_usual_ways_of_numbering_an_episode(self):
+        for title in ("Mision del Deber - Español Latino - S01x20", "MISION DEL DEBER 1x20 latino",
+                      "Misión del deber (1987) T1 E20 Latino", "Mision del deber Temporada 1 Capitulo 20 Español Latino",
+                      "Tour.of.Duty.S01E20.Latino.1080p"):
+            self.assertEqual(self.pick([(title, 48)], 1, 20), ["0"], title)
+            self.assertEqual(self.pick([(title, 48)], 1, 2), [], title)
+            self.assertEqual(self.pick([(title, 48)], 2, 20), [], title)
+
+    def test_rejects_other_shows_unlabelled_audio_and_joined_episodes(self):
+        for title, minutes in (("The Warship: Tour of Duty S01E01 latino", 48), ("Mision Imposible 1x01 latino", 48),
+                               ("Mision del deber 1x01", 48), ("Mision del deber 1x01-1x02 latino", 60),
+                               ("Mision del deber temporada 1 latino", 48), ("Mision del deber 1x01 latino", 3),
+                               ("Mision del deber (2015) 1x01 latino", 48)):
+            self.assertEqual(self.pick([(title, minutes)], 1, 1), [], title)
+
+    def test_original_audio_skips_dubs_and_prefers_clean_video(self):
+        uploads = [("Tour.Of.Duty.1x01.Commando.Vietnam.FR", 46), ("Tour of Duty S01E01 Pilot Legendado", 46),
+                   ("Tour of Duty - S01E01 - Pilot", 46), ("Tour of Duty 1x01 latino", 46)]
+        self.assertEqual(self.pick(uploads, 1, 1, "en", ["Tour of Duty"]), ["2", "1"])
+
+
+class OkRuSearchTests(unittest.TestCase):
+    def setUp(self):
+        okru._FOUND.clear()
+        self.addCleanup(okru._FOUND.clear)
+        self.addCleanup(patch.stopall)
+        patch.object(okru, "_rest_until", 0.0).start()
+
+    def test_an_empty_204_stops_the_searches_for_a_while(self):
+        with patch.object(okru.OkRuProvider, "get", return_value=Mock(status_code=204, text="")) as get:
+            self.assertEqual(okru.OkRuProvider()._search("uno"), [])
+            self.assertEqual(okru.OkRuProvider()._search("dos"), [])
+        self.assertEqual(get.call_count, 1)
+        self.assertEqual(okru.OkRuProvider()._not_found()["error"], "okru_rate_limited")
+
+    def test_results_are_remembered(self):
+        with patch.object(okru.OkRuProvider, "get", return_value=Mock(status_code=200, text="x")) as get, \
+                patch.object(okru, "parse_results", return_value=[("1", "a", 1)]):
+            okru.OkRuProvider()._search("uno")
+            okru.OkRuProvider()._search("uno")
+        self.assertEqual(get.call_count, 1)
 
 
 class OkRuPlaylistTests(unittest.TestCase):

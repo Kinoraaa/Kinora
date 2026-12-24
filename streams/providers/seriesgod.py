@@ -33,11 +33,17 @@ def _catalog_links(html, route):
                 yield url
 
 
+class _Blocked(Exception):
+    """El sitio pide la verificación de Cloudflare: no es que falte la serie."""
+
+
 def _fetch(session, url, ref, params=None):
     cancel.check()
     response = session.get(
         url, params=params, headers={"Referer": ref}, timeout=_TIMEOUT, allow_redirects=False,
     )
+    if response.status_code == 403 and response.headers.get("cf-mitigated"):
+        raise _Blocked
     return response.text if response.status_code == 200 else ""
 
 
@@ -135,6 +141,8 @@ class SeriesGodProvider(BaseProvider):
                     return empty_result(self.name, error="seriesgod_no_embed")
                 cancel.check()
                 streams = resolve_lulu(embed, referer=episode_url)
+        except _Blocked:
+            return empty_result(self.name, error="seriesgod_blocked")
         except (requests.RequestException, ValueError):
             return empty_result(self.name, error="seriesgod_request_failed")
         if not streams:

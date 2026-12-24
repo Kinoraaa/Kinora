@@ -1,0 +1,16 @@
+#!/bin/sh
+# Si el commit cambia proveedores, los firma también para la app de escritorio: así basta
+# con un commit y un despliegue. Se activa una vez:  git config core.hooksPath scripts/hooks
+# Solo corre donde está la clave privada; nunca en el servidor.
+[ -f "$HOME/.kinora/clave-actualizaciones.pem" ] || exit 0
+git diff --cached --quiet -- streams engine data/title_aliases.json data/manual_streams.json && exit 0
+if ! git diff --quiet -- streams engine data/title_aliases.json data/manual_streams.json; then
+  echo "! App sin actualizar: hay cambios de proveedores fuera de este commit." >&2
+  exit 0
+fi
+if PYTHONUTF8=1 python desktop/publicar.py --proveedores >&2; then
+  git add -A public/motor
+else
+  echo "! App sin actualizar: los proveedores no pasaron la prueba (el commit sigue)." >&2
+fi
+exit 0

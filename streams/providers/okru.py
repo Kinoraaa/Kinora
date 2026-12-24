@@ -1,4 +1,4 @@
-"""OK.ru: películas subidas por usuarios (sobre todo cine clásico y difícil de encontrar).
+"""OK.ru: películas y series subidas por usuarios (sobre todo clásicos difíciles de encontrar).
 
 1) GET ok.ru/video/search/<título + idioma> → el HTML trae, por cada video, un
    bloque JSON "movie" con id, título y duración (ms).
@@ -12,12 +12,15 @@
 
 Los enlaces del CDN van ligados a la IP que pidió los metadatos, por eso se
 sirven siempre por el proxy HLS del servidor.
-Solo películas: las series en OK.ru no tienen una numeración fiable.
+Series: solo subidas que digan el episodio ("S01x20", "1x20", "T1 E20") y cuyo nombre,
+hasta ese número, sea exactamente el de la serie.
 """
 from __future__ import annotations
 
 import json
 import re
+import threading
+import time
 from contextlib import closing
 from html import unescape
 from typing import List, Optional, Tuple
@@ -55,7 +58,36 @@ _DUB_MARKS = re.compile(r"\b(latino|lat|castellano|espanol|espana|doblaje|doblad
 _ENGLISH_AUDIO = re.compile(r"\b(english|ingles|eng)\b")
 _ENGLISH_SUBS = re.compile(r"\b(eng(lish)?[ .-]?subs?|subs?[ .-]?eng(lish)?|ensubbed|subtitulad\w*|legendad\w*|vose\w*)\b")
 _OTHER_SCRIPT = re.compile("[Ѐ-ӿ฀-๿]")  # cirílico y tailandés: doblajes locales
+# Audios de otros idiomas que las subidas de series suelen declarar.
+_FOREIGN_AUDIO = re.compile(r"\b(fr|french|vf|vostfr|ita|italiano|german|deutsch|ger|rus|russian|turkce|pl|polski|hindi)\b")
+_SUBTITLED = re.compile(r"\b(legendad\w*|sub\w*|vose?)\b")
+_EPISODE = (
+    re.compile(r"\b(?:s|t|temp|temporada|season)[\s._-]*0*(\d{1,2})[\s._,-]*(?:e|x|ep|c|cap|capitulo|episodio|episode)[\s._-]*0*(\d{1,3})\b"),
+    re.compile(r"\b0*(\d{1,2})x0*(\d{1,3})\b"),
+)
+# "1x01-1x02" o "1x01-02": varios episodios en un mismo video.
+_EPISODE_RANGE = re.compile(r"\s*[-&+y]\s*(?:\d{1,2}x\d|e\d|\d{1,3}\b)")
 _LANG_QUERY = {"es-MX": "latino", "es-ES": "castellano", "en": "", "de": ""}
+
+
+# Con muchas búsquedas seguidas OK.ru contesta 204 vacío a esa IP durante un rato: se
+# recuerdan los resultados (una búsqueda trae casi toda la temporada) y, si pide parar, se para.
+_FOUND: dict = {}
+_FOUND_TTL = 1800
+_REST = 120
+_LOCK = threading.Lock()
+_rest_until = 0.0
+
+
+def resting() -> bool:
+    return time.monotonic() < _rest_until
+
+
+def _rest():
+    global _rest_until
+    if not resting():
+        print(f"[OKRU] límite de búsquedas: descansa {_REST} s", flush=True)
+    _rest_until = time.monotonic() + _REST
 
 
 def _clean_title(title: str) -> str:
@@ -127,22 +159,66 @@ def pick(results, titles, year: Optional[int], runtime: Optional[int], lang: str
     return best
 
 
+def _names_show(prefix: str, titles, year: Optional[int]) -> bool:
+    """¿Lo que va antes del número de episodio es exactamente el nombre de la serie?"""
+    words = [w for w in _clean_title(prefix).split("-") if w and w not in ("serie", "series", "tv")]
+    undated = [w for w in words if not (year and re.fullmatch(r"(19|20)\d\d", w) and abs(int(w) - year) <= 1)]
+    names = {_clean_title(title) for title in titles} - {""}
+    return "-".join(words) in names or "-".join(undated) in names
+
+
+def pick_episodes(results, titles, year: Optional[int], runtimes, season: int, episode: int, lang: str,
+                  original_language: str = "") -> List[str]:
+    """Ids de las subidas de ese episodio, la mejor primero."""
+    found = []
+    for vid, title, seconds in results:
+        low = _fold_raw(title)
+        match = next(filter(None, (pattern.search(low) for pattern in _EPISODE)), None)
+        if (not match or (int(match[1]), int(match[2])) != (season, episode)
+                or _EPISODE_RANGE.match(low, match.end())
+                or not _speaks(title, lang, original_language)
+                or lang == "en" and _FOREIGN_AUDIO.search(low)
+                or not _names_show(low[:match.start()], titles, year)):
+            continue
+        minutes = seconds / 60
+        # TMDB da la duración habitual de la serie, no la de cada episodio.
+        if runtimes and not min(runtimes) * 0.7 <= minutes <= max(runtimes) * 1.35 + 5:
+            continue
+        if not runtimes and minutes < 10:
+            continue
+        found.append((bool(_SUBTITLED.search(low)), -minutes, vid))
+    return list(dict.fromkeys(vid for _subs, _minutes, vid in sorted(found)))
+
+
 class OkRuProvider(BaseProvider):
     name = "okru"
     langs = ("es-MX", "es-ES", "en", "de")
     request_timeout = 10.0
 
     def _search(self, query: str):
+        with _LOCK:
+            hit = _FOUND.get(query)
+            if hit and hit[0] > time.monotonic():
+                return hit[1]
         # OK.ru a veces sirve la página de búsqueda sin el bloque de resultados:
         # se repite una vez antes de darla por vacía.
         for _ in range(2):
             cancel.check()
+            if resting():
+                return []
             try:
                 with closing(self.get(f"{_BASE}/video/search/{quote(query)}", headers=_HEADERS)) as response:
+                    if response.status_code in (204, 429):
+                        _rest()
+                        return []
                     results = parse_results(response.text) if response.status_code == 200 else []
             except Exception:
                 results = []
             if results:
+                with _LOCK:
+                    if len(_FOUND) >= 300:
+                        _FOUND.pop(next(iter(_FOUND)))
+                    _FOUND[query] = (time.monotonic() + _FOUND_TTL, results)
                 return results
         return []
 
@@ -180,15 +256,23 @@ class OkRuProvider(BaseProvider):
         suffix = _LANG_QUERY[lang]
 
         vid = None
-        for query in search_queries(titles, limit=3):
+        # Su buscador distingue tildes y casi todas las subidas van sin ellas.
+        queries = dict.fromkeys(map(_fold_raw, search_queries(titles, limit=3)))
+        queries.setdefault(titles[0].lower())
+        for query in queries:
             cancel.check()
             text = f"{query} {year or ''} {suffix}".split()
             vid = pick(self._search(" ".join(text)), titles, year, runtime, lang, original_language)
             if vid:
                 break
         if not vid:
-            return empty_result(self.name, error="not_in_catalog")
+            return self._not_found()
+        return self._deliver(vid, lang)
 
+    def _not_found(self):
+        return empty_result(self.name, error="okru_rate_limited" if resting() else "not_in_catalog")
+
+    def _deliver(self, vid: str, lang: str):
         meta = self._metadata(vid)
         movie = meta.get("movie") or {}
         page = f"{_BASE}/video/{vid}"
@@ -204,4 +288,40 @@ class OkRuProvider(BaseProvider):
         return ok_result(self.name, url, stream_type="hls", ref_url=page)
 
     def resolve_tv(self, content_id, season=1, episode=1):
-        return empty_result(self.name, error="okru_tv_unsupported")
+        lang = cancel.audio_language.get()
+        if lang not in _LANG_QUERY:
+            return empty_result(self.name, error="okru_lang_unsupported")
+        cid, season, episode = self.tmdb_id(content_id), int(season or 1), int(episode or 1)
+        titles = self.titles(content_id, is_tv=True) if cid else []
+        if not titles:
+            return empty_result(self.name, error="okru_needs_title")
+        from streams import tmdb_metadata
+
+        details = tmdb_metadata.details(cid, "tv") or {}
+        original_language = str(details.get("original_language") or "")
+        names = list(titles)
+        if not lang.startswith("es"):
+            # "Misión del deber 3x13" sin más señas puede ser un doblaje: para el audio
+            # original solo vale el nombre original o el de ese idioma.
+            own = [details.get("original_name")] + [
+                name for code, name in details.get("translations") or [] if str(code).startswith(lang + "-")]
+            names = list(dict.fromkeys(name for name in own if name)) or names
+        runtimes = [int(value) for value in details.get("episode_run_time") or [] if value]
+        suffix = _LANG_QUERY[lang]
+        numbers = [f"s{season:02d}x{episode:02d}", f"{season}x{episode:02d}", f"s{season:02d}e{episode:02d}"]
+        if not suffix:
+            numbers.reverse()
+        queries = [f"{_fold_raw(names[0])} {number} {suffix}" for number in numbers]
+        queries += [f"{_fold_raw(name)} {numbers[0]} {suffix}" for name in names[1:2]]
+        failed = None
+        tried = set()
+        for query in dict.fromkeys(q.strip() for q in queries):
+            for vid in pick_episodes(self._search(query), names, getattr(titles, "year", None), runtimes,
+                                     season, episode, lang, original_language):
+                if vid in tried or len(tried) >= 3:
+                    continue
+                tried.add(vid)
+                failed = self._deliver(vid, lang)
+                if failed.get("stream_url"):
+                    return failed
+        return failed or self._not_found()

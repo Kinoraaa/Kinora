@@ -45,7 +45,6 @@ _MIRRORS = [
     "https://www.sololatino.net",
     "https://www.seriesmetro.net",
     "https://seriesmetro.net",
-    "https://tioplus.app",
 ]
 _TIMEOUT = 6
 _RENDER_SALT = "sololatino_render_shield_2026"
@@ -115,9 +114,13 @@ def _api_search(
                 headers=_json_headers(base + "/"),
                 timeout=_TIMEOUT,
             )
+            if r.status_code == 403:
+                return None  # el sitio nos bloquea: insistir con otro título solo pierde tiempo
             if r.status_code != 200:
                 continue
             items = r.json() or []
+        except requests.ConnectionError:
+            return None
         except Exception:
             continue
         urls: List[str] = []

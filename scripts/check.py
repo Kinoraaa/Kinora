@@ -147,7 +147,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--build", action="store_true", help="ejecuta también npm run build")
     ap.add_argument("--force", action="store_true", help="ignora la caché de 'sin cambios'")
+    ap.add_argument("--app", action="store_true", help="solo avisa si la app tiene proveedores viejos (lo usa deploy.sh)")
     args = ap.parse_args()
+    if args.app:
+        print("AVISO: la app de escritorio sigue con proveedores viejos; en tu PC: python desktop/publicar.py --proveedores, commit y despliega"
+              if providers_outdated() else "app de escritorio: proveedores al día")
+        return 0
 
     cache = load_cache()
     failed = False
