@@ -332,9 +332,12 @@ def head(
     ))
 
 
-def _post_once(url, data, headers, timeout, proxies, plain=False):
+def _post_once(url, data, headers, timeout, proxies, plain=False, allow_redirects=True):
     client = _curl()
-    kwargs = dict(data=data, headers=browser_headers(**(headers or {})), **_tls_options(url))
+    kwargs = dict(
+        data=data, headers=browser_headers(**(headers or {})),
+        **_tls_options(url, allow_redirects),
+    )
     if client is not None:
         return _curl_request(
             client, "POST", url, proxies=proxies, plain=plain, timeout=curl_timeout(timeout), **kwargs,
@@ -345,13 +348,19 @@ def _post_once(url, data, headers, timeout, proxies, plain=False):
     return requests.post(url, timeout=timeout, **kwargs)
 
 
-def post(url: str, *, data=None, headers=None, timeout=16):
+def post(url: str, *, data=None, headers=None, timeout=16, allow_redirects=True):
     """Provider POST: propagate failures instead of sending the same body twice."""
     check()
     pin = egress.pinned(url)
     initial = pin[1] if pin else None
     initial_plain = pin[2] if pin else False
-    response = _post_once(url, data, headers, timeout, initial, initial_plain)
+
+    def once(proxies, plain):
+        if allow_redirects:
+            return _post_once(url, data, headers, timeout, proxies, plain)
+        return _post_once(url, data, headers, timeout, proxies, plain, allow_redirects=False)
+
+    response = once(initial, initial_plain)
     if egress.enabled() and egress.blocked(response):
         via = pin[0] if pin else None
         via_plain = pin[2] if pin else None
@@ -360,7 +369,7 @@ def post(url: str, *, data=None, headers=None, timeout=16):
             if server in dead:
                 continue
             try:
-                candidate = _post_once(url, data, headers, timeout, proxies, use_plain)
+                candidate = once(proxies, use_plain)
             except Exception:  # noqa: BLE001 - proxy caído: siguiente proxy o el directo
                 if not use_plain:
                     dead.add(server)

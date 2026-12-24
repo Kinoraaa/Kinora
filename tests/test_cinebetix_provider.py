@@ -141,6 +141,20 @@ class CinebetixProviderTests(unittest.TestCase):
         self.assertEqual(result["candidates"], [])
         self.assertNotIn("test-cookie", str(result))
 
+    def test_browser_headers_avoid_the_waf_403(self):
+        headers = cinebetix._headers(COOKIE, json_body=True)
+        self.assertEqual(headers["Accept-Language"], "es-MX,es;q=0.9,en;q=0.8")
+        self.assertEqual(headers["Sec-Fetch-Dest"], "empty")
+        self.assertEqual(headers["Sec-Fetch-Mode"], "cors")
+        self.assertEqual(headers["Sec-Fetch-Site"], "same-origin")
+        self.assertEqual(headers["Cookie"], COOKIE)
+        internal = cinebetix._stream_headers(DIRECT, COOKIE)
+        self.assertEqual(internal["Sec-Fetch-Site"], "same-origin")
+        self.assertEqual(internal["Cookie"], COOKIE)
+        external = cinebetix._stream_headers("https://cdn.example/x.mp4", COOKIE)
+        self.assertNotIn("Cookie", external)
+        self.assertNotIn("Sec-Fetch-Site", external)
+
     def test_provider_is_registered_in_latino_chain(self):
         self.assertIn("cinebetix", registry.chain_for_lang("es-MX"))
         self.assertIn("cinebetix", registry.chain_for_lang("es"))

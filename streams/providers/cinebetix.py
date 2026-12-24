@@ -15,8 +15,13 @@ Flujo de resolucion (por TMDB id, como el resto de providers de Kinora):
   3) La fuente `isDirect` es un MP4 firmado; queda como ultimo recurso.
   4) Los headers del stream llevan la cookie solo si el host es cinebetix.com.
 
-Si falta la cookie, la rechaza (401) o bloquea al servidor (403), el provider devuelve un
-error claro sin tumbar la cadena. No usa WebView ni `bx_humano` (Full FHD).
+El borde de Cinebetix devuelve 403 HTML si faltan cabeceras `Sec-Fetch-*` de un XHR
+de navegador y 401 aunque `bx_web` sea valida si el cliente no tiene huella TLS de
+Chrome de escritorio o usa UA movil. Por eso usa `streams.http_client` (curl_cffi
+con UA Chrome de escritorio), igual que Epic TV y Bettix Full FHD. El provider no
+salta Turnstile: devuelve `cinebetix_cookie_expired` si falta o vencio la cookie, o
+`cinebetix_blocked` si el borde corta por IP. No usa WebView ni `bx_humano`
+(Full FHD).
 """
 from __future__ import annotations
 
@@ -27,17 +32,13 @@ from threading import BoundedSemaphore
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlsplit
 
-from streams import cancel, guarded_requests as requests
-from streams import epic_tv, tmdb_metadata
+from streams import cancel, epic_tv, http_client, tmdb_metadata
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.hls_local import _host_ok
 from streams.title_match import titles_for
 
 BASE = "https://cinebetix.com"
-_UA = (
-    "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-)
+_UA = http_client.UA
 _TIMEOUT = 12
 _RESOLVES = BoundedSemaphore(4)
 _MAX_JSON = 2_000_000
@@ -60,11 +61,18 @@ def _ok_host(value: Any) -> str:
 
 
 def _headers(cookie: str, *, json_body: bool = False) -> Dict[str, str]:
+    # El borde devuelve 403 HTML sin Sec-Fetch-* (cliente que no parece navegador)
+    # antes de mirar la cookie; con cabeceras de XHR real llega a la API y responde
+    # 401 HUMAN_VERIFICATION_REQUIRED si el pase bx_web vencio.
     headers = {
         "Accept": "application/json",
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8",
         "User-Agent": _UA,
         "Referer": BASE + "/",
         "Origin": BASE,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
     }
     if json_body:
         headers["Content-Type"] = "application/json; charset=utf-8"
@@ -79,41 +87,40 @@ def _request_json(
     target = url
     data = json.dumps(payload or {}).encode("utf-8") if payload is not None else None
     try:
-        with requests.Session() as session:
-            for _hop in range(4):
-                cancel.check()
-                if not _host_ok(target, catalog=True)[0]:
-                    return 0, None
-                response = session.request(
-                    method, target, headers=_headers(cookie, json_body=payload is not None),
-                    data=data, timeout=_TIMEOUT, stream=True, allow_redirects=False,
+        for _hop in range(4):
+            cancel.check()
+            if not _host_ok(target, catalog=True)[0]:
+                return 0, None
+            headers = _headers(cookie, json_body=payload is not None)
+            if method.upper() == "POST":
+                response = http_client.post(
+                    target, data=data, headers=headers, timeout=_TIMEOUT, allow_redirects=False,
                 )
+            else:
+                response = http_client.get(
+                    target, headers=headers, timeout=_TIMEOUT, allow_redirects=False,
+                )
+            try:
+                status = int(response.status_code)
+                if status in (301, 302, 303, 307, 308):
+                    nxt = urljoin(target, response.headers.get("Location") or "")
+                    if not nxt or nxt == target:
+                        return status, None
+                    target = nxt
+                    continue
+                if status != 200:
+                    return status, None
+                raw = response.content[:_MAX_JSON]
                 try:
-                    status = int(response.status_code)
-                    if status in (301, 302, 303, 307, 308):
-                        nxt = urljoin(target, response.headers.get("Location") or "")
-                        if not nxt or nxt == target:
-                            return status, None
-                        target = nxt
-                        continue
-                    if status != 200:
-                        return status, None
-                    body = bytearray()
-                    for chunk in response.iter_content(chunk_size=16384):
-                        cancel.check()
-                        body.extend(chunk)
-                        if len(body) >= _MAX_JSON:
-                            break
-                    try:
-                        return status, json.loads(bytes(body[:_MAX_JSON]).decode("utf-8", "replace"))
-                    except ValueError:
-                        return status, None
-                finally:
-                    response.close()
-            return 0, None
+                    return status, json.loads(raw.decode("utf-8", "replace"))
+                except ValueError:
+                    return status, None
+            finally:
+                response.close()
+        return 0, None
     except cancel.ChainCancelled:
         raise
-    except (OSError, requests.RequestException):
+    except Exception:  # noqa: BLE001 - red/TLS/respuesta rota: sin fuente
         return 0, None
 
 
@@ -171,10 +178,20 @@ def _is_hls(stream: Dict[str, Any], url: str) -> bool:
 
 
 def _stream_headers(url: str, cookie: str) -> Dict[str, str]:
-    headers = {"User-Agent": _UA, "Referer": BASE + "/"}
+    headers = {
+        "Accept": "*/*",
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8",
+        "User-Agent": _UA,
+        "Referer": BASE + "/",
+    }
     host = (urlsplit(url).hostname or "").lower()
-    if cookie and (host == "cinebetix.com" or host.endswith(".cinebetix.com")):
-        headers["Cookie"] = cookie
+    if host == "cinebetix.com" or host.endswith(".cinebetix.com"):
+        headers["Origin"] = BASE
+        headers["Sec-Fetch-Dest"] = "empty"
+        headers["Sec-Fetch-Mode"] = "cors"
+        headers["Sec-Fetch-Site"] = "same-origin"
+        if cookie:
+            headers["Cookie"] = cookie
     return headers
 
 
@@ -224,10 +241,12 @@ def _resolve(content_id: str, *, is_tv: bool, season: int = 1, episode: int = 1)
     try:
         status, data = _request_json("POST", BASE + "/api/vod/sources", payload, cookie)
         if status == 403:
-            # Su servidor web corta antes de mirar la cookie; con una mala contesta 401.
+            # 403 HTML del borde WAF (p. ej. IP marcada o cabeceras no-navegador).
             return empty_result("cinebetix", error="cinebetix_blocked", ref_url=BASE + "/")
         if status == 401:
-            print(f"[cinebetix] cookie bx_web rechazada (HTTP {status})", flush=True)
+            # 401 HUMAN_VERIFICATION_REQUIRED: el pase bx_web vencio; hay que pasar
+            # Turnstile en el navegador y guardar la cookie nueva.
+            print(f"[cinebetix] cookie bx_web rechazada o vencida (HTTP {status})", flush=True)
             return empty_result("cinebetix", error="cinebetix_cookie_expired", ref_url=BASE + "/")
         if status == 0:
             return empty_result("cinebetix", error="cinebetix_unavailable", ref_url=BASE + "/")

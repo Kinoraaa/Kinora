@@ -9,9 +9,12 @@ Mismo flujo que el plugin Epic+ TV de Kino:
                        al abrir el canal y se valida manifiesto + primer segmento.
 
 La API de canales exige la cookie `bx_web` que Cinebetix entrega tras su
-verificación Turnstile. Kinora la lee de `data/epic_cookie.txt` (o de
+verificación Turnstile, y además huella TLS/UA de Chrome de escritorio: por eso
+las peticiones usan `streams.http_client` (curl_cffi con UA Chrome de escritorio),
+no `requests` plano. Kinora lee la cookie de `data/epic_cookie.txt` (o de
 `KINORA_EPIC_COOKIE_FILE`, y como respaldo de `KINORA_EPIC_COOKIE`), aceptando
-el valor de `bx_web` o la cabecera Cookie completa. El archivo se recarga solo
+el valor de `bx_web` o la cabecera Cookie completa (p. ej. `bx_web=...;
+bx_humano=...`, que guarda `scripts/epic_cookie_sync.py`). El archivo se recarga solo
 al cambiar, sin reiniciar el servidor; si Cinebetix rechaza la cookie se marca
 como vencida y se avisa una vez en el log. Sin cookie el proveedor no aporta
 canales; la agenda sigue siendo pública pero se resuelve contra esos canales.
@@ -29,16 +32,13 @@ from threading import BoundedSemaphore
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urljoin, urlsplit
 
-from streams import cancel, guarded_requests as requests, tv_health
+from streams import cancel, http_client, tv_health
 from streams.hls_local import _host_ok
 
 BASE = "https://cinebetix.com"
 CHANNELS_PATH = "/api/channels"
 AGENDA_PATH = "/deportes/eventos.json"
-_UA = (
-    "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-)
+_UA = http_client.UA
 _TIMEOUT = 10
 _CATALOG_TTL = 300.0
 _CHANNELS_TTL = 30.0
@@ -254,7 +254,7 @@ def _load_events() -> Optional[List[Dict[str, Any]]]:
             return _agenda_state["events"]
     try:
         data = _api_json("GET", AGENDA_PATH)
-    except (OSError, requests.RequestException, cancel.ChainCancelled):
+    except (Exception, cancel.ChainCancelled):
         data = None
     events = data.get("eventos") if isinstance(data, dict) else None
     if not isinstance(events, list):
@@ -268,7 +268,7 @@ def _load_events() -> Optional[List[Dict[str, Any]]]:
 
 
 def _fetch(
-    session,
+    _session,
     url: str,
     *,
     headers: Optional[Dict[str, str]] = None,
@@ -279,16 +279,24 @@ def _fetch(
     redirects: int = 3,
     return_status: bool = False,
 ) -> Any:
-    """GET/POST con tope de saltos y validación anti-SSRF del host."""
+    """GET/POST con tope de saltos y validación anti-SSRF del host.
+
+    Usa `http_client` (curl_cffi + UA Chrome de escritorio) en lugar del
+    `session` recibido: el borde de Cinebetix rechaza requests plano con 401.
+    """
     status = 0
     for _hop in range(redirects + 1):
         cancel.check()
         if not _host_ok(url, catalog=True)[0]:
             return (0, b"") if return_status else b""
-        response = session.request(
-            method, url, headers=headers or {}, data=data,
-            timeout=timeout, stream=True, allow_redirects=False,
-        )
+        if method.upper() == "POST":
+            response = http_client.post(
+                url, data=data, headers=headers or {}, timeout=timeout, allow_redirects=False,
+            )
+        else:
+            response = http_client.get(
+                url, headers=headers or {}, timeout=timeout, allow_redirects=False,
+            )
         try:
             status = int(response.status_code)
             if status in (301, 302, 303, 307, 308):
@@ -299,13 +307,7 @@ def _fetch(
                 continue
             if status not in (200, 206):
                 return (status, b"") if return_status else b""
-            body = bytearray()
-            for chunk in response.iter_content(chunk_size=16384):
-                cancel.check()
-                body.extend(chunk)
-                if len(body) >= limit:
-                    break
-            result = bytes(body[:limit])
+            result = bytes(response.content[:limit])
             return (status, result) if return_status else result
         finally:
             response.close()
@@ -313,11 +315,18 @@ def _fetch(
 
 
 def _app_headers(*, json_body: bool = False) -> Dict[str, str]:
+    # El borde devuelve 403 HTML sin Sec-Fetch-* (cliente que no parece navegador)
+    # antes de mirar la cookie; con cabeceras de XHR real la API responde 401
+    # HUMAN_VERIFICATION_REQUIRED si el pase bx_web vencio.
     headers = {
         "Accept": "application/json",
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8",
         "User-Agent": _UA,
         "Referer": BASE + "/",
         "Origin": BASE,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
     }
     if json_body:
         headers["Content-Type"] = "application/json; charset=utf-8"
@@ -333,12 +342,11 @@ def _api_json_result(
     url = path if path.startswith("https://") else BASE + path
     payload = json.dumps(body or {}).encode("utf-8") if body is not None else None
     try:
-        with requests.Session() as session:
-            status, raw = _fetch(
-                session, url, headers=_app_headers(json_body=body is not None),
-                method=method, data=payload, return_status=True,
-            )
-    except (OSError, requests.RequestException, cancel.ChainCancelled):
+        status, raw = _fetch(
+            None, url, headers=_app_headers(json_body=body is not None),
+            method=method, data=payload, return_status=True,
+        )
+    except (Exception, cancel.ChainCancelled):
         return 0, None
     if not raw:
         return status, None
@@ -365,7 +373,7 @@ def _columns(ttl: float = _CHANNELS_TTL) -> List[Dict[str, Any]]:
     try:
         result = _api_json_result("POST", CHANNELS_PATH, {})
         status, data = result if isinstance(result, tuple) and len(result) == 2 else (0, None)
-    except (OSError, requests.RequestException, cancel.ChainCancelled):
+    except (Exception, cancel.ChainCancelled):
         status, data = 0, None
     payload = data.get("data") if isinstance(data, dict) else None
     columns = payload.get("liveColumnList") if isinstance(payload, dict) else None
@@ -375,7 +383,7 @@ def _columns(ttl: float = _CHANNELS_TTL) -> List[Dict[str, Any]]:
         _set_status("ok", f"{len(columns)} columnas", checked=True)
         return columns
     if status == 403:
-        # 403 lo da su servidor web antes de mirar la cookie: renovarla no sirve.
+        # 403 del borde WAF (IP marcada o cliente sin Sec-Fetch-*), no de la cookie.
         _set_status("unavailable", "HTTP 403: Cinebetix bloquea a este servidor, no es la cookie", checked=True)
     elif status == 401:
         _set_status("expired", f"HTTP {status}", checked=True)
@@ -431,7 +439,16 @@ def _stream_url(raw_url: Any) -> str:
 def _stream_headers(url: str) -> Dict[str, str]:
     if not url.startswith(BASE + "/"):
         return {}
-    headers = {"User-Agent": _UA, "Referer": BASE + "/"}
+    headers = {
+        "Accept": "*/*",
+        "Accept-Language": "es-MX,es;q=0.9,en;q=0.8",
+        "User-Agent": _UA,
+        "Referer": BASE + "/",
+        "Origin": BASE,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
+    }
     ck = cookie()
     if ck:
         headers["Cookie"] = ck
@@ -444,9 +461,8 @@ def _play(channel: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     headers = _stream_headers(url)
     try:
-        with requests.Session() as session:
-            winner = _playable(session, url, headers)
-    except (OSError, requests.RequestException, cancel.ChainCancelled):
+        winner = _playable(None, url, headers)
+    except (Exception, cancel.ChainCancelled):
         winner = ""
     if not winner:
         print(f"[epic-tv] canal sin señal: {urlsplit(url).hostname or '?'}", flush=True)
@@ -619,7 +635,7 @@ def resolve(slug: str) -> Optional[Dict[str, Any]]:
         if key.startswith("evt:"):
             return _resolve_event(key[4:])
         return _resolve_channel(key)
-    except (OSError, ValueError, requests.RequestException, cancel.ChainCancelled):
+    except (Exception, cancel.ChainCancelled):
         print(f"[epic-tv] {key} sin señal", flush=True)
         return None
     finally:

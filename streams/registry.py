@@ -72,6 +72,9 @@ def _es_chain() -> List[str]:
         "manual",
         # Cinebetix (misma sesión bx_web que Epic TV): VOD latino por TMDB.
         "cinebetix",
+        # Bettix Full FHD (catálogo propio de Cinebetix, ~42.000 títulos por TMDB).
+        # Sigue detrás de KINORA_BETTIXFULLHD_VOD_ENABLED hasta validarlo en vivo.
+        "bettixfullhd",
         # Fase 4: KingRed (Firebase anónimo) y HDFull (catálogo TMDB + hosters).
         "kingred",
         "hdfull",
@@ -314,6 +317,10 @@ def chain_for_lang(lang: str, *, is_anime: bool = False) -> List[str]:
             chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:] + ["monoschinos"]
         elif key == "fr":
             chain = ["franime"] + chain
+    # Bettix Full FHD sigue apagado hasta validarlo con una cookie bx_web fresca.
+    bfhd = (os.environ.get("KINORA_BETTIXFULLHD_VOD_ENABLED") or "0").strip().lower()
+    if bfhd in ("", "0", "false", "no", "off"):
+        chain = [p for p in chain if p != "bettixfullhd"]
     return chain
 
 
@@ -394,6 +401,8 @@ def _load_builtin() -> Dict[str, type]:
         "manual": "streams.providers.manual:ManualUploadsProvider",
         # Cinebetix VOD (cookie bx_web de Epic TV) para la cadena latina.
         "cinebetix": "streams.providers.cinebetix:CinebetixProvider",
+        # Bettix Full FHD: catálogo propio de Cinebetix por TMDB (MP4 firmado).
+        "bettixfullhd": "streams.providers.bettixfullhd:BettixFullHDProvider",
         # Fase 4: VOD nuevo por TMDB.
         "kingred": "streams.providers.kingred:KingRedProvider",
         "hdfull": "streams.providers.hdfull:HDFullProvider",
@@ -598,6 +607,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "okru",
         "manual",
         "cinebetix",
+        "bettixfullhd",
         "kingred",
         "hdfull",
         "retrotve",

@@ -152,6 +152,18 @@ class EpicTvTests(unittest.TestCase):
         with patch.dict("os.environ", {"KINORA_EPIC_COOKIE": "bx_web=abc\nX: y"}):
             self.assertEqual(epic_tv.cookie(), "")
 
+    def test_app_and_stream_headers_look_like_a_browser(self):
+        with patch.dict("os.environ", {"KINORA_EPIC_COOKIE": "bx_web=token"}):
+            headers = epic_tv._app_headers(json_body=True)
+            stream = epic_tv._stream_headers("https://cinebetix.com/live/espn3.m3u8")
+        for value in (headers, stream):
+            self.assertEqual(value["Accept-Language"], "es-MX,es;q=0.9,en;q=0.8")
+            self.assertEqual(value["Sec-Fetch-Dest"], "empty")
+            self.assertEqual(value["Sec-Fetch-Mode"], "cors")
+            self.assertEqual(value["Sec-Fetch-Site"], "same-origin")
+        self.assertEqual(headers["Cookie"], "bx_web=token")
+        self.assertEqual(stream["Cookie"], "bx_web=token")
+
     def test_resolve_channel_sends_cookie_only_to_cinebetix(self):
         with (
             patch.dict("os.environ", {"KINORA_EPIC_COOKIE": "bx_web=token"}),

@@ -1,0 +1,227 @@
+# Guía de plugins de xuper-plugin para Kinora
+
+Guía de trabajo para portar ideas y fuentes de los plugins de
+[`xuper-plugin`](https://github.com/xuper-plugin) a Kinora. Los repos son
+plugins de Kino escritos en JavaScript; Kinora usa Python, así que se porta la
+lógica del protocolo y se escribe código propio.
+
+## Reglas
+
+- Mantener Python 3.10 o superior. No agregar dependencias nuevas.
+- Respetar la validación de hosts de Kinora (`streams.hls_local._host_ok`).
+- No copiar código de repos sin licencia. Si el repo no tiene `LICENSE`, se
+  estudia la API y se escribe una implementación propia.
+- Los plugins con secretos sellados o vault cifrado no se portan sin las claves.
+- Excluir canales para adultos del catálogo general.
+- Actualizar `.env.example` cuando se agregue un interruptor nuevo.
+- Probar con `py -3 -m unittest tests.test_...` y revisar `git diff --check`.
+- No hacer commit ni push sin pedido explícito.
+
+## Fases
+
+### Fase 1 — TV en vivo (completada, dic-2026)
+
+Portar dos fuentes de TV en vivo a la sección TV de Kinora.
+
+- [x] **TV en Vivo** (`kino-plugin-tvenvivo`, Apache-2.0): 86 canales
+  (sin los 2 de adultos), catálogo fijo y resolución por `core.php` →
+  `stream.php` → manifiesto HLS. No requiere WebView.
+- [x] **CablevisionHD** (`kino-plugin-cablevisionhd`, Apache-2.0): 68 canales
+  desde la portada del sitio, con opciones de señal por canal. Resolución por
+  `SOURCES` → iframe → reproductor → HLS.
+
+Resultado: `streams/tvenvivo.py` y `streams/cablevisionhd.py` cableados en
+`server.py` (`/api/tv/play`, catálogo y `playable`). Interruptores:
+`KINORA_TVENVIVO_ENABLED` y `KINORA_CABLEVISION_ENABLED` (activos por defecto).
+
+Verificación en vivo: catálogo con 86 y 68 canales; Caracol y Telefe resolvieron
+manifiesto HLS y primer segmento válidos.
+
+Pendiente de comprobar en la app: abrir `/api/tv/catalog` y reproducir un
+canal de cada fuente desde el navegador (el proxy `/api/hls` no se probó aquí).
+
+### Fase 2 — Cinebetix VOD con la cookie de Epic TV (implementada; cookie vencida)
+
+Revisado `kino-plugin-moviebox` (Apache-2.0). El camino web actual ya **no usa
+`X-Bettix-Key`**: pide la cookie `bx_web` (la misma de Epic TV) más `Referer` y
+`Origin` de cinebetix.com. La API VOD es `api/vod/sources` y cada fuente
+`embedUrl` entrega `{streams:[{url,...}]}`; la fuente `isDirect` es MP4.
+
+- [x] `streams/providers/cinebetix.py`: resuelve películas y episodios por TMDB,
+  prefiere HLS, deja el MP4 directo como último recurso y no manda la cookie a
+  CDNs externos. Registrado en la cadena latina de `streams/registry.py`.
+- [x] Interruptor `KINORA_CINEBETIX_VOD_ENABLED` (activo por defecto). Sin
+  cookie devuelve `cinebetix_no_cookie`; con 401 devuelve
+  `cinebetix_cookie_expired`; con 403 del borde, `cinebetix_blocked`.
+- [x] **403 del borde y cabeceras de navegador** (dic-2026): Cinebetix responde
+  403 HTML a un cliente sin `Sec-Fetch-Dest`, `Sec-Fetch-Mode` y `Sec-Fetch-Site`;
+  con cabeceras de XHR de navegador la petición llega a la API y responde 401
+  `HUMAN_VERIFICATION_REQUIRED` si el pase `bx_web` venció (dura 24 h).
+  **TLS/UA (dic-2026):** con una `bx_web` válida, `requests` plano devuelve 401
+  y `curl_cffi` con UA Android/Edge también; sólo pasa `curl_cffi` con UA de
+  Chrome de escritorio (probadas 131/137/143/159). Por eso `cinebetix.py`,
+  `epic_tv.py` y `bettixfullhd.py` usan `streams.http_client` (curl_cffi,
+  `impersonate="chrome131"`, UA Chrome/137) y ya no `guarded_requests` con UA
+  Android. La puerta es Turnstile en `POST /api/humano/web`: no se salta desde
+  el servidor; hay que refrescar la cookie en Chrome.
+- [x] **Origen del contenido** (dic-2026): `cinebetix.com` y
+  `api-tv.cinebetix.com` comparten IP (148.113.203.221) y el frontend completo
+  se sirve sin Turnstile en `api-tv.cinebetix.com` (cualquier ruta desconocida,
+  p. ej. `/openapi.json`, devuelve el HTML de la app con sus JS).
+  - **Bettix Full FHD** (`/api/bfhd/*`): catálogo propio de ~42.000 títulos
+    (`home`, `list`, `search`, `title`, `by-tmdb`, `play`, `humano`), con
+    equivalencia TMDB (`by-tmdb?tmdbId=…&tipo=movie|tv`). `play` devuelve MP4
+    firmados (`qualities[].url` / `urlVps`) que redirigen al CDN propio; el
+    catálogo exige `bx_web` válido; reproducir exige además `bx_humano` (4 h),
+    que la misma verificación web entrega junto con `bx_web` (misma sesión de
+    Chrome). Si falta, `play` responde 403 `HUMANO_REQUERIDO`. Es el candidato
+    a provider VOD propio, aparte de `epic_tv`.
+  - **Shorts / dramabx** (`/api/dramabx/*`): catálogo `web.json`, `detail` y
+    `resolve` exigen una API key que solo inyecta el servidor; `stream.m3u8`
+    funciona con el token `btx_sec_*` del capítulo: 302 a
+    `v-mps.crazymaplestudios.com` (Cloudflare → Alibaba OSS), HLS MPEG-TS sin
+    cifrar (`206 video/mp2t`). No está indexado por TMDB; no encaja como
+    provider de películas/series sin una sección aparte.
+- [x] **Provider `bettixfullhd`** (dic-2026, apagado por defecto):
+  `streams/providers/bettixfullhd.py` resuelve por TMDB con
+  `/api/bfhd/by-tmdb` → `/api/bfhd/title` (series y `partes`) → `/api/bfhd/play`.
+  Las partes secundarias se piden solo si la principal no resuelve el capítulo y
+  se omiten si fallan; la concatenación de T1 solo usa entradas `season: 1`
+  (nunca mezcla la temporada 2).
+  Devuelve MP4 (`qualities[].url`/`urlVps`) con cabeceras de navegador y cookie
+  vía `stream_headers` (solo a hosts de Cinebetix). Interruptor
+  `KINORA_BETTIXFULLHD_VOD_ENABLED` (0 por defecto; fuera de la cadena hasta
+  ponerlo en 1). Pruebas unitarias con respuestas simuladas.
+- [x] **Cookie y sincronización automática** (dic-2026):
+  `scripts/epic_cookie_sync.py` abre Chrome con ventana real fuera de pantalla
+  (`--window-position=-32000,-32000`, nunca headless), perfil dedicado y CDP por
+  localhost; espera a que Turnstile de la portada se resuelva solo, extrae
+  `bx_web` (24 h) y `bx_humano` (4 h), valida con `curl_cffi` + UA Chrome de
+  escritorio y escribe la cabecera Cookie completa en `data/epic_cookie.txt`
+  sin imprimir valores. Si falta `bx_humano` o vence pronto, limpia los pases y
+  recarga para renovar ambos. Uso:
+  `py -3 scripts/epic_cookie_sync.py` (opciones `--timeout`, `--output`,
+  `--browser`, `--profile`, `--fresh-profile`). Programar cada 2 h (antes de las
+  4 h de `bx_humano`), p. ej. con Programador de tareas:
+  `schtasks /Create /SC HOURLY /MO 2 /TN "Kinora Epic Cookie" /TR "cmd /c cd /d C:\ruta\a\kinora-repo && py -3 scripts\epic_cookie_sync.py" /F`.
+- [x] **Verificación en vivo (dic-2026)**: con la cookie del helper, Epic TV
+  devolvió 7 columnas de canales; Cinebetix resolvió película 550 (HLS);
+  Bettix Full FHD resolvió película 550 y serie 1396 T1E1 (MP4, con
+  `bx_humano`). `probe_providers` dio `ok: true`. El flag
+  `KINORA_BETTIXFULLHD_VOD_ENABLED` sigue en 0 por defecto; ponerlo en 1 para
+  activarlo.
+- [ ] **VM / login**: `/api/auth/login` también está detrás de `bx_web`; la VM
+  Ubuntu sin GUI no puede iniciar sesión ni pasar Turnstile (Chrome headless se
+  queda en la puerta). El helper debe correr en el PC con Chrome y copiar
+  `data/epic_cookie.txt` a la VM si el servidor está allí (o usar una ruta
+  compartida con `KINORA_EPIC_COOKIE_FILE`).
+
+### Fase 3 — Deportes en vivo (Nuvio Sports implementado; falta prueba en la app)
+
+- [x] **Nuvio Sports** (`kino-plugin-nuvio-sports` v1.1.3, Apache-2.0):
+  `streams/nuvio_sports.py` consume el addon `https://nuviosports.xyz/<config base64url>`:
+  catálogos por categoría (`live`, `upcoming`, deportes, `networks`), paginación con
+  `/skip=N` y `/stream/tv/<ref>.json`. Ordena las copias por idioma y `score`; si un
+  canal se reabre en menos de 2 minutos, la copia servida queda mala 10 minutos y se
+  usa la siguiente. Interruptor `KINORA_NUVIO_SPORTS_ENABLED` y ajustes
+  `KINORA_NUVIO_SPORTS_LANGUAGES`, `..._SPORTS`, `..._TEAMS` y `..._TIMEZONE`.
+- [x] Verificación en vivo (dic-2026): los 16 catálogos responden (live 56,
+  upcoming 175, football 157, networks más de 300, etc.); un evento en vivo devolvió
+  7 copias y `resolve` validó el manifiesto con 200 y `#EXTM3U`. Antes de devolver
+  una copia se comprueba el manifiesto; si falla, pasa a la siguiente. Algunos
+  canales 24/7 no devolvieron copias en ese momento y el addon puede dar timeout:
+  se conserva la última copia del catálogo.
+- [x] **RBLive** y **AK47 Sports** sondeados: el sitio de RBLive y los hosts de datos
+  responden 200, pero RBLive usa protobuf con token y captura por WebView
+  (`kino.browser.capture`); AK47 Sports descifra `sports.txt` con una clave AES
+  sellada en el manifiesto (`secrets.aesKey`) y Firebase Remote Config. No se
+  integran en esta fase: requieren captura de navegador o la clave sellada.
+- [x] Canales 24/7 de Nuvio: el addon devolvió 0 copias en los 6 canales
+  probados (dic-2026). Quedan excluidos del catálogo por defecto con
+  `KINORA_NUVIO_SPORTS_NETWORKS_ENABLED=0`; al activarlos vuelven las 9 páginas
+  y los 878 canales. Sin ellos el catálogo baja a 433 canales en 13 categorías
+  y tarda ~1,8 s en frío.
+- [ ] Comprobar en la app: `/api/tv/catalog?language=es` muestra las categorías
+  «Nuvio Sports · …» y un evento se reproduce por `/api/tv/play`.
+- **Crexify** y **OleadaTV**: no integrar sin las claves selladas/vault.
+
+### Fase 4 — VOD nuevo (KingRed y HDFull implementados)
+
+- [x] **KingRed** (`kino-plugin-kingred` 0.4.0, sin licencia visible;
+  implementación propia): `streams/providers/kingred.py` pide un token anónimo
+  a Firebase Identity Toolkit y descarga `SourcesM/<tmdb>.json` o
+  `SourcesT/<tmdb>.json` de Firebase Storage. Limpia prefijos `token::`, ordena
+  por idioma (primero el pedido) y hosters directos, prueba las copias con los
+  resolutores de hosters y valida el manifiesto antes de devolver. Cadenas
+  `es`, `es-ES` y `sub`; interruptor `KINORA_KINGRED_VOD_ENABLED`.
+- [x] **HDFull** (`kino-plugin-hdfull`, sin licencia visible; implementación
+  propia): `streams/providers/hdfull.py` descarga `catalog.json` del release
+  (caché 6 h), parsea las cadenas de películas y series por TMDB y elige la
+  copia por idioma y hoster (Vidmoly, Streamtape, Mixdrop, Vidoza, Gamovideo).
+  Resuelve con `hosters` y un extractor propio de Vidmoly. Cadenas `es`,
+  `es-ES` y `sub`; interruptor `KINORA_HDFULL_VOD_ENABLED`.
+- [x] Verificación en vivo (dic-2026): KingRed película TMDB 550 y episodio
+  1396 1x2 devolvieron HLS con `validate_stream` OK; HDFull películas TMDB
+  1368337 y 550 devolvieron HLS válido, y las series 345397 1x1 y 1396 1x3
+  devolvieron HLS/MP4 (una copia muerta de 1396 1x2 cayó a `hdfull_no_source`).
+- [ ] Comprobar en la app que ambos providers se eligen en la cadena y
+  reproducen desde el player.
+
+### Fase 4b — RetroTVE y hosters nuevos (implementado, dic-2026)
+
+- [x] **RetroTVE** (`retrotve.com`, tema DooPlay/WordPress, sin licencia
+  visible; implementación propia): `streams/providers/retrotve.py` busca la
+  ficha por TMDB (`/serie/{slug}/` o `/pelicula/{slug}/`), encuentra el
+  episodio en `/seriestv/{slug}-{s}x{e}/`, recorre los `trembed` (incluidos los
+  iframes escapados) y valida cada hoster con el Referer de su embed. Cadena
+  latina, interruptor `KINORA_RETROTVE_VOD_ENABLED`.
+- [x] **SendVid** y **YourUpload**: nuevos resolutores en
+  `streams/providers/hosters.py`. SendVid lee `og:video`/`video_source` y
+  devuelve el MP4 firmado. YourUpload lee `og:video`/`file` (`vidcache.net:8161`)
+  y sigue el redirect a `sNNN.vidcache.net:8166`; ambos hosts y puertos
+  8161/8166 (solo `vidcache.net`) están permitidos en `streams/hls_local.py`.
+- [x] Verificación en vivo (dic-2026): **Daria (TMDB 2131) 1x1** resolvió por
+  YourUpload (MP4 validado) y **1x2** por SendVid; la cadena `_try_one_provider`
+  devolvió `validated=True` y el MP4 volvió a validar OK. StreamWish con
+  `audinifer.com` (JSON de SoloLatino) ya estaba en `STREAMWISH_MIRRORS` y
+  resolvió HLS válido.
+- [ ] **VidHide / VidHigh**: el reproductor ahora vive en `vidhigh-stream.com`
+  con API `/api/stream` y `/api/stream/tracking` cifrada (AES); el scraper no
+  obtiene el MP4 directo. Pendiente descifrar el flujo.
+- [ ] **Gnula / Powwideo** (JSON): solo exponen DASH (`manifest.mpd`); Kinora
+  reproduce HLS/MP4, así que no se integran. **MovieMaster** usa API cifrada
+  (`money-player`, `api-encrypted`); pendiente.
+- [x] **Reproducción E2E de Daria (dic-2026)**: `bootstrap` → `/api/stream` →
+  `/api/hls` con cabeceras de navegador y cookie. RetroTVE 1x1 y 1x2 devolvieron
+  MP4 completo de YourUpload (~98 MB y ~95 MB), con `206 video/mp4`, `ftyp` y
+  seek por Range. La cadena normal con `videoapi` siguió master → media →
+  segmento MPEG-TS (`206`, sync `0x47`).
+- [x] **Placeholders de hosters**: SendVid devuelve un MP4 genérico de 5 s y
+  ~36 KB ("This video is temporarily unavailable") cuando la copia no existe;
+  YourUpload devuelve `/embed/novideo.mp4` en Daria 1x3–1x6. RetroTVE descarta
+  ambos y, si no hay copia real, Kinora cae a otro provider (p. ej. `videoapi`).
+
+### Fase 5 — Referencias y extras
+
+- **Kino Resolver**: revisar resolutores de hosters que falten en Kinora.
+- **PalacioHD** / **PluvioHD** / **CNCVerse**: puentes Stremio; evaluar solo
+  si falta alguna fuente concreta.
+- **TVall**: ya usa ZicoTV, que Kinora tiene; sirve como idea de catálogo
+  dinámico con recetas.
+
+## Descartados o duplicados
+
+- **SuperTV**: sonda de Kinora (`tools/supertv_probe.py`) vio solo 1 de 41
+  cuentas viva. No integrar.
+- **Eclipsia, Multicine, MoviePlus, PelisPedia, SeriesFlix, CuevaPro, etc.**:
+  se solapan con providers existentes.
+- **MegaVideo**: aún en preparación.
+- **Contenido adulto** (`mubis`, `redtube`, `hentaimama`, `adultvideo`): fuera
+  del catálogo general.
+
+## Verificación por fase
+
+1. Pruebas unitarias del módulo nuevo y del cableado en `server.py`.
+2. Prueba en vivo de catálogo y de al menos un canal por fuente.
+3. `py -3 -m compileall -q streams server.py tests/...`
+4. `git diff --check` sin errores.
