@@ -295,6 +295,10 @@ def _host_family(url: str) -> str:
         return "streamwish"
     if any(h.endswith(m) or h == m for m in VIDHIDE_MIRRORS):
         return "vidhide"
+    if h == "sendvid.com" or h.endswith(".sendvid.com"):
+        return "sendvid"
+    if h == "yourupload.com" or h.endswith(".yourupload.com"):
+        return "yourupload"
     if any(h == domain or h.endswith("." + domain) for domain in VOE_ALIASES) or "voe" in h:
         return "voe"
     if any(h.endswith(m) or h == m for m in FILEMOON_MIRRORS) or any(
@@ -1405,6 +1409,73 @@ def resolve_vimeos(url: str, referer: str = "https://videoapi.la/") -> List[str]
     return resolve_vimeos_source(url, referer)[0]
 
 
+def resolve_sendvid(url: str, referer: str = "https://sendvid.com/") -> List[str]:
+    """SendVid: el embed publica el MP4 firmado en `<source>` y `video_source`."""
+    page, inline = _split_referer(url)
+    code_match = re.search(r"/embed/([A-Za-z0-9]+)", page)
+    code = code_match.group(1) if code_match else None
+    target = f"https://sendvid.com/embed/{code}" if code else page
+    try:
+        html = _get(target, inline or referer or "https://sendvid.com/")
+    except Exception:
+        return []
+    if not html:
+        return []
+    streams: List[str] = []
+    patterns = (
+        r'<source[^>]+src=["\']([^"\']+)["\']',
+        r'<meta[^>]+property=["\']og:video(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:video',
+        r'video_source\s*=\s*["\']([^"\']+)["\']',
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, html, re.I):
+            candidate = unescape(match.group(1)).replace("\\/", "/").strip()
+            if candidate.startswith("//"):
+                candidate = "https:" + candidate
+            low = candidate.lower()
+            if not candidate.startswith("http"):
+                continue
+            if ".mp4" not in low and ".m3u8" not in low:
+                continue
+            if candidate not in streams:
+                streams.append(candidate)
+    return streams
+
+
+def resolve_yourupload(url: str, referer: str = "https://www.yourupload.com/") -> List[str]:
+    """YourUpload: el embed trae `og:video` y `jwplayerOptions.file` (vidcache)."""
+    page, inline = _split_referer(url)
+    try:
+        html = _get(page, inline or referer)
+    except Exception:
+        return []
+    if not html:
+        return []
+    streams: List[str] = []
+    patterns = (
+        r'<meta[^>]+property=["\']og:video(?::secure_url)?["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:video',
+        r'\bfile\s*:\s*["\']([^"\']+)["\']',
+        r'<source[^>]+src=["\']([^"\']+)["\']',
+    )
+    for pattern in patterns:
+        for match in re.finditer(pattern, html, re.I):
+            candidate = unescape(match.group(1)).replace("\\/", "/").strip()
+            if candidate.startswith("//"):
+                candidate = "https:" + candidate
+            low = candidate.lower()
+            if not candidate.startswith("http"):
+                continue
+            if "novideo.mp4" in low:
+                continue
+            if ".mp4" not in low and ".m3u8" not in low and "vidcache.net" not in low:
+                continue
+            if candidate not in streams:
+                streams.append(candidate)
+    return streams
+
+
 def resolve_hoster_url(
     url: str, referer: str = "https://embed69.org/"
 
@@ -1432,6 +1503,10 @@ def resolve_hoster_url(
         return resolve_streamwish(url, referer)
     if family == "vidhide":
         return resolve_vidhide(url, referer)
+    if family == "sendvid":
+        return resolve_sendvid(url, referer)
+    if family == "yourupload":
+        return resolve_yourupload(url, referer)
     if family == "voe":
         return resolve_voe(url, referer)
     if family == "filemoon":

@@ -96,6 +96,8 @@ def _es_chain() -> List[str]:
         "n1mwq",
         "sololatino",
         "pelisserieshoy",
+        # RetroTVE: catálogo retro (series y películas) con SendVid/YourUpload.
+        "retrotve",
         # videovoe.com: índice de VOE (resuelve el embed, el CDN va atado a la IP).
         "videovoe",
         # fastream.to: archivo de episodios doblados (HLS propio, sin navegador).
@@ -395,6 +397,7 @@ def _load_builtin() -> Dict[str, type]:
         # Fase 4: VOD nuevo por TMDB.
         "kingred": "streams.providers.kingred:KingRedProvider",
         "hdfull": "streams.providers.hdfull:HDFullProvider",
+        "retrotve": "streams.providers.retrotve:RetroTVEProvider",
     }
     out: Dict[str, type] = {}
     for name, path in mapping.items():
@@ -506,6 +509,7 @@ def normalize_source(source: str) -> str:
         "asiaflix": "asiaflix", "asiaflix.in": "asiaflix",
         "vidmoly": "vidmoly",
         "okru": "okru", "ok.ru": "okru", "ok": "okru",
+        "retrotve": "retrotve", "retro": "retrotve", "retrotve.com": "retrotve",
     }
     if s in aliases:
         return aliases[s]
@@ -592,6 +596,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "cinebetix",
         "kingred",
         "hdfull",
+        "retrotve",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
         # y pisa un resultado bueno del id anterior.

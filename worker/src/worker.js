@@ -23,6 +23,8 @@ const HOST_SUFFIXES = [
   "videoapi.la",
   "unlimplay.com",
   "morencius.com",
+  "sendvid.com",
+  "vidcache.net",
   "fastream.to",
   "voe.sx",
   "embedwish.com",

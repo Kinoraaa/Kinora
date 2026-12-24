@@ -146,6 +146,8 @@ _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
     ("vimeus.com", "https://vimeus.com/"),
     ("videoapi.la", "https://videoapi.la/"),
     ("mxcontent.net", "https://mxdrop.click/"),
+    ("sendvid.com", "https://sendvid.com/"),
+    ("vidcache.net", "https://www.yourupload.com/"),
     ("mxdrop", "https://mxdrop.click/"),
     ("mixdrop", "https://mixdrop.ag/"),
     # Uqload (FR): con el Referer del portal que lo embebe sirve publicidad.
@@ -205,6 +207,9 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "filemoon",
     "mp4upload.com",
     "mp4upload",
+    # SendVid y YourUpload (RetroTVE y catálogos retro).
+    "sendvid.com",
+    "vidcache.net",
     "fastream.to",
     "fastream",
     "voe.sx",
@@ -425,8 +430,13 @@ def _host_ok(url: str, *, catalog: bool = False, signed: bool = False) -> Tuple[
         if not host or p.username or p.password:
             return False, "sin_host"
         # mp4upload y algunos CDN usan puertos altos (183, 2083, …)
+        # YourUpload usa vidcache.net:8161 y redirige a sNNN.vidcache.net:8166.
         if p.port not in (None, 443, 80, 183, 8080, 8443, 2083, 2087, 2096):
-            return False, "puerto_no_permitido"
+            if not (
+                p.port in (8161, 8166)
+                and (host == "vidcache.net" or host.endswith(".vidcache.net"))
+            ):
+                return False, "puerto_no_permitido"
         if not catalog and not signed and not _host_allowed(host):
             return False, "host_not_allowed"
         for info in socket.getaddrinfo(host, p.port or (443 if secure else 80), type=socket.SOCK_STREAM):
