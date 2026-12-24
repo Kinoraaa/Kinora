@@ -39,7 +39,9 @@ _PUBLIC_FILES = frozenset({
     "/llms.txt", "/robots.txt", "/security.txt", "/.well-known/security.txt", "/sitemap.xml",
 })
 _PUBLIC_ASSET_TYPES = frozenset({".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".woff", ".woff2", ".mp3"})
-_STATIC_PREFIXES = frozenset({"api", "assets", "achievements", "auth", "ws", "og"})
+_STATIC_PREFIXES = frozenset({"api", "assets", "achievements", "auth", "ws", "og", "motor"})
+# Proveedores firmados para la app de escritorio (python desktop/publicar.py --proveedores).
+_APP_ENGINE_FILE = re.compile(r"/motor/proveedores(?:\.json|-\d{14}\.zip)")
 # Algunos entornos exportan PORT=0 (puerto aleatorio) y el servidor quedaria
 # inalcanzable: solo se respeta un puerto explicito y valido.
 _port = os.environ.get("PORT", "")
@@ -112,7 +114,7 @@ def _request_url(raw_path):
 
 
 def _is_public_asset(path):
-    return path in _PUBLIC_FILES or (
+    return path in _PUBLIC_FILES or bool(_APP_ENGINE_FILE.fullmatch(path)) or (
         path.startswith(("/assets/", "/achievements/"))
         and Path(path).suffix.lower() in _PUBLIC_ASSET_TYPES
         and all(part and not part.startswith(".") for part in path.split("/")[1:])
@@ -3026,6 +3028,8 @@ class Handler(SimpleHTTPRequestHandler):
         if (getattr(self, "_access_denied", False)
                 or (path in _PUBLIC_FILES and path.endswith(".html") and path != "/auth/desktop.html")):
             self.send_header("Cache-Control", "private, no-store")
+        elif path == "/motor/proveedores.json":
+            self.send_header("Cache-Control", "no-store")
         if path in _MEDIA_START_PATHS or path in _MEDIA_PROXY_PATHS or path in (_MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW, "/api/subs/download"):
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
             self.send_header("Vary", "Origin")

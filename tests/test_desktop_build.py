@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import importlib.util
 import json
 import re
@@ -10,6 +11,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
+import server
 from streams import registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +47,32 @@ class DesktopBuildTests(unittest.TestCase):
         data = json.loads(envelope["datos"])
         self.assertEqual({"version", "archivo", "bytes", "sha256", "notas"}, set(data))
         self.assertEqual((data["version"], data["archivo"], data["bytes"]), ("9.9.9", "Kinora-9.9.9.exe", "6"))
+
+    def test_providers_can_never_pass_as_a_program(self):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        with tempfile.TemporaryDirectory() as temp:
+            pack = Path(temp) / "proveedores-20260102030405.zip"
+            pack.write_bytes(b"kinora")
+            envelope = json.loads(publish.providers_manifest(key, pack, "20260102030405", "abc"))
+        key.public_key().verify(base64.b64decode(envelope["firma"]), envelope["datos"].encode(),
+                                padding.PKCS1v15(), hashes.SHA256())
+        data = json.loads(envelope["datos"])
+        self.assertEqual({"tipo", "numero", "python", "fuentes", "archivo", "bytes", "sha256"}, set(data))
+        self.assertEqual(data["tipo"], "proveedores")
+
+    def test_published_providers_match_their_signature(self):
+        envelope = json.loads((publish.PROVIDERS / "proveedores.json").read_text(encoding="utf-8"))
+        data = json.loads(envelope["datos"])
+        numbers = {name: int.from_bytes(base64.b64decode(value), "big")
+                   for name, value in re.findall(r"<(Modulus|Exponent)>([^<]+)<", publish.PUBLIC.read_text())}
+        rsa.RSAPublicNumbers(numbers["Exponent"], numbers["Modulus"]).public_key().verify(
+            base64.b64decode(envelope["firma"]), envelope["datos"].encode(), padding.PKCS1v15(), hashes.SHA256())
+        self.assertEqual({"proveedores.json", data["archivo"]}, {f.name for f in publish.PROVIDERS.iterdir()})
+        self.assertEqual(data["sha256"], hashlib.sha256((publish.PROVIDERS / data["archivo"]).read_bytes()).hexdigest())
+        for name in ("proveedores.json", data["archivo"]):
+            self.assertTrue(server._is_public_asset(f"/motor/{name}"))
+        for path in ("/motor/", "/motor/clave.pem", "/motor/../.env", "/motor/proveedores-1.zip", "/motor/x/proveedores.json"):
+            self.assertFalse(server._is_public_asset(path))
 
     def test_private_key_stays_out_of_the_repository(self):
         self.assertFalse(publish.KEY.is_relative_to(ROOT))

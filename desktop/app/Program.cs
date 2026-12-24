@@ -66,7 +66,7 @@ namespace Kinora
             updater.CleanUp();
             bool restart;
             using (var engine = new Engine(Path.Combine(data, "motor")))
-            using (var window = new MainWindow(home, data, engine, updater))
+            using (var window = new MainWindow(home, data, engine, updater, new Providers(home, data)))
             {
                 Directory.CreateDirectory(Path.Combine(data, "motor"));
                 var parts = Parts.Unpack(data);

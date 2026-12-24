@@ -400,18 +400,22 @@ def _load_builtin() -> Dict[str, type]:
         "retrotve": "streams.providers.retrotve:RetroTVEProvider",
     }
     out: Dict[str, type] = {}
+    SKIPPED.clear()
     for name, path in mapping.items():
         mod_name, cls_name = path.split(":")
         try:
             mod = __import__(mod_name, fromlist=[cls_name])
             out[name] = getattr(mod, cls_name)
         except Exception as exc:  # noqa: BLE001
+            SKIPPED.append(name)
             print(f"[providers] SKIP {name}: {type(exc).__name__}: {exc}", flush=True)
     print(f"[providers] loaded={list(out.keys())}", flush=True)
     return out
 
 
 _BUILTIN: Optional[Dict[str, type]] = None
+# Los que no cargaron: la app de escritorio no acepta un paquete con alguno (engine --probar).
+SKIPPED: List[str] = []
 _builtin_lock = threading.Lock()
 _instances: Dict[str, Any] = {}
 

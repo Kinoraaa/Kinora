@@ -131,6 +131,18 @@ def run_build():
     return proc.returncode == 0, "build", (proc.stdout or "") + (proc.stderr or "")
 
 
+def providers_outdated():
+    """¿Cambió algo del motor desde el último paquete de proveedores? Solo avisa, no falla."""
+    try:
+        sys.path.insert(0, str(ROOT / "desktop"))
+        import build
+        import publicar
+
+        return build.engine_sources() != publicar.published_sources()
+    except Exception:  # noqa: BLE001 - sin git o sin cryptography no hay nada que avisar
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--build", action="store_true", help="ejecuta también npm run build")
@@ -186,6 +198,9 @@ def main():
                 failed = True
                 print("FALLO build")
                 print(tail(out))
+
+    if providers_outdated():
+        print("! La app de escritorio tiene proveedores viejos: python desktop/publicar.py --proveedores")
 
     save_cache(cache)
     return 1 if failed else 0

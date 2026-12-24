@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
 
@@ -86,6 +87,19 @@ def copy(source: Path, target: Path):
     shutil.copy2(source, target)
 
 
+def engine_sources() -> str:
+    """Huella de lo que lleva el motor: si cambia, a la app le faltan proveedores nuevos."""
+    total = hashlib.sha256()
+    for file in ["engine/kinora_engine.py", *engine_modules(), *(f"data/{name}" for name in DATA_FILES)]:
+        total.update(file.encode() + b"\0" + (ROOT / file).read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return total.hexdigest()
+
+
+def stamp() -> str:
+    """Número del paquete de proveedores: la fecha, así el más nuevo siempre es mayor."""
+    return datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+
+
 def build_engine(target: Path):
     copy(ROOT / "engine/kinora_engine.py", target / "engine/kinora_engine.py")
     modules = engine_modules()
@@ -139,6 +153,10 @@ def pack(folder: Path, target: Path) -> str:
     return hashlib.sha256(target.read_bytes()).hexdigest()[:16]
 
 
+def python_tag() -> str:
+    return f"{sys.version_info[0]}.{sys.version_info[1]}"
+
+
 def version() -> str:
     return (HERE / "version.txt").read_text(encoding="utf-8").strip()
 
@@ -147,8 +165,8 @@ def compile_app(exe: Path, parts: Path, number: str, *, testing=False):
     public_key = HERE / "clave-publica.xml"
     if not public_key.exists():
         sys.exit("Falta desktop/clave-publica.xml: créala con  python desktop/publicar.py --crear-clave")
-    stamp = parts / "Version.cs"
-    stamp.write_text("using System.Reflection;\n" + "".join(
+    source = parts / "Version.cs"
+    source.write_text("using System.Reflection;\n" + "".join(
         f'[assembly: {name}("{number}")]\n'
         for name in ("AssemblyVersion", "AssemblyFileVersion", "AssemblyInformationalVersion")), encoding="utf-8")
     command = [
@@ -156,12 +174,13 @@ def compile_app(exe: Path, parts: Path, number: str, *, testing=False):
         f"/out:{exe}", f"/win32icon:{HERE / 'assets/icon.ico'}", f"/win32manifest:{HERE / 'app/app.manifest'}",
         f"/resource:{HERE / 'assets/icon.png'},logo.png", f"/resource:{HERE / 'app/bridge.js'},bridge.js",
         f"/resource:{parts / 'partes.zip'},partes.zip", f"/resource:{parts / 'partes.id'},partes.id",
+        f"/resource:{parts / 'proveedores.id'},proveedores.id",
         f"/resource:{public_key},clave-publica.xml", "/reference:System.Net.Http.dll",
         *[f"/reference:{HERE / 'webview2' / name}" for name in LIBRARIES],
         *[f"/resource:{HERE / 'webview2' / name},{name}" for name in LIBRARIES],
         "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll",
         "/reference:System.Web.Extensions.dll", *(["/define:PRUEBA"] if testing else []),
-        *sorted(map(str, (HERE / "app").glob("*.cs"))), stamp,
+        *sorted(map(str, (HERE / "app").glob("*.cs"))), source,
     ]
     done = subprocess.run([str(part) for part in command], capture_output=True)
     if done.returncode:
@@ -173,6 +192,8 @@ def build(targets):
     with tempfile.TemporaryDirectory() as temp:
         parts = Path(temp)
         folder = parts / "motor"
+        # Con qué proveedores sale: la app solo baja los que sean más nuevos y del mismo Python.
+        (parts / "proveedores.id").write_text(f"{stamp()} {python_tag()}", encoding="ascii")
         modules = build_engine(folder)
         copy(HERE / "webview2/WebView2Loader.dll", folder / "WebView2Loader.dll")
         copy(HERE / "webview2/LICENSE.txt", folder / "WebView2-LICENSE.txt")

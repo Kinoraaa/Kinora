@@ -26,6 +26,8 @@ namespace Kinora
         private readonly string home, dataPath;
         private readonly Engine engine;
         private readonly Updater updater;
+        private readonly Providers providers;
+        private string partsFolder, newProviders;
         private readonly Timer updateTimer = new Timer { Interval = 8000 };
         private string announced;
         private readonly WebView2 web = new WebView2();
@@ -43,13 +45,15 @@ namespace Kinora
         public bool RestartWanted { get; private set; }
         public bool ShuttingDown { get; private set; }
 
-        public MainWindow(string home, string dataPath, Engine engine, Updater updater)
+        public MainWindow(string home, string dataPath, Engine engine, Updater updater, Providers providers)
         {
             this.updater = updater;
+            this.providers = providers;
             updateTimer.Tick += async delegate
             {
                 // La primera al poco de abrir; después, cada cuatro horas.
                 updateTimer.Interval = 4 * 60 * 60 * 1000;
+                LookForProviders();
                 if (await updater.Check() == UpdateResult.Ready) AnnounceUpdate();
             };
             updateTimer.Start();
@@ -91,7 +95,8 @@ namespace Kinora
             {
                 string folder = await parts;
                 if (IsDisposed) return;
-                var engineReady = engine.Start(folder);
+                var engineReady = engine.Start(folder, providers.Current(folder));
+                partsFolder = folder;
                 CoreWebView2Environment.SetLoaderDllFolderPath(folder);
                 // WebRtcHideLocalIpsWithMdns abre un puerto y Windows mostraría su alerta de firewall;
                 // LocalNetworkAccessChecks impediría que la web hable con el motor de este equipo.
@@ -162,6 +167,7 @@ namespace Kinora
                 else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) ShowFailure();
             };
             core.HistoryChanged += delegate { InvalidateBar(); };
+            core.SourceChanged += delegate { UseNewProviders(); };
             core.ContainsFullScreenElementChanged += delegate { FullScreen(core.ContainsFullScreenElement); };
             core.PermissionRequested += (_, e) =>
             {
@@ -324,10 +330,30 @@ namespace Kinora
             toast.Show(this);
         }
 
+        private async void LookForProviders()
+        {
+            if (partsFolder == null) return;
+            newProviders = await providers.Check(partsFolder) ?? newProviders;
+            UseNewProviders();
+        }
+
+        /// <summary>Pone los proveedores recién bajados, pero no a mitad de una película: espera a que salga.</summary>
+        private async void UseNewProviders()
+        {
+            if (newProviders == null || IsDisposed || web.CoreWebView2 == null) return;
+            Uri page;
+            if (Uri.TryCreate(web.CoreWebView2.Source, UriKind.Absolute, out page)
+                && (page.AbsolutePath.EndsWith("/watch") || page.AbsolutePath.StartsWith("/sala/"))) return;
+            string folder = newProviders;
+            newProviders = null;
+            await engine.Swap(folder);
+        }
+
         private void RestartToUpdate() { RestartWanted = true; Close(); }
 
         private async void LookForUpdates()
         {
+            LookForProviders();
             var result = await updater.Check();
             if (IsDisposed) return;
             if (result == UpdateResult.Ready)

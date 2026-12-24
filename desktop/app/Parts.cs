@@ -32,9 +32,7 @@ namespace Kinora
         {
             return Task.Run(() =>
             {
-                string version;
-                using (var reader = new StreamReader(Open("partes.id"))) version = reader.ReadToEnd();
-                string home = Path.Combine(data, "partes"), ready = Path.Combine(home, version);
+                string version = Text("partes.id"), home = Path.Combine(data, "partes"), ready = Path.Combine(home, version);
                 if (!Directory.Exists(ready))
                 {
                     // Primero a una carpeta provisional: si se corta a mitad, no queda una versión incompleta.
@@ -50,6 +48,11 @@ namespace Kinora
                 }
                 return ready;
             });
+        }
+
+        public static string Text(string name)
+        {
+            using (var reader = new StreamReader(Open(name))) return reader.ReadToEnd();
         }
 
         private static Stream Open(string name) { return Assembly.GetExecutingAssembly().GetManifestResourceStream(name); }

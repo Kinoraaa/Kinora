@@ -236,12 +236,35 @@ def exit_with_parent():
     os._exit(0)
 
 
+def probe() -> int:
+    """¿Sirve esta copia? Carga todos los módulos y proveedores, sin conectarse a ningún sitio."""
+    import importlib
+    import pkgutil
+
+    broken = []
+    package = importlib.import_module("streams")
+    for module in pkgutil.walk_packages(package.__path__, "streams.", onerror=broken.append):
+        try:
+            importlib.import_module(module.name)
+        except Exception as exc:  # noqa: BLE001
+            broken.append(f"{module.name} ({type(exc).__name__}: {exc})")
+    from streams import registry
+
+    names = list(registry._builtin())
+    broken += registry.SKIPPED + [name for name in names if registry.get_provider(name) is None]
+    print(f"[engine] proveedores: {len(names)} bien" if not broken else "[engine] fallan: " + ", ".join(broken), flush=True)
+    return 1 if broken or not names else 0
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT") or DEFAULT_PORT))
     parser.add_argument("--dev", action="store_true", help="acepta también la web en localhost")
     parser.add_argument("--with-parent", action="store_true", help="termina cuando se cierra la entrada")
+    parser.add_argument("--probar", action="store_true", help="comprueba que todo carga y termina")
     args = parser.parse_args()
+    if args.probar:
+        sys.exit(probe())
     if args.with_parent:
         threading.Thread(target=exit_with_parent, daemon=True).start()
     # El secreto llega por el entorno: en los argumentos lo vería cualquier programa.
