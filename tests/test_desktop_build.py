@@ -61,18 +61,38 @@ class DesktopBuildTests(unittest.TestCase):
         self.assertEqual(data["tipo"], "proveedores")
 
     def test_published_providers_match_their_signature(self):
-        envelope = json.loads((publish.PROVIDERS / "proveedores.json").read_text(encoding="utf-8"))
-        data = json.loads(envelope["datos"])
         numbers = {name: int.from_bytes(base64.b64decode(value), "big")
                    for name, value in re.findall(r"<(Modulus|Exponent)>([^<]+)<", publish.PUBLIC.read_text())}
-        rsa.RSAPublicNumbers(numbers["Exponent"], numbers["Modulus"]).public_key().verify(
-            base64.b64decode(envelope["firma"]), envelope["datos"].encode(), padding.PKCS1v15(), hashes.SHA256())
-        self.assertEqual({"proveedores.json", data["archivo"]}, {f.name for f in publish.PROVIDERS.iterdir()})
-        self.assertEqual(data["sha256"], hashlib.sha256((publish.PROVIDERS / data["archivo"]).read_bytes()).hexdigest())
-        for name in ("proveedores.json", data["archivo"]):
+        key = rsa.RSAPublicNumbers(numbers["Exponent"], numbers["Modulus"]).public_key()
+        published = set()
+        for sheet in publish.PROVIDERS.glob("*.json"):
+            envelope = json.loads(sheet.read_text(encoding="utf-8"))
+            key.verify(base64.b64decode(envelope["firma"]), envelope["datos"].encode(), padding.PKCS1v15(), hashes.SHA256())
+            data = json.loads(envelope["datos"])
+            self.assertEqual(sheet.stem, data["tipo"])
+            self.assertEqual(data["archivo"], f"{data['tipo']}-{data['numero']}.zip")
+            self.assertEqual(data["sha256"], hashlib.sha256((publish.PROVIDERS / data["archivo"]).read_bytes()).hexdigest())
+            published |= {sheet.name, data["archivo"]}
+        self.assertIn("proveedores.json", published)
+        self.assertEqual(published, {f.name for f in publish.PROVIDERS.iterdir()})
+        for name in published:
             self.assertTrue(server._is_public_asset(f"/motor/{name}"))
         for path in ("/motor/", "/motor/clave.pem", "/motor/../.env", "/motor/proveedores-1.zip", "/motor/x/proveedores.json"):
             self.assertFalse(server._is_public_asset(path))
+
+    def test_tv_files_are_signed_and_cannot_be_confused_with_the_pc_ones(self):
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        with tempfile.TemporaryDirectory() as temp:
+            file = Path(temp) / "x"
+            file.write_bytes(b"kinora")
+            app = json.loads(json.loads(publish.tv_manifest(key, file, "1.2.3", ""))["datos"])
+            pack = json.loads(json.loads(publish.providers_manifest(
+                key, file, "20260102030405", "abc", kind="proveedores-tv", python="3.11"))["datos"])
+        self.assertEqual((app["tipo"], app["version"]), ("tv", "1.2.3"))
+        self.assertEqual((pack["tipo"], pack["python"]), ("proveedores-tv", "3.11"))
+        self.assertIn(b"BEGIN CERTIFICATE", publish.certificate(key))
+        gradle = (ROOT / "tv/app/build.gradle").read_text(encoding="utf-8")
+        self.assertIn(f"version = '{build.TV_TAG}'", gradle)
 
     def test_private_key_stays_out_of_the_repository(self):
         self.assertFalse(publish.KEY.is_relative_to(ROOT))

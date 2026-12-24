@@ -9,3 +9,6 @@ Disallow: /api/
 
 # Salas privadas (llevan un token en la URL)
 Disallow: /sala/
+
+# El celular como control de una TV
+Disallow: /control

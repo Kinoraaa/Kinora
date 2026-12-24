@@ -1,0 +1,121 @@
+.tv-link {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(2, 8, 24, 0.86);
+}
+
+.tv-link__card {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  max-width: 860px;
+  max-height: 100%;
+  overflow: auto;
+  padding: 36px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #18327a 0%, #060e28 100%);
+  box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.22);
+  color: #eaf2ff;
+}
+
+.tv-link__qr {
+  flex: none;
+  width: 280px;
+  height: 280px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.tv-link__qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tv-link__copy h2 {
+  margin: 0 0 14px;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.tv-link__copy p,
+.tv-link__copy li {
+  margin: 0 0 10px;
+  color: #c6d8ff;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.tv-link__copy ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.tv-link__code {
+  display: block;
+  margin: 14px 0 4px;
+  color: #fff;
+  font-size: 46px;
+  letter-spacing: 0.18em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-link__copy .tv-link__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: #9fb8ee;
+}
+
+.tv-link__copy .tv-link__status[data-on] {
+  color: #7ff0b8;
+}
+
+.tv-link__copy .tv-link__device {
+  margin-top: 6px;
+  color: #9fb8ee;
+  font-size: 14px;
+}
+
+.tv-link__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.tv-link__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid rgba(140, 190, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(60, 110, 230, 0.35);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  .tv-link__card {
+    flex-direction: column;
+    gap: 20px;
+    padding: 24px;
+  }
+
+  .tv-link__qr {
+    width: 220px;
+    height: 220px;
+  }
+}

@@ -4,6 +4,7 @@ import { Check, Loader2, X } from 'lucide-react';
 import { LOCALE_CODES, useT } from '../i18n';
 import { AUDIO_LANGS } from '../lib/audioLangs';
 import FilterSelect from './FilterSelect';
+import TvAppStatus from './TvAppStatus';
 import { useSettings } from '../lib/settings';
 import { useTvMode } from '../lib/tvMode';
 import './SettingsDialog.css';
@@ -246,6 +247,8 @@ export default function SettingsDialog({ open, onClose }) {
             <em>{tvMode ? t('settings.optimizeTv') : t('settings.optimizeHint')}</em>
           </span>
         </label>
+
+        <TvAppStatus className="settings__hint" />
 
         {error ? (
           <p className="settings__error" role="alert">

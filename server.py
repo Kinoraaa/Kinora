@@ -40,8 +40,8 @@ _PUBLIC_FILES = frozenset({
 })
 _PUBLIC_ASSET_TYPES = frozenset({".js", ".css", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico", ".gif", ".woff", ".woff2", ".mp3"})
 _STATIC_PREFIXES = frozenset({"api", "assets", "achievements", "auth", "ws", "og", "motor"})
-# Proveedores firmados para la app de escritorio (python desktop/publicar.py --proveedores).
-_APP_ENGINE_FILE = re.compile(r"/motor/proveedores(?:\.json|-\d{14}\.zip)")
+# Proveedores firmados para las apps de PC y TV (python desktop/publicar.py --proveedores).
+_APP_ENGINE_FILE = re.compile(r"/motor/proveedores(?:-tv)?(?:\.json|-\d{14}\.zip)")
 # Algunos entornos exportan PORT=0 (puerto aleatorio) y el servidor quedaria
 # inalcanzable: solo se respeta un puerto explicito y valido.
 _port = os.environ.get("PORT", "")
@@ -103,6 +103,8 @@ _DESKTOP_AUTH_LIMITS = {
     "/api/auth/desktop/approve": 20,
     "/api/auth/desktop/redeem": 45,
 }
+# El celular como control del televisor (streams/tv_remote.py): una petición por toque.
+_REMOTE_LIMITS = {"/api/remote/tv": 400, "/api/remote/send": 400}
 
 
 def _request_url(raw_path):
@@ -1981,7 +1983,7 @@ _SERIES_WORDS = (
     "tv", "séries", "séríes", "serialy", "seriály", "diziler", "sra", "シリーズ",
     "시리즈", "剧集", "مسلسلات", "धारावाहिक",
 )
-_NOINDEX_PREFIX = ("buscar", "historial", "history", "mi-lista", "my-list", "sala")
+_NOINDEX_PREFIX = ("buscar", "historial", "history", "mi-lista", "my-list", "sala", "control")
 
 # Géneros localizados por TMDB (los usa el filtro de Películas/Series).
 _GENRE_CACHE: dict = {}
@@ -3047,7 +3049,7 @@ class Handler(SimpleHTTPRequestHandler):
         if (getattr(self, "_access_denied", False)
                 or (path in _PUBLIC_FILES and path.endswith(".html") and path != "/auth/desktop.html")):
             self.send_header("Cache-Control", "private, no-store")
-        elif path == "/motor/proveedores.json":
+        elif path in ("/motor/proveedores.json", "/motor/proveedores-tv.json"):
             self.send_header("Cache-Control", "no-store")
         if path in _MEDIA_START_PATHS or path in _MEDIA_PROXY_PATHS or path in (_MEDIA_BOOTSTRAP, _MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_RENEW, "/api/subs/download"):
             self.send_header("Cross-Origin-Resource-Policy", "same-origin")
@@ -3081,7 +3083,7 @@ class Handler(SimpleHTTPRequestHandler):
             ("/api/stream", "/api/tv/play", "/api/cast", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat", "/api/social",
              "/api/site/", "/api/events", "/api/feedback", "/api/admin/", "/api/mod/")
         ) or path in ("/_kinora/local-preview", "/api/session", _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, "/api/comments", "/api/notifications", "/api/settings", "/api/home/recommendations",
-                      "/api/app-downloads", "/api/admin/app-downloads", *_DESKTOP_AUTH_LIMITS)
+                      "/api/app-downloads", "/api/admin/app-downloads", *_DESKTOP_AUTH_LIMITS, *_REMOTE_LIMITS)
         # El catálogo cambia según la cuenta: con sesión abierta el modo
         # cristiano recorta filas, y una copia pública en caché se le servía
         # igual al que acababa de activarlo. Con cookie, nada se reutiliza.
@@ -3977,6 +3979,8 @@ class Handler(SimpleHTTPRequestHandler):
         u = _request_url(self.path)
         if u.path in _DESKTOP_AUTH_LIMITS:
             return self._desktop_auth(u.path)
+        if u.path in _REMOTE_LIMITS:
+            return self._tv_remote(u.path)
         if u.path in (_MEDIA_VERIFY, _MEDIA_FEEDBACK, _MEDIA_STARTED, _MEDIA_RENEW, _TV_REPORT):
             return self._media_control(u.path)
         if u.path.startswith("/api/social/"):
@@ -4567,6 +4571,26 @@ class Handler(SimpleHTTPRequestHandler):
             f"{k}={v}" for k, v in p.items() if v != ""
         )
         return self.do_GET()
+
+    def _tv_remote(self, path):
+        if self._scrape_reject():
+            return self.send_json(403, {"ok": False, "error": "forbidden"})
+        if not _RL.allow(f"{self._client_ip()}:{path}", _REMOTE_LIMITS[path]):
+            return self.send_rate_limited()
+        try:
+            body = json.loads(self._read_body()) if self.headers.get_content_type() == "application/json" else None
+        except (ValueError, UnicodeError):
+            body = None
+        if not isinstance(body, dict):
+            return self.send_json(400, {"ok": False, "error": "invalid_request"})
+        from streams import media_turnstile, tv_remote
+
+        if path == "/api/remote/send":
+            return self.send_json(*tv_remote.send(body))
+        # Solo un televisor puede ofrecerse para que lo controlen.
+        if not media_turnstile.is_tv_browser(media_turnstile.visitor_agent(self.headers)):
+            return self.send_json(403, {"ok": False, "error": "tv_only"})
+        return self.send_json(*tv_remote.poll(body))
 
     def _desktop_auth(self, path):
         if self._scrape_reject():

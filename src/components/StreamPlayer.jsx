@@ -5,6 +5,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useCallback } from 'react';
+import { mediaCommand } from '../lib/tvKeys';
 import { reportDirectRoute } from '../lib/media';
 import {
   Captions,
@@ -1437,10 +1438,26 @@ export default function StreamPlayer({
     setPanel(null);
   }, [panel]);
 
+  // Con la portada de «Reproducir» en pantalla, el botón del control empieza el video.
+  const gateRef = useRef(null);
+
   // ── Teclado (solo con el reproductor activo o a pantalla completa) ──
   useEffect(() => {
     const onKey = event => {
       if (event.defaultPrevented || locked) return;
+      // Botones de reproducción del control: sirven aunque el foco esté en otra parte de la página.
+      const command = tvMode && !isTyping(event.target) && mediaCommand(event);
+      if (command && videoRef.current && !command.startsWith('ch')) {
+        const paused = videoRef.current.paused;
+        event.preventDefault();
+        if (command === 'rewind' || command === 'forward') seekBy(command === 'forward' ? 10 : -10);
+        else if (command === 'volup' || command === 'voldown') nudgeVolume(command === 'volup' ? 0.05 : -0.05);
+        else if (command === 'mute') setMuted(value => !value);
+        else if (gateRef.current && command !== 'pause') gateRef.current();
+        else if (command === 'playpause' || paused === (command === 'play')) toggle();
+        showUi();
+        return;
+      }
       const root = rootRef.current;
       const inside = root && (root.contains(document.activeElement) || hoveringRef.current);
       if (!inside && !document.fullscreenElement) return;
@@ -1455,7 +1472,7 @@ export default function StreamPlayer({
       if (isTyping(event.target) || (key === ' ' && event.target.closest?.('button'))) return;
       if (tvMode && (key.startsWith('arrow') || (event.keyCode >= 37 && event.keyCode <= 40))) return;
 
-      if (key === ' ' || key === 'k' || (tvMode && key === 'mediaplaypause')) {
+      if (key === ' ' || key === 'k') {
         event.preventDefault();
         toggle();
         showUi();
@@ -1802,6 +1819,7 @@ export default function StreamPlayer({
       });
     }, 1000);
   };
+  gateRef.current = showGate ? startPlayback : null;
 
   useEffect(() => () => window.clearInterval(adTimerRef.current), []);
 

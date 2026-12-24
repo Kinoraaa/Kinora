@@ -14,6 +14,7 @@ import { FEEDBACK_OPEN, NAVIGATE_EVENT, internalPath } from './lib/announcements
 import ProfileHost from './components/ProfileHost';
 import FriendsHost from './components/FriendsHost';
 import SiteGate from './components/SiteGate';
+import TvRemoteHost from './components/TvRemoteHost';
 import AchievementUnlock from './components/AchievementUnlock';
 import { resolveLocale, useT, useI18n } from './i18n';
 import { embeddedTitle } from './lib/pageTitle';
@@ -1061,6 +1062,7 @@ export default function App() {
       <ProfileHost onOpenTitle={openTitle} />
       <FriendsHost />
       <SiteGate />
+      <TvRemoteHost onHome={openHome} onSearch={runSearch} />
       <AchievementUnlock />
 
       {/* En /watch el banner móvil va dentro de la columna lateral, no encima

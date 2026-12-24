@@ -6,6 +6,7 @@ import PromptBar from './PromptBar';
 import RiseTitle from './RiseTitle';
 import LiteToggle from './LiteToggle';
 import TvModeToggle from './TvModeToggle';
+import { TvRemoteButton } from './TvRemoteHost';
 import { useT } from '../i18n';
 import { mediaKey } from '../lib/media';
 import { tmdbSize } from '../lib/tmdbImage';
@@ -60,6 +61,7 @@ export default function SearchStage({
 
       <div className="stage__account">
         <TvModeToggle />
+        <TvRemoteButton />
         <LiteToggle />
         <NotificationBell onOpen={onOpen} />
         <AccountButton onList={onList} onHistory={onHistory} />

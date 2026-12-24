@@ -1,5 +1,5 @@
 import './lib/oldTv.js';
-import { StrictMode } from 'react';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './lite.css';
@@ -13,8 +13,21 @@ import { loadAuthConfig } from './lib/authConfig';
 import { installDevtoolsGuard } from './lib/devtoolsGuard';
 import { installVisitGuard } from './lib/visitGuard';
 
+// El celular como control de una TV: página aparte, sin cargar el resto de la web.
+const RemoteControl = lazy(() => import('./components/RemoteControl'));
+
 Promise.all([window.kinoraOriginReady ?? true, i18nReady]).then(([allowed]) => {
   if (!allowed) return;
+  if (/^\/control\/?$/.test(window.location.pathname)) {
+    createRoot(document.getElementById('root')).render(
+      <I18nProvider>
+        <Suspense fallback={null}>
+          <RemoteControl />
+        </Suspense>
+      </I18nProvider>
+    );
+    return;
+  }
   captureKeyFromHash();
   installDevtoolsGuard();
   installVisitGuard();

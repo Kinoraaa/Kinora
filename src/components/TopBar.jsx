@@ -6,6 +6,7 @@ import AdSlot from './AdSlot';
 import PromptBar from './PromptBar';
 import LiteToggle from './LiteToggle';
 import TvModeToggle from './TvModeToggle';
+import { TvRemoteButton } from './TvRemoteHost';
 import { AD_SLOTS } from '../lib/ads';
 import { useT } from '../i18n';
 import './TopBar.css';
@@ -105,6 +106,7 @@ export default function TopBar({
 
       <div className="topbar__actions">
         <TvModeToggle />
+        <TvRemoteButton />
         <LiteToggle />
         <button type="button" className="topbar__icon" onClick={onList} aria-label={t('nav.list')} title={t('nav.list')}>
           <Bookmark size={18} />

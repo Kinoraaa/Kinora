@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ExternalLink, Plus, Search } from 'lucide-react';
 import AdPanel, { ResponsiveBanner } from './AdPanel';
 import BranchedMenu from './BranchedMenu';
+import { mediaCommand } from '../lib/tvKeys';
 import { AD_CREATIVES, useMediaQuery } from '../lib/ads';
 import ChatPanel from './ChatPanel';
 import FilterSelect from './FilterSelect';
@@ -327,6 +328,26 @@ export default function TvView({ slug = '', onSelectChannel }) {
     setGuideCategory(id);
     setGuideLimit(GUIDE_PAGE_SIZE);
   };
+
+  // Botones de canal del control (y del celular): recorren lo que se ve en la guía.
+  const zap = useRef(null);
+  zap.current = step => {
+    const list = guideMatches.length ? guideMatches : category?.channels ?? [];
+    if (!list.length) return;
+    const index = list.findIndex(channel => channel.id === active?.id);
+    onSelectChannel?.(list[index < 0 ? 0 : (index + step + list.length) % list.length]);
+  };
+  useEffect(() => {
+    if (!tvMode) return undefined;
+    const onKey = event => {
+      const command = event.defaultPrevented ? '' : mediaCommand(event);
+      if (command !== 'chup' && command !== 'chdown') return;
+      event.preventDefault();
+      zap.current(command === 'chup' ? 1 : -1);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [tvMode]);
 
   const changeLanguage = next => {
     if (next === language) return;

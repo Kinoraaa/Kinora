@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="fondo">#030818</color>
+    <style name="Kinora" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@drawable/arranque</item>
+        <item name="android:colorAccent">#4F8DFF</item>
+        <item name="android:colorBackground">@color/fondo</item>
+    </style>
+</resources>

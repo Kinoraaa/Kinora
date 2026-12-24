@@ -138,7 +138,8 @@ def providers_outdated():
         import build
         import publicar
 
-        return build.engine_sources() != publicar.published_sources()
+        sources = build.engine_sources()
+        return any(publicar.published_sources(kind) != sources for kind in ("proveedores", "proveedores-tv"))
     except Exception:  # noqa: BLE001 - sin git o sin cryptography no hay nada que avisar
         return False
 
@@ -150,8 +151,8 @@ def main():
     ap.add_argument("--app", action="store_true", help="solo avisa si la app tiene proveedores viejos (lo usa deploy.sh)")
     args = ap.parse_args()
     if args.app:
-        print("AVISO: la app de escritorio sigue con proveedores viejos; en tu PC: python desktop/publicar.py --proveedores, commit y despliega"
-              if providers_outdated() else "app de escritorio: proveedores al día")
+        print("AVISO: las apps de PC o TV siguen con proveedores viejos; en tu PC: python desktop/publicar.py --proveedores, commit y despliega"
+              if providers_outdated() else "apps de PC y TV: proveedores al día")
         return 0
 
     cache = load_cache()
@@ -205,7 +206,7 @@ def main():
                 print(tail(out))
 
     if providers_outdated():
-        print("! La app de escritorio tiene proveedores viejos: python desktop/publicar.py --proveedores")
+        print("! Las apps de PC o TV tienen proveedores viejos: python desktop/publicar.py --proveedores")
 
     save_cache(cache)
     return 1 if failed else 0

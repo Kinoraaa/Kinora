@@ -100,14 +100,54 @@ def stamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
 
 
-def build_engine(target: Path):
+def copy_code(target: Path) -> list:
+    """El motor, sus módulos y sus datos: lo mismo para Windows y para TV."""
     copy(ROOT / "engine/kinora_engine.py", target / "engine/kinora_engine.py")
     modules = engine_modules()
     for file in modules:
         copy(ROOT / file, target / file)
     for name in DATA_FILES:
         copy(ROOT / "data" / name, target / "data" / name)
+    return modules
 
+
+def tools() -> Path:
+    """Carpeta con lo que hace falta para la app de TV (tv/build_tv.py)."""
+    return Path(os.environ.get("KINORA_TOOLS") or "Z:/Kinora-herramientas")
+
+
+def tv_python():
+    """El Python de la app de TV; None en un equipo que no lo tenga."""
+    path = tools() / "python311/python.exe"
+    return path if path.exists() else None
+
+
+def build_tv_pack(target: Path) -> list:
+    """Paquete de proveedores para TV: el mismo código, compilado y probado con el Python de esa app."""
+    python = tv_python()
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        modules = copy_code(folder)
+        script = ("import pathlib, py_compile, sys\n"
+                  "for f in list(pathlib.Path(sys.argv[1]).rglob('*.py')):\n"
+                  "    py_compile.compile(str(f), str(f) + 'c', dfile=f.name, doraise=True, optimize=1); f.unlink()\n")
+        subprocess.run([python, "-I", "-c", script, folder], check=True)
+        test_engine(python, folder)
+        pack(folder, target)
+    return modules
+
+
+def test_engine(python: Path, folder: Path):
+    """Con el mismo Python que lleva la app: si aquí no carga, allá tampoco."""
+    test = subprocess.run([python, "-I", "-X", "utf8", folder / "engine/kinora_engine.pyc", "--probar"],
+                          cwd=folder, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+    if test.returncode:
+        sys.exit("No se publicó nada, hay proveedores que no cargan (¿falta `git add` del archivo nuevo?):\n"
+                 + "\n".join((test.stdout + test.stderr).strip().splitlines()[-5:]))
+
+
+def build_engine(target: Path):
+    modules = copy_code(target)
     base, python = Path(sys.base_prefix), target / "python"
     for file in [*base.glob("python*.dll"), *base.glob("vcruntime*.dll"), base / "python.exe", base / "LICENSE.txt"]:
         copy(file, python / file.name)
@@ -151,6 +191,9 @@ def pack(folder: Path, target: Path) -> str:
         for file in sorted(f for f in folder.rglob("*") if f.is_file()):
             archive.write(file, file.relative_to(folder).as_posix())
     return hashlib.sha256(target.read_bytes()).hexdigest()[:16]
+
+
+TV_TAG = "3.11"  # el último Python que todavía sirve para TV de 32 bits (tv/app/build.gradle)
 
 
 def python_tag() -> str:

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Kinora</string>
+    <string name="salir">Pulsa «Atrás» otra vez para salir</string>
+    <string name="sin_conexion">No pudimos abrir Kinora.\nRevisa la conexión del televisor.</string>
+    <string name="reintentar">Reintentar</string>
+    <string name="sin_navegador">A este televisor le falta «Android System WebView». Instálalo o actualízalo desde la tienda y vuelve a abrir Kinora.</string>
+    <string name="cerrar">Cerrar</string>
+    <string name="version_lista">Kinora %1$s está lista</string>
+    <string name="actualizar">Actualizar ahora</string>
+    <string name="luego">Luego</string>
+    <string name="novedades">Se instala en unos segundos.</string>
+    <string name="no_actualizo">No se pudo actualizar. Lo intentaremos la próxima vez.</string>
+</resources>

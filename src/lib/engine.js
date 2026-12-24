@@ -84,10 +84,13 @@ export async function engineStream(params, signal, config = engineConfig()) {
       body: JSON.stringify(engineRequest(params, (await title.json()).title)),
     });
     const data = response.ok ? await response.json() : null;
+    globalThis.kinoraTv?.search(true);
     if (!data?.ok || !data.streams?.length) return null;
     return { ...data, alt_token: engineToken(data.used || []) };
   } catch (error) {
     if (signal?.aborted) throw error;
+    // La app de TV cuenta las veces seguidas que no llega: a la tercera, este televisor usa la VM.
+    if (limit.aborted) globalThis.kinoraTv?.search(false);
     return null;
   }
 }

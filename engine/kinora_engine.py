@@ -219,7 +219,8 @@ class Engine(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = False
+    # Al reiniciar vuelve al mismo puerto; en Windows esto dejaría entrar a otro programa.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, port, token, *, dev=False):
         self.token, self.dev = token, dev
@@ -256,6 +257,14 @@ def probe() -> int:
     return 1 if broken or not names else 0
 
 
+def create(port, token, *, dev=False) -> Server:
+    """El motor listo para `serve_forever()`. También lo usa la app de TV (tv/)."""
+    data = Path(os.environ.get("KINORA_ENGINE_DATA") or Path.home() / ".kinora-engine")
+    data.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault("STREAM_STATS_PATH", str(data / "provider-stats.json"))
+    return Server(port, token, dev=dev)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT") or DEFAULT_PORT))
@@ -269,10 +278,7 @@ def main():
         threading.Thread(target=exit_with_parent, daemon=True).start()
     # El secreto llega por el entorno: en los argumentos lo vería cualquier programa.
     token = os.environ.pop("KINORA_ENGINE_TOKEN", "") or secrets.token_hex(24)
-    data = Path(os.environ.get("KINORA_ENGINE_DATA") or Path.home() / ".kinora-engine")
-    data.mkdir(parents=True, exist_ok=True)
-    os.environ.setdefault("STREAM_STATS_PATH", str(data / "provider-stats.json"))
-    server = Server(args.port, token, dev=args.dev)
+    server = create(args.port, token, dev=args.dev)
     port = server.server_address[1]  # con --port 0 lo elige el sistema
     print(f"[engine] listo en 127.0.0.1:{port}", flush=True)
     if args.dev:
