@@ -491,6 +491,8 @@ export default function WatchView({
         // Las fuentes ya agotadas se excluyen también cuando falló el proxy.
         alt: streamData?.alt_token || undefined,
         report_missing: !streamData?.ok ? '1' : undefined,
+        // Con la app de escritorio: lo que falló en este equipo lo busca la VM.
+        playback_failed: '1',
         nocache: '1'
       }, controller.signal, {
         onRequest: startDeadline,
@@ -741,7 +743,8 @@ export default function WatchView({
   const startDownload = async () => {
     const target = playerStreams.find(entry => entry?.proxy_url || (entry?.direct && entry?.url));
     const downloadUrl = entry => {
-      const qs = entry?.proxy_url?.split('?')[1];
+      // El enlace del motor local no vale en el servidor: se pide otro al descargar.
+      const qs = entry?.proxy_url?.startsWith('/') ? entry.proxy_url.split('?')[1] : '';
       return qs ? `/api/download?${qs}&name=${encodeURIComponent(downloadName)}` : '';
     };
     let base = downloadUrl(target);
@@ -754,7 +757,7 @@ export default function WatchView({
     setDownloadNote('');
     try {
       let probe = base ? await check(base) : null;
-      if (target.direct && (!probe || probe.status === 403)) {
+      if ((target.direct || !base) && (!probe || probe.status === 403)) {
         // Request a protected grant only when the user chooses to download.
         const renewed = await api('/api/stream', {
           id: streamId,

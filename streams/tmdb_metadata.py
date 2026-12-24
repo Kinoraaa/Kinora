@@ -55,10 +55,19 @@ def _fetch(kind: str, cid: str, key: str) -> dict:
     return result
 
 
+def seed(kind: str, tmdb_id: str, data) -> None:
+    """Guarda una ficha ya consultada (el motor local no tiene clave de TMDB)."""
+    if isinstance(data, dict) and data:
+        with _LOCK:
+            if len(_CACHE) >= 500:
+                _CACHE.pop(next(iter(_CACHE)))
+            _CACHE[(kind, str(tmdb_id))] = (time.monotonic() + 12 * 3600, data)
+
+
 def details(tmdb_id: str, kind: str) -> dict:
     cid = str(tmdb_id or "").strip()
     key = api_key()
-    if not cid.isascii() or not cid.isdecimal() or not key:
+    if not cid.isascii() or not cid.isdecimal():
         return {}
     budget = cancel.request_timeout(6)
     cache_key = (kind, cid)
@@ -66,6 +75,8 @@ def details(tmdb_id: str, kind: str) -> dict:
         hit = _CACHE.get(cache_key)
         if hit and hit[0] > time.monotonic():
             return hit[1]
+        if not key:
+            return {}
         pending = _PENDING.get(cache_key)
         leader = pending is None
         if leader:

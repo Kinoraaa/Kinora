@@ -70,6 +70,7 @@ _RATE_LIMITS = {
     "/api/browse": 60,
     "/api/genres": 60,
     "/api/detail": 120,
+    "/api/engine/title": 60,
     "/api/season": 120,
     "/api/home": 60,
     "/api/home/recommendations": 30,
@@ -4695,6 +4696,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/admin/provider-metrics",
             "/api/admin/play-stats",
             "/api/site/gate",
+            "/api/engine/title",
         )
         if u.path not in api_paths:
             return super().do_GET()
@@ -5660,6 +5662,25 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(400, {"error": "Falta el id del titulo"})
                 media = p.get("media") or p.get("kind") or "movie"
                 return self.send_json(200, detail(mid, "tv" if media == "tv" else "movie", wanted_audio(p.get("audio")), ui_lang=p.get('ui_lang')))
+
+            if u.path == "/api/engine/title":
+                # Ficha para el motor local (engine/kinora_engine.py), que no lleva
+                # la clave de TMDB. Aplica el mismo control parental que /api/stream.
+                mid = (p.get("id") or "").strip()
+                if not re.fullmatch(r"[0-9]{1,12}", mid):
+                    return self.send_json(400, {"ok": False, "error": "Falta el id TMDB"})
+                kind = "movie" if p.get("media") == "movie" else "tv"
+                if self._parental_enabled():
+                    try:
+                        if title_restricted(mid, kind):
+                            return self.send_json(403, {"ok": False, "error": "parental"})
+                    except Exception as exc:  # noqa: BLE001
+                        print(f"[engine] parental check falló: {type(exc).__name__}", flush=True)
+                        return self.send_json(503, {"ok": False, "error": "unavailable"})
+                from streams import tmdb_metadata
+
+                title = tmdb_metadata.details(mid, kind)
+                return self.send_json(200 if title else 503, {"ok": bool(title), "title": title})
 
             if u.path == "/api/season":
                 try:

@@ -508,8 +508,6 @@ def tmdb_titles(
     cid = str(tmdb_id or "").strip()
     if not cid.isdigit():
         return TitleVariants()
-    if not tmdb_metadata.api_key():
-        return TitleVariants()
     kind = "tv" if is_tv else "movie"
     data = tmdb_metadata.details(cid, kind)
     rows = data.get("translations") or []

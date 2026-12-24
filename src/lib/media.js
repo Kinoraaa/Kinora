@@ -1,4 +1,5 @@
 import { renewVisit } from './visitGuard.js';
+import { engineConfig, engineStream, isEngineToken } from './engine.js';
 
 export const KIND_LABEL = { movie: 'Película', tv: 'Serie', anime: 'Anime' };
 export const AUDIO_LABEL = { sub: 'Subtitulado', dub: 'Doblaje' };
@@ -192,6 +193,15 @@ async function readPlaybackRace(response, onCandidate) {
 }
 
 export async function api(path, params = {}, signal, { onRequest, onVerification, onCandidate, discreet } = {}) {
+  if (path === '/api/stream') {
+    onRequest?.();
+    const local = await engineStream(params, signal);
+    if (local) return local;
+    // Un token del motor no significa nada para el servidor.
+    if (isEngineToken(params.renew)) return { ok: false, error: 'sources_unplayable', streams: [] };
+    if (isEngineToken(params.alt)) params = { ...params, alt: undefined };
+    params = { ...params, playback_failed: undefined };
+  }
   const payload = METADATA_PATHS.has(path) ? { ...params, ui_lang: metadataLocale() } : params;
   const query = new URLSearchParams();
   Object.entries(payload).forEach(([key, value]) => {
@@ -234,6 +244,11 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
 }
 
 export async function prefetchMovie(params, signal) {
+  // Con motor local la búsqueda queda guardada en este equipo y no ocupa la VM.
+  if (engineConfig()) {
+    await engineStream(params, signal);
+    return;
+  }
   await playbackBootstrap(signal, { prefetch: true });
   try {
     await api('/api/prefetch', params, signal);
