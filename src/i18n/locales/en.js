@@ -512,6 +512,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'TV',
     tvText: 'Android TV and Smart TVs.',
+    code: 'Downloader code',
     soon: 'Coming soon',
     get: 'Download',
     open: 'View downloads',
@@ -525,6 +526,8 @@ export default {
       hidden: 'Hidden',
       enable: 'Show the download button',
       url: 'Download link (HTTPS)',
+      code: 'TV download code (optional)',
+      codeHint: 'The short number typed into the Downloader app. Leave it empty to hide it.',
       message: 'Notification text (optional)',
       markdown: 'Use **bold**, *italics*, or hyphens at the start of a line to create lists.',
       preview: 'Notification preview',
@@ -536,6 +539,7 @@ export default {
       restored: 'Previous link restored.',
       errors: {
         invalid_url: 'Enter a valid HTTPS link.',
+        invalid_code: 'Use numbers only, 4 to 10 digits.',
         conflict: 'This download changed in another tab. Review your changes before saving again.',
         unavailable: 'We could not save the changes. Please try again.',
         forbidden: 'An administrator account is required.'

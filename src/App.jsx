@@ -9,7 +9,7 @@ import NotFoundView from './components/NotFoundView';
 import OverlayScrollbar from './components/OverlayScrollbar';
 import CookieBanner from './components/CookieBanner';
 import Footer from './components/Footer';
-import { APP_DOWNLOADS_OPEN } from './lib/appDownloads';
+import { APP_DOWNLOADS_OPEN, downloadsPath, isDownloadsPath } from './lib/appDownloads';
 import { FEEDBACK_OPEN, NAVIGATE_EVENT, internalPath } from './lib/announcements';
 import ProfileHost from './components/ProfileHost';
 import FriendsHost from './components/FriendsHost';
@@ -121,7 +121,7 @@ function AppBackdrop({ art }) {
 export default function App() {
   const t = useT();
   const { user } = useAuth();
-  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloadOpen, setDownloadOpen] = useState(() => isDownloadsPath(globalThis.location?.pathname));
   const closeDownloads = useCallback(() => setDownloadOpen(false), []);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
@@ -137,6 +137,23 @@ export default function App() {
   const { settings, save: saveSettings } = useSettings();
   const wide = useMediaQuery('(min-width: 720px)');
   const { setLocale, locale } = useI18n();
+
+  // Con el panel abierto la dirección es la de compartir; al cerrarlo vuelve la de la pantalla.
+  useEffect(() => {
+    if (!downloadOpen) return undefined;
+    const { pathname, search } = window.location;
+    const before = isDownloadsPath(pathname) ? '/' : `${pathname}${search}`;
+    const show = path => {
+      try {
+        window.history.replaceState({ path }, '', path);
+      } catch {
+        /* historial bloqueado: el panel se abre igual */
+      }
+    };
+    show(downloadsPath(locale));
+    return () => { if (isDownloadsPath(window.location.pathname)) show(before); };
+  }, [downloadOpen, locale]);
+
   const [home, setHome] = useState(null);
   const [homeLoading, setHomeLoading] = useState(true);
 
@@ -782,6 +799,7 @@ export default function App() {
   // Atrás/adelante del navegador: se restaura la pantalla anterior tal cual.
   useEffect(() => {
     const onPop = () => {
+      setDownloadOpen(isDownloadsPath(window.location.pathname));
       const pending = stackRef.current;
       if (pending.length) {
         const previous = pending[pending.length - 1];
@@ -807,6 +825,10 @@ export default function App() {
       if (!path) return;
       const url = new URL(path, window.location.origin);
       const target = `${url.pathname}${url.search}`;
+      if (isDownloadsPath(url.pathname)) {
+        setDownloadOpen(true);
+        return;
+      }
       if (target === `${window.location.pathname}${window.location.search}`) {
         scrollTop();
         return;
@@ -846,6 +868,7 @@ export default function App() {
       );
     }
     if (typeof window === 'undefined') return;
+    if (isDownloadsPath(window.location.pathname)) return;
     if (active.name === 'title' && !active.item) return;
     const path = pathFor(active, t);
     const currentPath = `${window.location.pathname}${window.location.search}`;
@@ -1050,7 +1073,7 @@ export default function App() {
   // Título de pestaña, canonical y JSON-LD por pantalla (el backend hace lo
   // mismo en el HTML inicial para los buscadores y los previews de enlaces).
   useRouteSeo({
-    route: route.name === 'tv' ? null : route,
+    route: route.name === 'tv' ? null : downloadOpen && route.name === 'home' ? { name: 'downloads' } : route,
     item: artItem,
     detail: detailMatches ? detail : null,
     t,

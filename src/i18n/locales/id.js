@@ -539,6 +539,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'TV',
     tvText: 'Android TV dan Smart TV.',
+    code: 'Kode Downloader',
     soon: 'Segera hadir',
     get: 'Unduh',
     open: 'Lihat unduhan',

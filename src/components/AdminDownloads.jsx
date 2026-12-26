@@ -15,11 +15,13 @@ function PlatformForm({ platform, initial }) {
   const [published, setPublished] = useState(initial);
   const [url, setUrl] = useState(initial.url);
   const [enabled, setEnabled] = useState(initial.enabled);
+  const [code, setCode] = useState(initial.code || '');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const urlInput = useRef(null);
+  const codeInput = useRef(null);
   const prefix = `mod-download-${platform}`;
   const announce = enabled && Boolean(message.trim());
   const PlatformIcon = PLATFORM_ICONS[platform];
@@ -35,12 +37,13 @@ function PlatformForm({ platform, initial }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          platform, revision: published.revision, restore, url, enabled,
+          platform, revision: published.revision, restore, url, enabled, code,
           message: announce ? message : ''
         })
       });
       setPublished(result.entry);
       setUrl(result.entry.url);
+      setCode(result.entry.code || '');
       setEnabled(result.entry.enabled);
       setMessage('');
       setStatus(restore ? 'restored' : result.announced ? 'announced' : 'saved');
@@ -56,6 +59,7 @@ function PlatformForm({ platform, initial }) {
 
   useEffect(() => {
     if (error === 'invalid_url') urlInput.current?.focus();
+    if (error === 'invalid_code') codeInput.current?.focus();
   }, [error]);
 
   return (
@@ -81,6 +85,17 @@ function PlatformForm({ platform, initial }) {
             aria-describedby={error === 'invalid_url' ? `${prefix}-error` : undefined}
             onChange={event => { setUrl(event.target.value); setError(''); }} />
         </div>
+        {platform === 'tv' && (
+          <div className="mod-download__field">
+            <label htmlFor={`${prefix}-code`}>{t('download.admin.code')}</label>
+            <input ref={codeInput} id={`${prefix}-code`} type="text" name="code" inputMode="numeric" autoComplete="off"
+              value={code} maxLength={14} dir="ltr"
+              aria-invalid={error === 'invalid_code' || undefined}
+              aria-describedby={`${prefix}-code-hint${error === 'invalid_code' ? ` ${prefix}-error` : ''}`}
+              onChange={event => { setCode(event.target.value); setError(''); }} />
+            <p id={`${prefix}-code-hint`} className="mod-download__hint">{t('download.admin.codeHint')}</p>
+          </div>
+        )}
         {enabled && (
           <div className="mod-download__field">
             <div className="mod-download__label">

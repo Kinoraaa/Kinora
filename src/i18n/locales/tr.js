@@ -539,6 +539,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'TV',
     tvText: 'Android TV ve Smart TV.',
+    code: 'Downloader kodu',
     soon: 'Yakında',
     get: 'İndir',
     open: 'İndirmeleri gör',

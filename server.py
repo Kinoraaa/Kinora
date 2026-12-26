@@ -1983,6 +1983,8 @@ _SERIES_WORDS = (
     "tv", "séries", "séríes", "serialy", "seriály", "diziler", "sra", "シリーズ",
     "시리즈", "剧集", "مسلسلات", "धारावाहिक",
 )
+# Las mismas de src/lib/appDownloads.js: abren la portada con el panel de descargas.
+_DOWNLOAD_WORDS = ("descarga", "descargas", "download", "downloads")
 _NOINDEX_PREFIX = ("buscar", "historial", "history", "mi-lista", "my-list", "sala", "control")
 
 # Géneros localizados por TMDB (los usa el filtro de Películas/Series).
@@ -2156,6 +2158,14 @@ def _seo_for_path(path: str) -> dict:
         return _tv_seo(parts, base)
     if first == "sagas":
         return _saga_seo(parts, base)
+    if first in _DOWNLOAD_WORDS and len(parts) == 1:
+        english = first.startswith("download")
+        base["title"] = "Download Kinora — Windows and Android TV apps" if english else \
+            "Descargar Kinora — Apps para Windows y Android TV"
+        base["description"] = "Get the official Kinora app for your computer or TV." if english else \
+            "Descarga la app oficial de Kinora para tu computador o tu televisor."
+        base["canonical"] = f"{SITE_URL}/descarga"
+        return base
     if first in _NOINDEX_PREFIX:
         base["robots"] = "noindex, follow"
         base["canonical"] = f"{SITE_URL}/{parts[0]}"
@@ -2450,7 +2460,7 @@ def _build_sitemap_entries():
 def _sitemap_xml(entries) -> bytes:
     esc = lambda value: html_lib.escape(str(value), quote=True)
     static = [("/", "hourly", "1.0"), ("/peliculas", "daily", "0.8"), ("/series", "daily", "0.8"), ("/tv", "daily", "0.7"),
-              ("/sagas", "weekly", "0.7")]
+              ("/sagas", "weekly", "0.7"), ("/descarga", "monthly", "0.6")]
     static += [(f"/sagas/{slug}", "monthly", "0.6") for slug in _saga_names()]
     rows = [
         f"<url><loc>{esc(SITE_URL + loc)}</loc><changefreq>{freq}</changefreq><priority>{prio}</priority></url>"

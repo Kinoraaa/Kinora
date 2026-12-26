@@ -539,6 +539,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'TV',
     tvText: 'Android TV et Smart TV.',
+    code: 'Code Downloader',
     soon: 'Bientôt disponible',
     get: 'Télécharger',
     open: 'Voir les téléchargements',

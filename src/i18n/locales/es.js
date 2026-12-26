@@ -513,6 +513,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'TV',
     tvText: 'Android TV y Smart TV.',
+    code: 'Código Downloader',
     soon: 'Próximamente',
     get: 'Descargar',
     open: 'Ver descargas',
@@ -526,6 +527,8 @@ export default {
       hidden: 'Oculta',
       enable: 'Mostrar el botón de descarga',
       url: 'Enlace de descarga (HTTPS)',
+      code: 'Código de descarga para TV (opcional)',
+      codeHint: 'El número corto que se escribe en la app Downloader. Déjalo vacío para no mostrarlo.',
       message: 'Aviso en notificaciones (opcional)',
       markdown: 'Usa **negrita**, *cursiva* o guiones al inicio de línea para crear listas.',
       preview: 'Vista previa del aviso',
@@ -537,6 +540,7 @@ export default {
       restored: 'Enlace anterior restaurado.',
       errors: {
         invalid_url: 'Introduce un enlace HTTPS válido.',
+        invalid_code: 'Escribe solo números, entre 4 y 10.',
         conflict: 'Esta descarga cambió en otra pestaña. Revisa tus cambios antes de guardar de nuevo.',
         unavailable: 'No pudimos guardar los cambios. Inténtalo de nuevo.',
         forbidden: 'Se requiere una cuenta de administrador.'

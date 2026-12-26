@@ -188,7 +188,8 @@ CREATE TABLE IF NOT EXISTS app_downloads (
     enabled INTEGER NOT NULL,
     revision INTEGER NOT NULL,
     previous_url TEXT,
-    previous_enabled INTEGER
+    previous_enabled INTEGER,
+    code TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS app_download_notices (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -274,6 +275,8 @@ def init_db() -> None:
             ):
                 if name not in notice_cols:
                     conn.execute(f"ALTER TABLE app_download_notices ADD COLUMN {name} {ddl}")
+            if "code" not in {row[1] for row in conn.execute("PRAGMA table_info(app_downloads)")}:
+                conn.execute("ALTER TABLE app_downloads ADD COLUMN code TEXT NOT NULL DEFAULT ''")
             miss_cols = {row[1] for row in conn.execute("PRAGMA table_info(playback_misses)")}
             if "season" not in miss_cols:
                 # La unicidad pasa a incluir el episodio: SQLite exige reconstruir la tabla.

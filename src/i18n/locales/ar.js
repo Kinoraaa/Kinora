@@ -539,6 +539,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'التلفاز',
     tvText: 'Android TV والتلفزيونات الذكية.',
+    code: 'رمز Downloader',
     soon: 'قريبًا',
     get: 'تنزيل',
     open: 'عرض التنزيلات',

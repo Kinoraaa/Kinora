@@ -152,6 +152,10 @@ export function applySeo({ route, item, detail, channel, t, locale }) {
       canonical = `${SITE_URL}${pathFor(route, t)}`;
       if (route.slug) robots = 'noindex, follow';
     }
+  } else if (route.name === 'downloads') {
+    title = `${tr('download.button')} — ${tr('download.eyebrow')}`;
+    description = tr('download.lead');
+    canonical = `${SITE_URL}/descarga`;
   } else if (route.name === 'sagas') {
     const name = route.slug ? tr(`sagas.entries.${route.slug}.name`) : '';
     const known = name && !name.startsWith('sagas.entries.');

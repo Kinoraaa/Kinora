@@ -1,5 +1,6 @@
 """Configuración de los instaladores de Kinora y avisos de publicación."""
 
+import re
 import time
 from contextlib import closing
 from urllib.parse import urlsplit
@@ -9,18 +10,21 @@ from streams.comments import _connect
 PLATFORMS = ("desktop", "android", "tv")
 WINDOWS_URL = "https://app.kinora.com.co/Kinora%20-%20Launcher%20%26%20AI.exe"
 MESSAGE_LIMIT = 2000
+# Código corto (aftv.news) que se escribe en la app Downloader de la TV en vez del enlace.
+CODE_PLATFORM = "tv"
+_CODE = re.compile(r"[0-9]{4,10}")
 
 
 def _entry(platform, row):
     if row is None:
         url = WINDOWS_URL if platform == "desktop" else ""
-        return {"url": url, "enabled": bool(url), "revision": 0, "previous": None}
+        return {"url": url, "enabled": bool(url), "revision": 0, "previous": None, "code": ""}
     previous = None if row["previous_url"] is None else {
         "url": row["previous_url"], "enabled": bool(row["previous_enabled"]),
     }
     return {
         "url": row["url"], "enabled": bool(row["enabled"]),
-        "revision": row["revision"], "previous": previous,
+        "revision": row["revision"], "previous": previous, "code": row["code"],
     }
 
 
@@ -33,6 +37,8 @@ def list_downloads(*, admin=False):
             url = entry["url"]
             enabled = entry["enabled"] and _valid_url(url)
             platforms[platform] = {"url": url if enabled else "", "enabled": enabled}
+            if enabled and entry["code"]:
+                platforms[platform]["code"] = entry["code"]
     return {"ok": True, "platforms": platforms}
 
 
@@ -54,12 +60,17 @@ def save_download(body):
         return 400, {"ok": False, "error": "invalid_request"}
     restore = body.get("restore") is True
     url, enabled, message = body.get("url", ""), body.get("enabled", False), body.get("message", "")
+    code = body.get("code") if platform == CODE_PLATFORM and not restore else None
     if not restore:
         if not isinstance(url, str) or type(enabled) is not bool or not isinstance(message, str):
             return 400, {"ok": False, "error": "invalid_request"}
         url, message = url.strip(), message.strip()
         if (url or enabled) and not _valid_url(url):
             return 400, {"ok": False, "error": "invalid_url"}
+        if code is not None:
+            code = re.sub(r"[\s-]", "", code) if isinstance(code, str) else "?"
+            if code and not _CODE.fullmatch(code):
+                return 400, {"ok": False, "error": "invalid_code"}
         if len(message) > MESSAGE_LIMIT:
             return 400, {"ok": False, "error": "message_too_long"}
         if message and not enabled:
@@ -76,19 +87,21 @@ def save_download(body):
             if previous is None:
                 return 400, {"ok": False, "error": "no_previous"}
             url, enabled, message = previous["url"], previous["enabled"], ""
+        if code is None:
+            code = current["code"]
         changed = (url, enabled) != (current["url"], current["enabled"])
-        if not changed and not message:
+        if not changed and code == current["code"] and not message:
             return 200, {"ok": True, "entry": current, "announced": False}
         if changed:
             previous = {"url": current["url"], "enabled": current["enabled"]}
         conn.execute(
-            """INSERT INTO app_downloads (platform, url, enabled, revision, previous_url, previous_enabled)
-               VALUES (?, ?, ?, ?, ?, ?)
+            """INSERT INTO app_downloads (platform, url, enabled, revision, previous_url, previous_enabled, code)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(platform) DO UPDATE SET url = excluded.url, enabled = excluded.enabled,
                  revision = excluded.revision, previous_url = excluded.previous_url,
-                 previous_enabled = excluded.previous_enabled""",
+                 previous_enabled = excluded.previous_enabled, code = excluded.code""",
             (platform, url, enabled, revision + 1,
-             previous["url"] if previous else None, previous["enabled"] if previous else None),
+             previous["url"] if previous else None, previous["enabled"] if previous else None, code),
         )
         if message:
             conn.execute(
@@ -97,5 +110,5 @@ def save_download(body):
             )
     return 200, {
         "ok": True, "announced": bool(message),
-        "entry": {"url": url, "enabled": enabled, "revision": revision + 1, "previous": previous},
+        "entry": {"url": url, "enabled": enabled, "revision": revision + 1, "previous": previous, "code": code},
     }

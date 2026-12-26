@@ -1,6 +1,7 @@
 // Rutas legibles para las pantallas de Kinora: /peliculas, /series, /series/dune…
 // El nombre de la categoria se toma del idioma activo, con alias de todos los
 // diccionarios para que un enlace viejo (o en otro idioma) siga resolviendo.
+import { isDownloadsPath } from './appDownloads.js';
 import { ROUTE_WORDS } from '../i18n/routeWords.js';
 
 const FALLBACK = { movie: 'movies', tv: 'series', list: 'my-list', history: 'historial' };
@@ -134,7 +135,7 @@ export function parsePath(pathname, search, t) {
   const path = String(pathname || '/').replace(/\/+$/, '');
   const params = new URLSearchParams(search || '');
 
-  if (!path) return { name: 'home' };
+  if (!path || isDownloadsPath(path)) return { name: 'home' };
 
   if (path === '/buscar') {
     const query = (params.get('q') || '').trim();

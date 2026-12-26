@@ -3,6 +3,11 @@ export const APP_DOWNLOADS_OPEN = 'kinora:app-downloads';
 export const APP_RELEASE_PUBLISHED = 'kinora:app-release-published';
 export const ADMIN_DOWNLOADS_PATH = '/api/admin/app-downloads';
 
+// Enlace para compartir: /descarga en español y /download en los demás idiomas.
+const DOWNLOAD_PATHS = new Set(['descarga', 'descargas', 'download', 'downloads']);
+export const isDownloadsPath = pathname => DOWNLOAD_PATHS.has(String(pathname || '').replace(/^\/+|\/+$/g, '').toLowerCase());
+export const downloadsPath = locale => (String(locale).startsWith('es') ? '/descarga' : '/download');
+
 export function openAppDownloads() {
   window.dispatchEvent(new Event(APP_DOWNLOADS_OPEN));
 }

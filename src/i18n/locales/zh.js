@@ -539,6 +539,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: '电视',
     tvText: 'Android TV 和智能电视。',
+    code: 'Downloader 代码',
     soon: '即将推出',
     get: '下载',
     open: '查看下载',

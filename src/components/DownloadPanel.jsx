@@ -63,9 +63,17 @@ export default function DownloadPanel({ open, onClose }) {
               const href = platforms[id]?.enabled ? platforms[id].url : '';
               return (
                 <article key={id} className="getapp__item" data-ready={href ? '' : undefined}>
-                  <span className="getapp__icon">
-                    <Icon size={26} strokeWidth={1.8} />
-                  </span>
+                  <div className="getapp__top">
+                    <span className="getapp__icon">
+                      <Icon size={26} strokeWidth={1.8} />
+                    </span>
+                    {href && platforms[id].code ? (
+                      <p className="getapp__code">
+                        <span>{t('download.code')}</span>
+                        <strong dir="ltr">{platforms[id].code}</strong>
+                      </p>
+                    ) : null}
+                  </div>
                   <div className="getapp__copy">
                     <h3>{t(`download.${id}`)}</h3>
                     <p>{t(`download.${id}Text`)}</p>

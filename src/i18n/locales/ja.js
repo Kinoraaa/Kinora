@@ -539,6 +539,7 @@ export default {
     desktopText: 'Windows 10/11 · .exe',
     tv: 'TV',
     tvText: 'Android TVとスマートTV。',
+    code: 'Downloader コード',
     soon: '近日公開',
     get: 'ダウンロード',
     open: 'ダウンロードを見る',

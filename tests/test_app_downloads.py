@@ -58,6 +58,34 @@ class AppDownloadsTests(TestCase):
         self.assertEqual(self.save(message="x" * (app_downloads.MESSAGE_LIMIT + 1))[1]["error"], "message_too_long")
         self.assertEqual(app_downloads.list_downloads()["platforms"]["desktop"]["url"], app_downloads.WINDOWS_URL)
 
+    def test_tv_code_is_shown_only_with_its_download(self):
+        tv = {"platform": "tv", "url": "https://downloads.example/kinora-tv.apk"}
+        for code in ("abc1234", "123", "12345678901", 5039956):
+            with self.subTest(code=code):
+                self.assertEqual(self.save(**tv, code=code)[1]["error"], "invalid_code")
+        self.assertEqual(self.save(**tv, code=" 503 9956 ")[1]["entry"]["code"], "5039956")
+        self.assertEqual(app_downloads.list_downloads()["platforms"]["tv"]["code"], "5039956")
+
+        # Cambiar solo el código no toca el enlace anterior, y restaurar el enlace no toca el código.
+        changed = self.save(**tv, code="1234567", revision=1)[1]["entry"]
+        self.assertEqual((changed["revision"], changed["previous"]["url"]), (2, ""))
+        self.assertEqual(self.save(**tv, revision=2)[1]["entry"]["code"], "1234567")
+        self.assertEqual(self.save(platform="tv", restore=True, revision=2)[1]["entry"]["code"], "1234567")
+        self.assertNotIn("code", app_downloads.list_downloads()["platforms"]["tv"])
+        self.assertNotIn("code", self.save(code="1234567") and app_downloads.list_downloads()["platforms"]["desktop"])
+
+    def test_code_column_is_added_to_existing_databases(self):
+        self.save()
+        with closing(comments._connect()) as conn, conn:
+            conn.execute("ALTER TABLE app_downloads DROP COLUMN code")
+        with patch.object(comments, "_READY", False):
+            self.assertEqual(app_downloads.list_downloads(admin=True)["platforms"]["desktop"]["code"], "")
+
+    def test_shared_link_describes_the_downloads(self):
+        self.assertIn("Descargar Kinora", server._seo_for_path("/descarga")["title"])
+        self.assertIn("Download Kinora", server._seo_for_path("/download")["title"])
+        self.assertEqual(server._seo_for_path("/download")["canonical"], f"{server.SITE_URL}/descarga")
+
     def test_public_downloads_hide_links_that_fail_validation_even_if_already_stored(self):
         self.assertEqual(self.save()[0], 200)
         old_url = "data:text/plain,invalid-installer"
