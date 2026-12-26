@@ -48,7 +48,8 @@ chaquopy {
         pip {
             install 'requests==2.32.3'
             install 'PySocks==1.7.1'
-            install 'cryptography==42.0.8'
+            // No `cryptography`: en ARM de 32 bits cierra el motor (ver src/main/python/cryptography).
+            install 'pycryptodomex==3.21.0'
         }
         pyc { src true; pip true; stdlib true }
     }

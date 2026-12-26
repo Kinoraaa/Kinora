@@ -9,6 +9,9 @@ const DIRECTIONS = {
 const BACK_KEYS = new Set(['Escape', 'BrowserBack', 'GoBack', 'Back']);
 const EDITORS = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=range])';
 const isBackKey = event => BACK_KEYS.has(event.key) || event.keyCode === 461 || event.keyCode === 10009;
+// Las repeticiones de una tecla llegan cada ~50 ms, y la primera a los ~500.
+const HELD_GAP = 800;
+const isOkKey = event => event.key === 'Enter' || event.key === 'OK' || event.key === 'Select' || event.keyCode === 13;
 const skipKey = event => event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey;
 const fullscreenElement = () => document.fullscreenElement || document.webkitFullscreenElement;
 // Con ratón (o puntero del control) no se mueve el foco por cuenta propia.
@@ -46,8 +49,37 @@ function canFocus(node) {
 const focusables = scope => Array.from(scope.querySelectorAll(FOCUSABLE)).filter(canFocus);
 const focusKey = node => node.getAttribute('data-tv-focus-key');
 
+// En la app de TV el teclado salía con solo pasar por un campo. Con flechas se enfoca de solo
+// lectura (así WebView no lo abre ni se queda con «OK») y el teclado sale al pulsar OK.
+const QUIET = 'data-tv-quiet';
+const WAKERS = ['blur', 'input', 'pointerdown'];
+const isQuiet = node => Boolean(node?.hasAttribute?.(QUIET));
+
+function wake(node) {
+  node.removeAttribute('readonly');
+  node.removeAttribute(QUIET);
+  WAKERS.forEach(type => node.removeEventListener(type, onWake));
+}
+
+function onWake(event) {
+  wake(event.currentTarget);
+}
+
+function quiet(node) {
+  if (!window.kinoraTv || !node.matches('input, textarea') || !node.matches(EDITORS) || node.readOnly) return;
+  node.setAttribute('readonly', '');
+  node.setAttribute(QUIET, '');
+  WAKERS.forEach(type => node.addEventListener(type, onWake));
+}
+
+function openKeyboard(node) {
+  node.blur();
+  node.focus({ preventScroll: true });
+}
+
 function focus(node) {
   if (!node) return;
+  quiet(node);
   node.focus({ preventScroll: true });
   node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
@@ -154,8 +186,34 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
       if (saved.current.size > 40) saved.current.delete(saved.current.keys().next().value);
     }
 
-    function dismissPopover(event) {
-      if (skipKey(event) || !isBackKey(event)) return;
+    // Con OK mantenido, la repetición caía en lo que la pantalla nueva acababa de enfocar y
+    // abría otra cosa. No se fía de `repeat`: WebView no siempre lo marca.
+    let okHeld = 0;
+    function release(event) {
+      if (isOkKey(event)) okHeld = 0;
+    }
+
+    function firstLook(event) {
+      if (skipKey(event)) return;
+      if (isOkKey(event)) {
+        const held = event.repeat || (okHeld && event.timeStamp - okHeld < HELD_GAP);
+        okHeld = event.timeStamp;
+        if (held) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+      }
+      // Antes que el propio campo, que con «Enter» mandaría una búsqueda vacía.
+      if (isOkKey(event) && isQuiet(document.activeElement)) {
+        event.preventDefault();
+        event.stopPropagation();
+        openKeyboard(document.activeElement);
+        return;
+      }
+      // Con un teclado de verdad se escribe directamente.
+      if (isQuiet(document.activeElement) && (event.key.length === 1 || event.key === 'Backspace')) wake(document.activeElement);
+      if (!isBackKey(event)) return;
       // Algunos desplegables procesan Escape en document antes de que llegue a window.
       const scope = activeModal() || fullscreenElement() || document;
       const expanded = Array.from(scope.querySelectorAll('[data-tv-back][aria-expanded="true"]')).find(canFocus);
@@ -231,11 +289,13 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
     }
 
     document.addEventListener('focusin', remember);
-    window.addEventListener('keydown', dismissPopover, true);
+    window.addEventListener('keydown', firstLook, true);
+    window.addEventListener('keyup', release, true);
     window.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('focusin', remember);
-      window.removeEventListener('keydown', dismissPopover, true);
+      window.removeEventListener('keydown', firstLook, true);
+      window.removeEventListener('keyup', release, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [active]);

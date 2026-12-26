@@ -17,6 +17,7 @@ const CHIP_LIMIT = 6;
 
 export default function SearchStage({
   suggestions = [],
+  suggestionsLoading = false,
   busy = false,
   canShuffle = false,
   onSubmit,
@@ -118,7 +119,7 @@ export default function SearchStage({
               </button>
             ))}
           </div>
-        ) : null}
+        ) : suggestionsLoading ? <div className="stage__chips stage__chips--loading" aria-hidden="true" /> : null}
 
         <div className="stage__quick">
           {tvMode && hasContinue && (

@@ -93,6 +93,8 @@ class DesktopBuildTests(unittest.TestCase):
         self.assertIn(b"BEGIN CERTIFICATE", publish.certificate(key))
         gradle = (ROOT / "tv/app/build.gradle").read_text(encoding="utf-8")
         self.assertIn(f"version = '{build.TV_TAG}'", gradle)
+        # La de verdad cierra el motor en TV de 32 bits.
+        self.assertNotIn("install 'cryptography", gradle)
 
     def test_private_key_stays_out_of_the_repository(self):
         self.assertFalse(publish.KEY.is_relative_to(ROOT))

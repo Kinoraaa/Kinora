@@ -122,24 +122,59 @@ def tv_python():
     return path if path.exists() else None
 
 
+# Lo que los proveedores usan de `cryptography` tiene que estar en la capa que lleva la TV.
+TV_CRYPTO_CHECK = """
+import ast, importlib, pathlib, sys
+sys.path.insert(0, sys.argv[2])
+missing = []
+for file in pathlib.Path(sys.argv[1]).rglob('*.py'):
+    tree, names = ast.parse(file.read_text(encoding='utf-8')), {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and (node.module or '').split('.')[0] == 'cryptography':
+            for alias in node.names:
+                try:
+                    try:
+                        found = importlib.import_module(node.module + '.' + alias.name)
+                    except ModuleNotFoundError:
+                        found = getattr(importlib.import_module(node.module), alias.name)
+                    names[alias.asname or alias.name] = found
+                except (ImportError, AttributeError):
+                    missing.append(f'{file.name}: {node.module}.{alias.name}')
+        elif isinstance(node, ast.Import) and any(a.name.split('.')[0] == 'cryptography' for a in node.names):
+            missing.append(f'{file.name}: usa «from cryptography… import …»')
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in names:
+            if not hasattr(names[node.value.id], node.attr):
+                missing.append(f'{file.name}: {node.value.id}.{node.attr}')
+sys.exit('; '.join(missing) or 0)
+"""
+
+
 def build_tv_pack(target: Path) -> list:
     """Paquete de proveedores para TV: el mismo código, compilado y probado con el Python de esa app."""
     python = tv_python()
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp)
         modules = copy_code(folder)
+        crypto = subprocess.run([python, "-I", "-X", "utf8", "-c", TV_CRYPTO_CHECK, folder, TV_PYTHON_CODE],
+                                capture_output=True, encoding="utf-8", errors="replace")
+        if crypto.returncode:
+            sys.exit(f"A la app de TV le falta cifrado ({TV_PYTHON_CODE / 'cryptography'}): {crypto.stderr.strip()[-400:]}")
         script = ("import pathlib, py_compile, sys\n"
                   "for f in list(pathlib.Path(sys.argv[1]).rglob('*.py')):\n"
                   "    py_compile.compile(str(f), str(f) + 'c', dfile=f.name, doraise=True, optimize=1); f.unlink()\n")
         subprocess.run([python, "-I", "-c", script, folder], check=True)
-        test_engine(python, folder)
+        test_engine(python, folder, TV_PYTHON_CODE)
         pack(folder, target)
     return modules
 
 
-def test_engine(python: Path, folder: Path):
-    """Con el mismo Python que lleva la app: si aquí no carga, allá tampoco."""
-    test = subprocess.run([python, "-I", "-X", "utf8", folder / "engine/kinora_engine.pyc", "--probar"],
+def test_engine(python: Path, folder: Path, own: Path = None):
+    """Con el mismo Python que lleva la app (y sus módulos propios): si aquí no carga, allá tampoco."""
+    start = [folder / "engine/kinora_engine.pyc", "--probar"] if own is None else [
+        "-c", "import sys; sys.path[:0] = sys.argv[1:]; from engine import kinora_engine; sys.exit(kinora_engine.probe())",
+        folder, own]
+    test = subprocess.run([python, "-I", "-X", "utf8", *start],
                           cwd=folder, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
     if test.returncode:
         sys.exit("No se publicó nada, hay proveedores que no cargan (¿falta `git add` del archivo nuevo?):\n"
@@ -193,6 +228,7 @@ def pack(folder: Path, target: Path) -> str:
     return hashlib.sha256(target.read_bytes()).hexdigest()[:16]
 
 
+TV_PYTHON_CODE = ROOT / "tv/app/src/main/python"
 TV_TAG = "3.11"  # el último Python que todavía sirve para TV de 32 bits (tv/app/build.gradle)
 
 

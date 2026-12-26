@@ -248,6 +248,7 @@ export default function TitleView({
                 <button
                   type="button"
                   className="btn btn--ghost"
+                  data-tv-start={upcoming || restricted ? '' : undefined}
                   onClick={() => onToggleSaved?.(item)}
                   aria-pressed={saved}
                 >

@@ -32,6 +32,7 @@ import { useTvMode } from './lib/tvMode';
 import { useTvNavigation } from './lib/tvNavigation';
 import { isRestrictedTitle } from './lib/parental';
 import { mediaOf, parsePath, pathFor, slugify } from './lib/routes';
+import { useSteadySuggestions } from './lib/homeSuggestions';
 import { channelSlug } from './lib/tv';
 import './App.css';
 import { isUpcoming } from './lib/release';
@@ -137,6 +138,7 @@ export default function App() {
   const wide = useMediaQuery('(min-width: 720px)');
   const { setLocale, locale } = useI18n();
   const [home, setHome] = useState(null);
+  const [homeLoading, setHomeLoading] = useState(true);
 
   const [route, setRoute] = useState(() =>
     typeof window === 'undefined' ? { name: 'home' } : parsePath(window.location.pathname, window.location.search, t)
@@ -235,13 +237,19 @@ export default function App() {
   // Catalogo de TMDB: alimenta las sugerencias de la portada y "Sorprendeme".
   // Al cambiar el modo seguro se vuelve a pedir: el servidor ya filtra las
   // filas, pero las que están en memoria son de antes del cambio.
+  const parentalOn = Boolean(settings.parental);
   useEffect(() => {
     const controller = new AbortController();
+    setHome(null);
+    setHomeLoading(true);
     api('/api/home', {}, controller.signal)
       .then(data => setHome(data))
-      .catch(() => setHome(null));
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setHomeLoading(false);
+      });
     return () => controller.abort();
-  }, [settings.parental]);
+  }, [parentalOn]);
 
   const recommendationScope = user?.id
     ? JSON.stringify([user.id, locale, dubLang, Boolean(settings.parental), historyTick])
@@ -263,7 +271,7 @@ export default function App() {
         if (!signal.aborted) setPersonalSuggestions({ scope: recommendationScope, items: data.items ?? [] });
       })
       .catch(() => {
-        if (!signal.aborted) setPersonalSuggestions(null);
+        if (!signal.aborted) setPersonalSuggestions({ scope: recommendationScope, items: [] });
       });
     return () => controller.abort();
   }, [recommendationScope, route.name, user?.id]);
@@ -996,6 +1004,14 @@ export default function App() {
       .slice(0, 6);
   }, [catalogue]);
 
+  const suggestions = useSteadySuggestions({
+    visible: route.name === 'home',
+    scope: JSON.stringify([user?.id ?? null, locale, dubLang, parentalOn]),
+    general: homeSuggestions,
+    personal: recommendationScope && personalSuggestions?.scope === recommendationScope ? personalSuggestions.items : null,
+    wantsPersonal: Boolean(recommendationScope)
+  });
+
   const shufflePool = catalogue;
 
   const shuffle = () => {
@@ -1099,8 +1115,8 @@ export default function App() {
       {route.name === 'home' ? (
         <SearchStage
           key="stage"
-          suggestions={recommendationScope && personalSuggestions?.scope === recommendationScope &&
-            personalSuggestions.items.length ? personalSuggestions.items : homeSuggestions}
+          suggestions={suggestions ?? []}
+          suggestionsLoading={!suggestions && (homeLoading || homeSuggestions.length > 0)}
           busy={busy}
           canShuffle={shufflePool.length > 0}
           onSubmit={runSearch}
