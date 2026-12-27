@@ -28,7 +28,6 @@ export default {
     chronological: 'Chronological',
     track: 'Continuity',
     allTracks: 'All continuities',
-    singleTrack: 'Single storyline',
     show: 'Show',
     sorted: '{n} titles · {order}',
     filterLabel: 'Marvel movies and series',
@@ -165,7 +164,6 @@ export default {
     }
   },
   home: {
-    badge: 'Movies, series and anime',
     tv: 'Live TV',
     title: 'What are you watching today?',
     subtitle:
@@ -189,6 +187,25 @@ export default {
     emptyTitle: 'No results',
     emptyText: 'We could not find “{q}”. Try another title or change the type and audio filters.'
   },
+  movies: {
+    nowPlaying: 'Now playing',
+    lists: 'Lists',
+    genres: 'By genre',
+    catalog: 'Full catalog',
+    left: '{n} min left',
+    resumeGuest: 'Sign in and pick up your movies right where you left off.',
+    listEmpty: 'Save a movie and it will show up here.',
+    listGuest: 'Sign in to save your movies.',
+    back: 'Show previous',
+    forward: 'Show more'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'On the air',
+    resumeGuest: 'Sign in and pick up your series right where you left off.',
+    listEmpty: 'Save a series and it will show up here.',
+    listGuest: 'Sign in to save your series.'
+  },
+
   browse: {
     eyebrow: 'Collection',
     count: '{n} titles',

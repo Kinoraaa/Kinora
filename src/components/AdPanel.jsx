@@ -14,7 +14,7 @@ export function ResponsiveBanner({ className = '' }) {
   const medium = useMediaQuery('(min-width: 520px)');
   const creative = wide ? AD_CREATIVES.leaderboard : medium ? AD_CREATIVES.halfBanner : AD_CREATIVES.mobile;
   return (
-    <AdPanel key={creative.key} className={`adpanel--banner${className ? ` ${className}` : ''}`}
+    <AdPanel key={creative.key} snug className={`adpanel--banner${className ? ` ${className}` : ''}`}
       creative={creative} fallbacks={creative === AD_CREATIVES.mobile ? [] : [AD_CREATIVES.mobile]}
       label={t('ads.label')} />
   );
@@ -34,7 +34,11 @@ export default function AdPanel({
   fillTimeout,
   label = 'Publicidad',
   media = '',
-  className = ''
+  className = '',
+  /** La caja mide lo que el anuncio que haya entrado, sin márgenes a los lados. */
+  snug = false,
+  /** Avisa cuando ningún formato se rellena y el panel se retira. */
+  onEmpty
 }) {
   const chain = [creative, ...fallbacks].filter(entry => entry?.key);
   const [attempt, setAttempt] = useState(0);
@@ -49,11 +53,13 @@ export default function AdPanel({
       return;
     }
     setStatus(next);
+    if (next === 'empty') onEmpty?.();
   };
 
   return (
     <aside
       className={`adpanel${status === 'filled' ? ' is-filled' : ' is-pending'}${className ? ` ${className}` : ''}`}
+      style={snug ? { maxWidth: current.width + 24 } : undefined}
       aria-label={label}
     >
       <div className="adpanel__head">

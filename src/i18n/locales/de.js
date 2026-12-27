@@ -28,7 +28,6 @@ export default {
     chronological: 'Chronologisch',
     track: 'Kontinuität',
     allTracks: 'Alle Kontinuitäten',
-    singleTrack: 'Eine Handlung',
     show: 'Anzeigen',
     sorted: '{n} Titel · {order}',
     filterLabel: 'Marvel-Filme und -Serien',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: 'Filme, Serien und Anime',
     tv: 'Live-TV',
     title: 'Was schaust du heute?',
     subtitle: 'Gib einen Titel ein, filtere nach Art und Audio und wähle aus den Ergebnissen. Auf der Detailseite findest du alle Infos oder startest direkt den Player.',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: 'Keine Ergebnisse',
     emptyText: 'Wir haben „{q}“ nicht gefunden. Versuche einen anderen Titel oder ändere die Filter für Art und Audio.'
   },
+  movies: {
+    nowPlaying: 'Jetzt im Kino',
+    lists: 'Listen',
+    genres: 'Nach Genre',
+    catalog: 'Gesamter Katalog',
+    left: 'Noch {n} Min.',
+    resumeGuest: 'Melde dich an und schau deine Filme genau dort weiter, wo du aufgehört hast.',
+    listEmpty: 'Speichere einen Film, dann erscheint er hier.',
+    listGuest: 'Melde dich an, um deine Filme zu speichern.',
+    back: 'Vorherige anzeigen',
+    forward: 'Mehr anzeigen'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'Aktuell im Programm',
+    resumeGuest: 'Melde dich an und schau deine Serien genau dort weiter, wo du aufgehört hast.',
+    listEmpty: 'Speichere eine Serie, dann erscheint sie hier.',
+    listGuest: 'Melde dich an, um deine Serien zu speichern.'
+  },
+
   browse: {
     eyebrow: 'Sammlung',
     count: '{n} Titel',

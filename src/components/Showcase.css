@@ -1,0 +1,618 @@
+/* Piezas de Películas y de la ficha (Showcase.jsx). La forma sale de la K de Kinora: barras con esquinas
+   redondas y una sola inclinación (--mv-tilt), la de los brazos de la letra. */
+.showcase,
+.browse--lead {
+  --mv-tilt: -9deg;
+  --mv-royal: #1b3fb8;
+  --mv-bright: #5b8fff;
+  --mv-sky: #a9c8ff;
+  --mv-ink: #071443;
+  --mv-hole: rgba(120, 175, 255, 0.12);
+  --mv-shade: linear-gradient(0deg, rgba(4, 13, 52, 0.94) 0%, rgba(4, 13, 52, 0.8) 42%, rgba(4, 13, 52, 0.42) 74%, rgba(4, 13, 52, 0) 100%);
+  --mv-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Un solo cristal: así portada, catálogo y ficha se leen como la misma página. */
+  --mv-pane: linear-gradient(158deg, rgba(72, 122, 232, 0.4) 0%, rgba(17, 45, 130, 0.46) 48%, rgba(8, 24, 84, 0.56) 100%);
+  --mv-rim: inset 0 0 0 1px rgba(168, 206, 255, 0.24), inset 0 1px 0 rgba(226, 240, 255, 0.3);
+}
+
+.mv-glass {
+  background: var(--mv-pane);
+  box-shadow: var(--mv-rim);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+}
+
+/* Sin desenfoque, lo de atrás estorbaría al leer: el cristal se vuelve casi opaco. */
+html[data-lite] .showcase,
+html[data-lite] .browse--lead {
+  --mv-pane: linear-gradient(158deg, rgba(38, 80, 188, 0.9) 0%, rgba(14, 38, 116, 0.92) 100%);
+}
+
+.showcase button {
+  font-family: inherit;
+}
+
+.mv-art {
+  display: block;
+  opacity: 0;
+  object-fit: cover;
+  transition: opacity 320ms ease, transform 600ms var(--mv-ease);
+}
+
+.mv-art.is-ready {
+  opacity: 1;
+}
+
+.mv-star {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mv-star svg {
+  color: var(--star);
+}
+
+.mv-round {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #eaf2ff;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.mv-round:hover:not(:disabled) {
+  background-color: rgba(91, 143, 255, 0.75);
+}
+
+.mv-round[aria-pressed='true'] {
+  background: var(--mv-sky);
+  color: var(--mv-ink);
+}
+
+.mv-round:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Secciones y filas ------------------------------------------------------- */
+
+.mv-section {
+  margin-top: clamp(40px, 6vh, 68px);
+  scroll-margin-top: 84px;
+}
+
+.mv-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 46px;
+  margin-bottom: 14px;
+}
+
+.mv-section__head h2 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(22px, 2vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+
+.mv-arrows {
+  display: flex;
+  gap: 8px;
+}
+
+.mv-rail {
+  --mv-pad: clamp(18px, 3.5vw, 48px);
+  display: flex;
+  gap: 14px;
+  /* Llega hasta los bordes de la pantalla y deja sitio al contorno del foco. */
+  margin: -8px calc(var(--mv-pad) * -1);
+  padding: 8px var(--mv-pad);
+  overflow-x: auto;
+  scroll-padding: 0 var(--mv-pad);
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.mv-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.mv-rail > * {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+/* Seguir viendo: entradas de cine troqueladas ------------------------------ */
+
+.mv-ticket {
+  --mv-stub: 118px;
+  width: clamp(330px, 33vw, 500px);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: none;
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* La foto ocupa la entrada entera y el talón es un cristal encima: al acercarse no asoma nada. */
+.mv-ticket__paper > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mv-ticket__paper {
+  position: relative;
+  display: flex;
+  background: var(--mv-royal);
+  height: clamp(160px, 14vw, 208px);
+  overflow: hidden;
+  border-radius: 20px;
+  /* Un mordisco arriba y otro abajo, justo sobre la línea de corte. */
+  -webkit-mask-image:
+    radial-gradient(circle 13px at calc(100% - 118px) 0, transparent 97%, #000 100%),
+    radial-gradient(circle 13px at calc(100% - 118px) 100%, transparent 97%, #000 100%);
+  mask-image:
+    radial-gradient(circle 13px at calc(100% - 118px) 0, transparent 97%, #000 100%),
+    radial-gradient(circle 13px at calc(100% - 118px) 100%, transparent 97%, #000 100%);
+  -webkit-mask-position: top, bottom;
+  mask-position: top, bottom;
+  -webkit-mask-size: 100% 51%;
+  mask-size: 100% 51%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* El troquel va siempre a la derecha, también en árabe. */
+.mv-ticket__paper {
+  direction: ltr;
+}
+
+.mv-ticket__scene {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.mv-ticket__scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(4, 13, 52, 0.94) 0%, rgba(4, 13, 52, 0.1) 72%);
+}
+
+.mv-ticket__title {
+  position: absolute;
+  right: 18px;
+  bottom: 30px;
+  left: 18px;
+  z-index: 1;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.mv-ticket__bar {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  left: 18px;
+  z-index: 1;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: rgba(190, 215, 255, 0.28);
+}
+
+.mv-ticket__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+  background: var(--mv-sky);
+}
+
+.mv-ticket__stub {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: var(--mv-stub);
+  padding: 0 12px;
+  position: relative;
+  border-left: 2px dashed rgba(226, 240, 255, 0.6);
+  box-shadow: none;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+  transition: background-color 180ms ease;
+}
+
+.mv-ticket:hover .mv-ticket__stub {
+  background-color: rgba(91, 143, 255, 0.55);
+}
+
+.mv-ticket__title span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mv-ticket__title small {
+  display: block;
+  margin-top: 3px;
+  color: #d4e2ff;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* En cartelera: piezas de distinto tamaño ---------------------------------- */
+
+.mv-section--mosaic {
+  --mv-tall: clamp(290px, 46vh, 430px);
+}
+
+.mv-block {
+  display: grid;
+  gap: 14px;
+  height: var(--mv-tall);
+}
+
+.mv-block--wide {
+  width: min(calc(var(--mv-tall) * 1.62), 84vw);
+}
+
+.mv-block--tall {
+  width: calc(var(--mv-tall) * 0.667);
+}
+
+.mv-block--pair {
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  width: calc(var(--mv-tall) * 0.82);
+}
+
+/* Anuncio como una portada más: la foto muy ampliada hace de marco. */
+.mv-ad {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 30px 12px 14px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(158deg, #1f48c4 0%, var(--mv-ink) 100%);
+}
+
+.mv-ad__art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mv-ad__art.is-ready { opacity: 0.34; }
+
+.mv-ad .adunit {
+  flex: none;
+  width: auto;
+  height: min(300px, 100%);
+  margin: 0;
+  border-radius: 12px;
+}
+
+.mv-ad__label {
+  position: absolute;
+  top: 9px;
+  z-index: 1;
+  color: #dbe7ff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mv-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  background: var(--mv-royal);
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mv-tile--wide {
+  border-radius: 20px 20px 120px 20px;
+}
+
+.mv-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* El texto flota sobre la foto: solo la oscurece lo que él ocupa. */
+.mv-tile__copy {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 64px 16px 15px;
+  background: var(--mv-shade);
+  color: #dbe7ff;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.mv-tile__copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1.18;
+}
+
+/* Una sola línea: el dato que no cabe entero no se muestra. */
+.mv-tile__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  height: 1.4em;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+/* Los afiches traen su propio título abajo: aquí el fondo tapa más. */
+.mv-tile--tall .mv-tile__copy {
+  background: linear-gradient(0deg, rgba(4, 13, 52, 0.97) 0%, rgba(4, 13, 52, 0.94) 52%, rgba(4, 13, 52, 0.6) 76%, rgba(4, 13, 52, 0) 100%);
+}
+
+.mv-tile__plot {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.mv-tile--wide .mv-tile__copy {
+  gap: 9px;
+  padding: 96px 130px 24px 26px;
+  font-size: 14.5px;
+}
+
+.mv-tile--wide .mv-tile__copy strong {
+  font-size: clamp(24px, 2.2vw, 34px);
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+}
+
+/* Inclinadas: el marco se tuerce y la foto y el texto se enderezan ---------- */
+
+.mv-section--slant .mv-rail {
+  gap: 12px;
+}
+
+/* La inclinación asoma por los lados: el primero no puede salirse de la columna. */
+.mv-section--slant .mv-rail > :first-child { margin-left: 14px; }
+.mv-section--slant .mv-rail > :last-child { margin-right: 14px; }
+
+.mv-tile--slant {
+  width: clamp(250px, 24vw, 360px);
+  height: clamp(148px, 13vw, 200px);
+  border-radius: 24px;
+  transform: skewX(var(--mv-tilt));
+}
+
+.mv-tile--slant img {
+  left: -18px;
+  width: calc(100% + 36px);
+  transform: skewX(calc(var(--mv-tilt) * -1));
+}
+
+.mv-tile--slant .mv-tile__copy {
+  right: -18px;
+  left: -18px;
+  padding-inline: 42px 34px;
+  transform: skewX(calc(var(--mv-tilt) * -1));
+}
+
+/* Top 10: el puesto es el dibujo ------------------------------------------- */
+
+.mv-rank {
+  --mv-poster: clamp(126px, 10.6vw, 172px);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto var(--mv-poster);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mv-rank b {
+  align-self: end;
+  /* El póster pisa el borde del número: se leen como una sola pieza. */
+  margin-inline-end: calc(var(--mv-poster) * -0.07);
+  color: #2b59d6;
+  font-size: calc(var(--mv-poster) * 1.32);
+  font-weight: 900;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.09em;
+  line-height: 0.76;
+  transition: color 200ms ease;
+}
+
+.mv-rank:hover b {
+  color: var(--mv-sky);
+}
+
+.mv-rank__poster {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  border-radius: 18px;
+  background: var(--mv-royal);
+  box-shadow: 0 0 0 3px #071a5e;
+}
+
+.mv-rank__poster img {
+  width: 100%;
+  height: 100%;
+}
+
+.mv-rank__copy {
+  grid-column: 2;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 11px;
+  color: #c6d8f8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mv-rank__copy strong {
+  overflow: hidden;
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mv-tile.is-loading {
+  background: rgba(48, 92, 200, 0.28);
+  cursor: default;
+}
+
+/* Mosaico fijo: cinco piezas por bloque, y el siguiente en espejo ------------ */
+
+.mv-bento,
+.mv-bento__block {
+  display: grid;
+  gap: 14px;
+}
+
+.mv-bento__block {
+  grid-template-areas:
+    'a a a a a b b b d d e e'
+    'a a a a a c c c d d e e';
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: clamp(140px, 11vw, 192px);
+}
+
+.mv-bento__block:nth-child(even) {
+  grid-template-areas:
+    'd d e e b b b a a a a a'
+    'd d e e c c c a a a a a';
+}
+
+.mv-bento__block:nth-child(even) .mv-tile--wide { border-radius: 20px 120px 20px 20px; }
+.mv-bento__block > :nth-child(1) { grid-area: a; }
+.mv-bento__block > :nth-child(2) { grid-area: b; }
+.mv-bento__block > :nth-child(3) { grid-area: c; }
+.mv-bento__block > :nth-child(4) { grid-area: d; }
+.mv-bento__block > :nth-child(5) { grid-area: e; }
+
+/* Puntero: la foto se acerca un poco. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mv-tile:hover img,
+  .mv-ticket:hover img,
+  .mv-rank:hover img {
+    transform: scale(1.05);
+  }
+
+  .mv-tile--slant:hover img {
+    transform: skewX(calc(var(--mv-tilt) * -1)) scale(1.05);
+  }
+}
+
+/* TV: el foco trae a la vista también el título de su sección. */
+html[data-tv-mode]:not([data-tv-pointer]) body .mv-section :focus {
+  scroll-margin: 74px 8px 28px;
+}
+
+html[data-lite] .showcase * {
+  transition: none;
+}
+
+html[data-lite] .mv-ticket__paper {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+@media (max-width: 1100px) {
+  .mv-bento__block,
+  .mv-bento__block:nth-child(even) {
+    grid-template-areas:
+      'a a a a d d'
+      'a a a a d d'
+      'e e b b b b'
+      'e e c c c c';
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-auto-rows: clamp(130px, 20vw, 190px);
+  }
+}
+
+@media (max-width: 720px) {
+  .mv-ticket { width: min(330px, 86vw); }
+  .mv-ticket__paper { height: 158px; }
+  .mv-section--mosaic { --mv-tall: 300px; }
+  .mv-tile--wide .mv-tile__copy { gap: 6px; padding: 80px 74px 18px 18px; font-size: 13.5px; }
+
+  .mv-bento,
+  .mv-bento__block { gap: 11px; }
+
+  .mv-bento__block,
+  .mv-bento__block:nth-child(even) {
+    grid-template-areas: 'a a' 'd e' 'b b' 'c c';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 230px 270px;
+    grid-auto-rows: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase * {
+    animation: none;
+    transition: none;
+  }
+}

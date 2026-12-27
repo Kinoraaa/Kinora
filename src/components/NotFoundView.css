@@ -109,6 +109,11 @@
   margin-bottom: 6px;
 }
 
+.notfound__ad .adpanel {
+  margin-inline: auto;
+  padding: 10px 12px 12px;
+}
+
 .notfound__rows {
   display: flex;
   flex-direction: column;

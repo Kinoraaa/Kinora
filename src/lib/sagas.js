@@ -1,3 +1,4 @@
+import { queueFor } from './sagaQueue';
 import titles from './sagaTitles.json';
 
 // Marvel's viewing order. Series appear once, in the position of their first season.
@@ -25,7 +26,6 @@ export const SAGAS = [
   {
     slug: 'la-biblia',
     cover: 615,
-    accent: '#f5dfa3',
     // Solo adaptaciones fieles al texto bíblico: sin sátiras, sin La última tentación
     // de Cristo y sin las versiones que reescriben la historia (Noé, Éxodo, etc.).
     tracks: [
@@ -41,7 +41,6 @@ export const SAGAS = [
   {
     slug: 'dune',
     cover: 438631,
-    accent: '#ffd193',
     tracks: [
       { key: 'modern', ids: [90228, 438631, 693134, 1170608] },
       { key: 'lynch', ids: [841] },
@@ -52,7 +51,6 @@ export const SAGAS = [
   {
     slug: 'terminator',
     cover: 280,
-    accent: '#91d8ff',
     tracks: [
       { key: 'salvation', ids: [218, 280, 296, 534] },
       { key: 'sarah', ids: [218, 280, 433] },
@@ -64,14 +62,12 @@ export const SAGAS = [
   {
     slug: 'blade-runner',
     cover: 335984,
-    accent: '#c0acff',
     tracks: [{ key: 'main', ids: [78, 475946, 84553, 473072, 475759, 335984, 171802] }],
     shorts: [475946, 473072, 475759]
   },
   {
     slug: 'avengers',
     cover: 299534,
-    accent: '#f0adff',
     tracks: [{ key: 'main', ids: MCU }],
     teamMovies: [24428, 99861, 299536, 299534, 1003596, 1003598],
     shorts: [211387, 76535, 76122, 119569, 253980],
@@ -81,14 +77,12 @@ export const SAGAS = [
   {
     slug: 'volver-al-futuro',
     cover: 105,
-    accent: '#ffbc90',
     tracks: [{ key: 'main', ids: [105, 165, 196, 4745] }],
     extras: [4745]
   },
   {
     slug: 'harry-potter',
     cover: 671,
-    accent: '#c5a5ff',
     tracks: [
       { key: 'wizardingFilms', ids: [259316, 338952, 338953, 671, 672, 673, 674, 675, 767, 12444, 12445] },
       { key: 'hboSeries', ids: [224377] }
@@ -98,7 +92,6 @@ export const SAGAS = [
   {
     slug: 'hombres-de-negro',
     cover: 607,
-    accent: '#a5e5ff',
     tracks: [
       { key: 'theatrical', ids: [607, 608, 41154, 479455] },
       { key: 'animatedSeries', ids: [1153] }
@@ -107,20 +100,17 @@ export const SAGAS = [
   {
     slug: 'indiana-jones',
     cover: 85,
-    accent: '#ffd18b',
     tracks: [{ key: 'main', ids: [661, 87, 85, 89, 217, 335977] }],
     prequels: [661, 87]
   },
   {
     slug: 'el-padrino',
     cover: 238,
-    accent: '#f1cf9b',
     tracks: [{ key: 'main', ids: [238, 240, 242] }]
   },
   {
     slug: 'el-planeta-de-los-simios',
     cover: 281338,
-    accent: '#ffcf9e',
     tracks: [
       { key: 'reboot', ids: [61791, 119450, 281338, 653346] },
       { key: 'original', ids: [871, 1685, 1687, 1688, 1705] },
@@ -130,7 +120,6 @@ export const SAGAS = [
   {
     slug: 'john-wick',
     cover: 603692,
-    accent: '#a8c4ff',
     // The Continental ocurre en los 70; Ballerina, entre el 3 y el 4.
     tracks: [{ key: 'main', ids: [72710, 245891, 324552, 458156, 541671, 603692] }],
     prequels: [72710],
@@ -139,14 +128,12 @@ export const SAGAS = [
   {
     slug: 'jurassic-park',
     cover: 329,
-    accent: '#b9f0a3',
     // Las series animadas transcurren durante y después de Jurassic World.
     tracks: [{ key: 'main', ids: [329, 330, 331, 135397, 93741, 351286, 237512, 507086, 1234821] }]
   },
   {
     slug: 'toy-story',
     cover: 862,
-    accent: '#ffe08a',
     // Lightyear es la película que Andy ve en 1995: va antes de Toy Story.
     tracks: [{ key: 'main', ids: [718789, 862, 863, 10193, 301528, 1084244] }],
     extras: [718789]
@@ -154,25 +141,21 @@ export const SAGAS = [
   {
     slug: 'kung-fu-panda',
     cover: 9502,
-    accent: '#ffc27a',
     tracks: [{ key: 'main', ids: [9502, 39898, 49444, 140300, 1011985] }]
   },
   {
     slug: 'mision-imposible',
     cover: 353081,
-    accent: '#ffa3a3',
     tracks: [{ key: 'main', ids: [954, 955, 956, 56292, 177677, 353081, 575264, 575265] }]
   },
   {
     slug: 'piratas-del-caribe',
     cover: 22,
-    accent: '#ffd9a0',
     tracks: [{ key: 'main', ids: [22, 58, 285, 1865, 166426] }]
   },
   {
     slug: 'rapido-y-furioso',
     cover: 168259,
-    accent: '#ffb38a',
     // Reto Tokio ocurre después de la 6; Hobbs y Shaw es un spin-off.
     tracks: [{ key: 'main', ids: [9799, 584, 13804, 51497, 82992, 9615, 168259, 337339, 384018, 385128, 385687, 755679] }],
     extras: [384018]
@@ -180,7 +163,6 @@ export const SAGAS = [
   {
     slug: 'star-wars',
     cover: 11,
-    accent: '#ffe27a',
     tracks: [
       // Toda la galaxia en orden de la historia: películas y series de acción real y animadas.
       { key: 'galaxy', ids: [114479, 1893, 1894, 12180, 4194, 1895, 105971, 348350, 92830, 83867, 60554, 330459,
@@ -192,14 +174,12 @@ export const SAGAS = [
   {
     slug: 'matrix',
     cover: 603,
-    accent: '#9ff5b0',
     tracks: [{ key: 'main', ids: [603, 55931, 604, 605, 624860] }],
     extras: [55931]
   },
   {
     slug: 'x-men',
     cover: 127585,
-    accent: '#ffd66e',
     tracks: [
       { key: 'xmenOriginal', ids: [2080, 36657, 36658, 36668, 76170, 127585, 263115] },
       { key: 'xmenFirstClass', ids: [49538, 127585, 246655, 320288, 340102] },
@@ -211,7 +191,6 @@ export const SAGAS = [
   {
     slug: 'transformers',
     cover: 1858,
-    accent: '#9cc8ff',
     // Transformers Uno ocurre en Cybertron; Bumblebee (1987) y El despertar de las bestias (1994) van antes de 2007.
     tracks: [{ key: 'main', ids: [698687, 424783, 667538, 1858, 8373, 38356, 91314, 335988] }],
     prequels: [698687, 424783, 667538]
@@ -219,32 +198,27 @@ export const SAGAS = [
   {
     slug: 'las-cronicas-de-narnia',
     cover: 411,
-    accent: '#ffd9a8',
     tracks: [{ key: 'main', ids: [411, 2454, 10140] }]
   },
   {
     slug: 'la-era-de-hielo',
     cover: 425,
-    accent: '#a8e6ff',
     tracks: [{ key: 'main', ids: [425, 950, 8355, 57800, 278154, 774825, 1384758] }],
     extras: [774825]
   },
   {
     slug: 'una-pareja-explosiva',
     cover: 2109,
-    accent: '#ffb88a',
     tracks: [{ key: 'main', ids: [2109, 5175, 5174] }]
   },
   {
     slug: 'que-paso-ayer',
     cover: 18785,
-    accent: '#ffe29a',
     tracks: [{ key: 'main', ids: [18785, 45243, 109439] }]
   },
   {
     slug: 'shrek',
     cover: 808,
-    accent: '#c4f08f',
     // El Gato con Botas conoce a Shrek en la 2: su primera película es una precuela.
     tracks: [{ key: 'main', ids: [417859, 808, 809, 810, 10192, 315162, 421892] }],
     prequels: [417859],
@@ -253,7 +227,6 @@ export const SAGAS = [
   {
     slug: 'mad-max',
     cover: 76341,
-    accent: '#ffb27a',
     // Furiosa transcurre antes de Furia en el camino.
     tracks: [{ key: 'main', ids: [9659, 8810, 9355, 786892, 76341] }],
     prequels: [786892]
@@ -261,13 +234,11 @@ export const SAGAS = [
   {
     slug: 'jumanji',
     cover: 353486,
-    accent: '#b6eb9a',
     tracks: [{ key: 'main', ids: [8844, 353486, 512200, 1260649] }]
   },
   {
     slug: 'bourne',
     cover: 2503,
-    accent: '#a9c7e8',
     // El legado Bourne ocurre en paralelo a El ultimátum, con otro agente.
     tracks: [{ key: 'main', ids: [2501, 2502, 2503, 49040, 324668] }],
     extras: [49040]
@@ -275,7 +246,6 @@ export const SAGAS = [
   {
     slug: 'james-bond',
     cover: 36557,
-    accent: '#e8d29a',
     // Nunca digas nunca jamás no es de EON, pero es Bond con Sean Connery.
     tracks: [{ key: 'main', ids: [646, 657, 658, 660, 667, 668, 681, 253, 682, 691, 698, 699, 700, 36670, 707, 708,
       709, 710, 714, 36643, 36669, 36557, 10764, 37724, 206647, 370172] }],
@@ -284,7 +254,6 @@ export const SAGAS = [
   {
     slug: 'star-trek',
     cover: 13475,
-    accent: '#9fd4ff',
     tracks: [
       { key: 'originalCrew', ids: [152, 154, 157, 168, 172, 174] },
       { key: 'nextGeneration', ids: [193, 199, 200, 201] },
@@ -294,7 +263,6 @@ export const SAGAS = [
   {
     slug: 'godzilla',
     cover: 124905,
-    accent: '#a6f0c8',
     tracks: [
       // Monarch salta entre los años 50 y 2015: va tras Godzilla (2014).
       { key: 'monsterverse', ids: [293167, 124905, 202411, 373571, 399566, 823464] },
@@ -304,7 +272,6 @@ export const SAGAS = [
   {
     slug: 'el-senor-de-los-anillos',
     cover: 120,
-    accent: '#f0d59a',
     // Segunda Edad, la guerra de los Rohirrim (183 años antes), El Hobbit (60 años antes) y la trilogía.
     tracks: [{ key: 'main', ids: [84773, 839033, 49051, 57158, 122917, 120, 121, 122] }],
     prequels: [84773, 49051, 57158, 122917],
@@ -313,19 +280,16 @@ export const SAGAS = [
   {
     slug: 'crepusculo',
     cover: 8966,
-    accent: '#d9c2ff',
     tracks: [{ key: 'main', ids: [8966, 18239, 24021, 50619, 50620] }]
   },
   {
     slug: 'avatar',
     cover: 19995,
-    accent: '#8fe6ff',
     tracks: [{ key: 'main', ids: [19995, 76600, 83533] }]
   },
   {
     slug: 'los-juegos-del-hambre',
     cover: 70160,
-    accent: '#ffb48f',
     // La balada (10.º Juegos) y Amanecer en la cosecha (50.º) van antes que Katniss.
     tracks: [{ key: 'main', ids: [695721, 1300968, 70160, 101299, 131631, 131634] }],
     prequels: [695721, 1300968]
@@ -399,4 +363,23 @@ export function sagaMatches(name, ids, query) {
 
 export function sagaCover(saga, visibleIds) {
   return titles[visibleIds.includes(saga.cover) ? saga.cover : visibleIds[0]];
+}
+
+/** Fotos de los primeros títulos de una saga, para sus franjas inclinadas. */
+export function sagaPosters(saga, ids, n) {
+  return sagaEntries(saga, ids, 'en', 'release').filter(item => item.poster && item.format !== 'short').slice(0, n);
+}
+
+/** Lista que acompaña al reproductor; null si el título no es de ninguna saga. */
+export function sagaQueue({ id, media, trail, parental, locale }) {
+  // Película y serie pueden compartir número en TMDB.
+  if (titles[id]?.media !== media) return null;
+  return queueFor({
+    sagas: SAGAS,
+    id,
+    trail,
+    visible: ids => visibleSagaTitles(ids, parental),
+    entriesOf: (saga, ids, order) => sagaEntries(saga, ids, locale, order),
+    filtered: filterSagaEntries
+  });
 }

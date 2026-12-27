@@ -43,6 +43,7 @@ const SagaView = lazy(() => import('./components/SagaView'));
 // Vistas pesadas (reproductor, hls.js, chat, TV): fuera del bundle inicial.
 const loadWatchView = () => import('./components/WatchView');
 const WatchView = lazy(loadWatchView);
+const MoviesView = lazy(() => import('./components/MoviesView'));
 const TvView = lazy(() => import('./components/TvView'));
 const HistoryView = lazy(() => import('./components/HistoryView'));
 const EventsView = lazy(() => import('./components/EventsView'));
@@ -434,7 +435,7 @@ export default function App() {
   };
 
   const openTitle = item => go({ name: 'title', item });
-  const openSagas = (slug = '') => go({ name: 'sagas', slug });
+  const openSagas = (slug = '', filter) => go({ name: 'sagas', slug, filter });
   const changeSagaRoute = updates => applyRoute({ ...routeRef.current, ...updates }, { replace: true, scroll: false });
 
   // Entrar a sala privada /sala/:id (una vez; replace para no bucles)
@@ -527,6 +528,39 @@ export default function App() {
       season: options.season ?? null,
       episode: options.episode ?? null
     });
+
+  /** Pasa a otro título sin salir del reproductor: como cambiar de episodio, no suma pasos al «atrás». */
+  const swapWatch = async item => {
+    const from = routeRef.current;
+    const key = cacheKey(item);
+    if (!detailCache.current.has(key)) {
+      try {
+        detailCache.current.set(key, await api('/api/detail', { id: item.id, media: item.media, audio: audioFilter(item) }));
+      } catch {
+        // La pantalla de reproducción lo vuelve a pedir y muestra el error.
+      }
+    }
+    if (routeRef.current !== from) return;
+    // Con la ficha ya puesta no se asoma la pantalla de carga entre un título y otro.
+    const ready = detailCache.current.get(key);
+    if (ready) setDetail(ready);
+    applyRoute({ name: 'watch', item, season: null, episode: null, room: from.room }, { replace: true });
+  };
+
+  /** Retoma una entrada del historial donde se quedó. */
+  const openEntry = entry =>
+    openWatch(
+      {
+        id: entry.id,
+        media: entry.media,
+        kind: entry.kind || entry.media,
+        title: entry.title,
+        poster: entry.poster,
+        backdrop: entry.backdrop,
+        year: entry.year
+      },
+      entry.media === 'tv' ? { season: entry.season, episode: entry.episode } : {}
+    );
 
   const stopSearch = () => {
     searchAbort.current?.abort();
@@ -1176,6 +1210,7 @@ export default function App() {
             onSaga={openSagas}
             onRouteChange={changeSagaRoute}
             onTitle={openTitle}
+            onPlay={openWatch}
           />
         </Suspense>
       ) : null}
@@ -1225,25 +1260,33 @@ export default function App() {
       ) : null}
 
       {route.name === 'collection' ? (
-        <BrowseView
-          key={`collection-${route.title}-${route.media ?? 'mix'}`}
-          eyebrow={t('browse.eyebrow')}
-          title={route.title}
-          description={route.subtitle}
-          count={route.items.length}
-          items={route.items}
-          loading={route.loading}
-          error={route.error}
-          onOpen={openTitle}
-          onLoadMore={loadMoreCollection}
-          hasMore={Boolean(route.media && route.cursor)}
-          loadingMore={route.more}
-          media={route.media ?? null}
-          filters={route.filters ?? EMPTY_COLLECTION_FILTERS}
-          onFiltersChange={changeCollectionFilters}
-          emptyTitle={t('browse.emptyTitle')}
-          emptyText={t('browse.emptyText')}
-        />
+        <Suspense fallback={routeFallback}>
+          <MoviesView
+            key={route.media}
+            media={route.media}
+            count={route.items.length}
+            items={route.items}
+            loading={route.loading}
+            error={route.error}
+            onLoadMore={loadMoreCollection}
+            hasMore={Boolean(route.cursor)}
+            loadingMore={route.more}
+            filters={route.filters ?? EMPTY_COLLECTION_FILTERS}
+            onFiltersChange={changeCollectionFilters}
+            onOpen={openTitle}
+            onPlay={openWatch}
+            onResume={openEntry}
+            onList={openList}
+            onSagas={openSagas}
+            onLogin={() => requestLogin()}
+            isSaved={isSaved}
+            onToggleSaved={toggleSaved}
+            saved={myList}
+            continueItems={user?.id ? listContinueWatching(user.id) : EMPTY_LIST}
+            signedIn={signedIn}
+            parental={parentalOn}
+          />
+        </Suspense>
       ) : null}
 
       {route.name === 'history' ? (
@@ -1252,23 +1295,7 @@ export default function App() {
           key={`history-${historyTick}`}
           continueItems={user?.id ? listContinueWatching(user.id) : []}
           historyItems={user?.id ? listHistory(user.id) : []}
-          onOpen={entry => {
-            const item = {
-              id: entry.id,
-              media: entry.media,
-              kind: entry.kind || entry.media,
-              title: entry.title,
-              poster: entry.poster,
-              backdrop: entry.backdrop,
-              year: entry.year
-            };
-            go({
-              name: 'watch',
-              item,
-              season: entry.media === 'tv' ? entry.season : null,
-              episode: entry.media === 'tv' ? entry.episode : null
-            });
-          }}
+          onOpen={openEntry}
           onClear={() => {
             if (user?.id) {
               clearHistory(user.id);
@@ -1291,7 +1318,7 @@ export default function App() {
           onOpen={openTitle}
           emptyTitle={t(user ? 'browse.emptyTitle' : 'auth.title')}
           emptyText={t(user ? 'browse.emptyText' : 'auth.subtitle')}
-          promo={<AdPanel creative={wide ? AD_CREATIVES.leaderboard : AD_CREATIVES.mobile} label={t('ads.label')} />}
+          promo={<AdPanel snug className="browse__top-ad" creative={wide ? AD_CREATIVES.leaderboard : AD_CREATIVES.mobile} label={t('ads.label')} />}
           endPromo={<ResponsiveBanner className="browse__end-ad" />}
           action={
             <button type="button" className="btn btn--info browse__head-action"
@@ -1354,8 +1381,10 @@ export default function App() {
           saved={isSaved(route.item)}
           restricted={restricted}
           audioLang={streamLangFor(dubLang)}
+          continueItems={user?.id ? listContinueWatching(user.id).filter(entry => !parentalOn || !isRestrictedTitle(null, entry)) : EMPTY_LIST}
           onToggleSaved={toggleSaved}
           onPlay={openWatch}
+          onResume={openEntry}
           onOpen={openTitle}
           onRetry={retryDetail}
         />
@@ -1386,6 +1415,8 @@ export default function App() {
           saved={isSaved(route.item)}
           onToggleSaved={toggleSaved}
           onOpenTitle={openTitle}
+          onSwapTitle={swapWatch}
+          parental={parentalOn}
           preferredLang={streamLangFor(dubLang)}
           room={route.room || activeRoom}
           initialProgress={

@@ -41,7 +41,7 @@
 
 /* Banner del historial: panel ancho y centrado, sin competir con las filas */
 .history__promo {
-  max-width: 760px;
+  padding: 10px 12px 12px;
   margin: 0 auto 1.5rem;
 }
 

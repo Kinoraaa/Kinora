@@ -88,7 +88,9 @@ export default function BrowseView({
   filters = EMPTY_FILTERS,
   onFiltersChange = null,
   /** Modo inteligente: { refine, onRefine }. El mensaje va en `description`. */
-  assistant = null
+  assistant = null,
+  /** Portada propia encima del catálogo (Películas): el título de abajo deja de ser el principal. */
+  lead = null
 }) {
   const t = useT();
   const { locale } = useI18n();
@@ -178,14 +180,19 @@ export default function BrowseView({
     .map(genre => ({ value: String(genre.id), label: genre.name }));
 
   return (
-    <main className="browse view">
-      <div className="shell">
+    <main className={`browse view${lead ? ' browse--lead' : ''}`}>
+      {lead}
+      <div className="shell" id={lead ? 'catalogo' : undefined}>
         <header className={`browse__head${assistant ? ' browse__head--smart' : ''}`}>
-          <span className="eyebrow">
-            {assistant ? <SmartAvatar awake busy={loading} /> : null}
-            {eyebrow ?? t('search.eyebrow')}
-          </span>
-          <h1 className="browse__title">{title}</h1>
+          {lead ? <h2 className="browse__title">{title}</h2> : (
+            <>
+              <span className="eyebrow">
+                {assistant ? <SmartAvatar awake busy={loading} /> : null}
+                {eyebrow ?? t('search.eyebrow')}
+              </span>
+              <h1 className="browse__title">{title}</h1>
+            </>
+          )}
           {description ? (
             <p className="browse__desc" aria-live={assistant ? 'polite' : undefined}>{description}</p>
           ) : null}

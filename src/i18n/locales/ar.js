@@ -28,7 +28,6 @@ export default {
     chronological: 'التسلسل الزمني',
     track: 'الخط السردي',
     allTracks: 'كل الخطوط السردية',
-    singleTrack: 'قصة واحدة',
     show: 'عرض',
     sorted: 'عدد الأعمال: {n} · {order}',
     filterLabel: 'أفلام ومسلسلات Marvel',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: 'أفلام ومسلسلات وأنمي',
     tv: 'تلفزيون مباشر',
     title: 'ماذا ستشاهد اليوم؟',
     subtitle: 'اكتب عنوانًا، وافلتر حسب النوع والصوت، ثم اختر من النتائج. من صفحة العمل يمكنك قراءة كل التفاصيل أو الانتقال مباشرة إلى المشغّل.',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: 'لا نتائج',
     emptyText: 'لم نعثر على “{q}”. جرّب عنوانًا آخر أو غيّر عوامل تصفية النوع والصوت.'
   },
+  movies: {
+    nowPlaying: 'يُعرض الآن',
+    lists: 'القوائم',
+    genres: 'حسب النوع',
+    catalog: 'الكتالوج الكامل',
+    left: 'بقي {n} دقيقة',
+    resumeGuest: 'سجّل الدخول وتابع أفلامك من حيث توقفت.',
+    listEmpty: 'احفظ فيلمًا وسيظهر هنا.',
+    listGuest: 'سجّل الدخول لحفظ أفلامك.',
+    back: 'عرض السابق',
+    forward: 'عرض المزيد'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'تُعرض حاليًا',
+    resumeGuest: 'سجّل الدخول وتابع مسلسلاتك من حيث توقفت.',
+    listEmpty: 'احفظ مسلسلًا وسيظهر هنا.',
+    listGuest: 'سجّل الدخول لحفظ مسلسلاتك.'
+  },
+
   browse: {
     eyebrow: 'مجموعة',
     count: '{n} عملًا',

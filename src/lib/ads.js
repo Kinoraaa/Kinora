@@ -75,7 +75,7 @@ export function adDocument({ key, width, height }) {
   return (
     '<!doctype html><html><head><meta charset="utf-8"><style>' +
     'html,body{margin:0;height:100%;background:transparent;overflow:hidden}' +
-    'body{display:flex;align-items:center;justify-content:center}' +
+    'body{display:flex;align-items:center;justify-content:center}body>*{flex:none}' +
     '</style></head><body>' +
     `<script>atOptions=${options};</script>` +
     `<script src="https://bancadeltempoidea.org/22/${key}"></script>` +
@@ -84,10 +84,11 @@ export function adDocument({ key, width, height }) {
     // Con W/H fijos un banner más grande que el hueco se recortaba.
     'function fit(){var el=document.querySelector("body iframe,body ins,body img,body>div,body>a,body>span");' +
     'if(!el){if(++tries<80)setTimeout(fit,250);return;}' +
-    'var r=el.getBoundingClientRect(),w=r.width||el.offsetWidth||W,h=r.height||el.offsetHeight||H;' +
+    // Se mide sin escala: si no, la segunda pasada medía el anuncio ya reducido y lo devolvía a su tamaño, cortado.
+    'el.style.transform="none";var r=el.getBoundingClientRect(),w=r.width||el.offsetWidth||W,h=r.height||el.offsetHeight||H;' +
     'var s=Math.min(1,window.innerWidth/w,window.innerHeight/h);' +
     'el.style.transformOrigin="center center";el.style.transform="scale("+s+")";}' +
-    'fit();setTimeout(fit,1200);setTimeout(fit,3000);})();</script></body></html>'
+    'fit();setTimeout(fit,1200);setTimeout(fit,3000);addEventListener("resize",fit);})();</script></body></html>'
   );
 }
 

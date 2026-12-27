@@ -67,7 +67,8 @@ export default function FriendsHost() {
     setPanel(current => ({ ...current, mode }));
   };
 
-  if (!user || panel.mode === 'closed') return null;
+  // Minimizada queda fija abajo: con el control, el foco entraba en ella y no volvía a salir.
+  if (!user || panel.mode === 'closed' || (tvMode && panel.mode === 'min')) return null;
   return (
     <Suspense fallback={null}>
       <FriendsPanel

@@ -28,7 +28,6 @@ export default {
     chronological: 'Theo trình tự thời gian',
     track: 'Mạch truyện',
     allTracks: 'Tất cả mạch truyện',
-    singleTrack: 'Một mạch truyện',
     show: 'Hiển thị',
     sorted: '{n} tựa · {order}',
     filterLabel: 'Phim lẻ và phim bộ Marvel',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: 'Phim, series và anime',
     tv: 'TV trực tiếp',
     title: 'Hôm nay bạn xem gì?',
     subtitle: 'Nhập tên phim, lọc theo loại và âm thanh rồi chọn trong kết quả. Từ trang phim, bạn có thể đọc toàn bộ thông tin hoặc vào thẳng trình phát.',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: 'Không có kết quả',
     emptyText: 'Không tìm thấy “{q}”. Thử tên khác hoặc đổi bộ lọc loại và âm thanh.'
   },
+  movies: {
+    nowPlaying: 'Đang chiếu',
+    lists: 'Danh sách',
+    genres: 'Theo thể loại',
+    catalog: 'Toàn bộ danh mục',
+    left: 'Còn {n} phút',
+    resumeGuest: 'Đăng nhập để xem tiếp phim đúng chỗ bạn đã dừng.',
+    listEmpty: 'Lưu một bộ phim và nó sẽ xuất hiện ở đây.',
+    listGuest: 'Đăng nhập để lưu phim của bạn.',
+    back: 'Xem phần trước',
+    forward: 'Xem thêm'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'Đang phát sóng',
+    resumeGuest: 'Đăng nhập để xem tiếp phim bộ đúng chỗ bạn đã dừng.',
+    listEmpty: 'Lưu một phim bộ và nó sẽ xuất hiện ở đây.',
+    listGuest: 'Đăng nhập để lưu phim bộ của bạn.'
+  },
+
   browse: {
     eyebrow: 'Bộ sưu tập',
     count: '{n} tựa',

@@ -1393,6 +1393,34 @@ def _sort_search_batch(items, sort):
     return items
 
 
+# Listas de TMDB que se piden tal cual. `now_playing` en series lo arma `_airing_tv`.
+_BROWSE_LISTS = {
+    "movie": ("popular", "top_rated", "upcoming", "now_playing"),
+    "tv": ("popular", "top_rated", "on_the_air"),
+}
+
+
+def _airing_tv(lang, page, safe=False):
+    """Series con episodios en las últimas semanas, de la más popular a la menos.
+
+    `tv/on_the_air` viene llena de telenovelas diarias, noticieros y concursos.
+    """
+    today = time.time()
+    params = {
+        "language": lang,
+        "page": page,
+        "sort_by": "popularity.desc",
+        "air_date.gte": time.strftime("%Y-%m-%d", time.localtime(today - 45 * 86400)),
+        "air_date.lte": time.strftime("%Y-%m-%d", time.localtime(today + 7 * 86400)),
+        "vote_count.gte": "150",
+    }
+    if safe:
+        _safe_discover(params, "tv")
+    skip = [g for g in (params.get("without_genres"), "10763,10764,10766,10767") if g]
+    params["without_genres"] = ",".join(skip)
+    return tmdb("discover/tv", **params)
+
+
 def browse(media, category, page, audio, filters=None, ui_lang=None, safe=False):
     """Listados completos para los botones "Ver todos" y la navegacion.
 
@@ -1418,12 +1446,19 @@ def browse(media, category, page, audio, filters=None, ui_lang=None, safe=False)
     # El chip «Estrenos» del frontend llega como "now".
     if category == "now":
         category = "on_the_air" if media == "tv" else "upcoming"
+    if media == "tv" and category == "now_playing":
+        data = _airing_tv(lang, page, safe)
+        return {
+            "items": media_rows(data.get("results", []), media, audio),
+            "page": data.get("page", page),
+            "total_pages": min(int(data.get("total_pages") or 1), 500),
+        }
+    # La categoría sola usa la lista de TMDB; por eso se mira antes de tocar el orden.
+    has_filters = bool(genres or year_from or rating_min > 0 or orig_lang or sort_key != "popularity")
     # Sin un orden explícito, el chip de categoría decide el orden del discover
     # para que siga teniendo efecto al combinarlo con otros filtros.
-    if sort_key == "popularity" and category in ("top_rated", "upcoming", "on_the_air"):
+    if has_filters and sort_key == "popularity" and category in ("top_rated", "upcoming", "on_the_air"):
         sort_key = "rating" if category == "top_rated" else "newest"
-
-    has_filters = bool(genres or year_from or rating_min > 0 or orig_lang or sort_key != "popularity")
 
     # Modo seguro sin filtros: discover en vez de los endpoints clásicos, para
     # poder dejar fuera el terror en la propia consulta y no perder fichas.
@@ -1452,7 +1487,7 @@ def browse(media, category, page, audio, filters=None, ui_lang=None, safe=False)
         if category == "trending":
             data = tmdb(f"trending/{media}/week", language=lang, page=page)
         else:
-            category = category if category in ("popular", "top_rated", "upcoming", "on_the_air") else "popular"
+            category = category if category in _BROWSE_LISTS[media] else "popular"
             data = tmdb(f"{media}/{category}", language=lang, page=page)
         return {
             "items": media_rows(data.get("results", []), media, audio),
@@ -1479,6 +1514,12 @@ def browse(media, category, page, audio, filters=None, ui_lang=None, safe=False)
         params["vote_count.gte"] = "80" if rating_min >= 6 else "20"
     if sort_key == "rating" and "vote_count.gte" not in params:
         params["vote_count.gte"] = "150"
+    if sort_key == "newest":
+        # «Más recientes» son estrenos, no proyectos anunciados para 2038 sin un solo voto.
+        key = "first_air_date" if media == "tv" else "primary_release_date"
+        today = time.strftime("%Y-%m-%d")
+        params[f"{key}.lte"] = min(params.get(f"{key}.lte", today), today)
+        params.setdefault("vote_count.gte", "5")
     if orig_lang:
         params["with_original_language"] = orig_lang
     if safe:
@@ -1754,6 +1795,7 @@ def season_list(data):
             "number": s.get("season_number"),
             "name": s.get("name") or "",
             "count": s.get("episode_count") or 0,
+            "poster": poster_url(s.get("poster_path")),
             "air_date": s.get("air_date") or (
                 next_episode.get("air_date") if s.get("season_number") == premiere_season else None
             ) or "",
@@ -5671,7 +5713,9 @@ class Handler(SimpleHTTPRequestHandler):
                     data = tmdb(f"genre/{media}/list", language=lang)
                     payload = {
                         "genres": [
-                            {"id": g.get("id"), "name": g.get("name")}
+                            # TMDB deja varios géneros de series en inglés.
+                            {"id": g.get("id"), "name": (GENRES_ES.get(g.get("id")) if lang.lower().startswith("es") else None)
+                             or g.get("name")}
                             for g in data.get("genres", [])
                             if g.get("id") and g.get("name")
                         ]

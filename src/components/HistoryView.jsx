@@ -88,6 +88,7 @@ export default function HistoryView({
         </header>
 
         <AdPanel
+          snug
           className="history__promo"
           creative={wide ? AD_CREATIVES.leaderboard : AD_CREATIVES.mobile}
           label={t('ads.label')}

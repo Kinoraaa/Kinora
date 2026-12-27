@@ -28,7 +28,6 @@ export default {
     chronological: 'Kronologis',
     track: 'Kontinuitas',
     allTracks: 'Semua kontinuitas',
-    singleTrack: 'Satu alur cerita',
     show: 'Tampilkan',
     sorted: '{n} judul · {order}',
     filterLabel: 'Film dan serial Marvel',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: 'Film, serial, dan anime',
     tv: 'TV langsung',
     title: 'Mau nonton apa hari ini?',
     subtitle: 'Ketik judul, saring menurut jenis dan audio, lalu pilih dari hasilnya. Dari halaman judul kamu bisa membaca semua detail atau langsung ke pemutar.',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: 'Tidak ada hasil',
     emptyText: '“{q}” tidak ditemukan. Coba judul lain atau ubah filter jenis dan audio.'
   },
+  movies: {
+    nowPlaying: 'Sedang tayang',
+    lists: 'Daftar',
+    genres: 'Menurut genre',
+    catalog: 'Seluruh katalog',
+    left: 'Sisa {n} mnt',
+    resumeGuest: 'Masuk dan lanjutkan filmmu tepat dari bagian terakhir.',
+    listEmpty: 'Simpan film dan film itu akan muncul di sini.',
+    listGuest: 'Masuk untuk menyimpan filmmu.',
+    back: 'Lihat sebelumnya',
+    forward: 'Lihat lainnya'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'Sedang tayang',
+    resumeGuest: 'Masuk dan lanjutkan serialmu tepat dari bagian terakhir.',
+    listEmpty: 'Simpan serial dan serial itu akan muncul di sini.',
+    listGuest: 'Masuk untuk menyimpan serialmu.'
+  },
+
   browse: {
     eyebrow: 'Koleksi',
     count: '{n} judul',

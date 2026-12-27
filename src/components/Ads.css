@@ -237,8 +237,8 @@
 
 /* Banner horizontal (final de listas, debajo de comentarios, TV, donación). */
 .adpanel--banner {
-  max-width: 760px;
   margin: 22px auto 0;
+  padding: 10px 12px 12px;
 }
 
 /* Columna derecha de TV: alto fijo al del video. El anuncio cede alto (y ancho,

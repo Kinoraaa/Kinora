@@ -28,7 +28,6 @@ export default {
     chronological: 'Kronolojik',
     track: 'Devamlılık',
     allTracks: 'Tüm devamlılıklar',
-    singleTrack: 'Tek hikâye',
     show: 'Göster',
     sorted: '{n} başlık · {order}',
     filterLabel: 'Marvel filmleri ve dizileri',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: 'Filmler, diziler ve anime',
     tv: 'Canlı TV',
     title: 'Bugün ne izliyorsun?',
     subtitle: 'Bir başlık yaz, tür ve sese göre filtrele, sonuçlardan seç. Sayfadan tüm ayrıntıları okuyabilir veya doğrudan oynatıcıya geçebilirsin.',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: 'Sonuç yok',
     emptyText: '“{q}” bulunamadı. Başka bir başlık dene veya tür ve ses filtrelerini değiştir.'
   },
+  movies: {
+    nowPlaying: 'Vizyonda',
+    lists: 'Listeler',
+    genres: 'Türe göre',
+    catalog: 'Tüm katalog',
+    left: '{n} dk kaldı',
+    resumeGuest: 'Giriş yap ve filmlerine kaldığın yerden devam et.',
+    listEmpty: 'Bir film kaydet, burada görünsün.',
+    listGuest: 'Filmlerini kaydetmek için giriş yap.',
+    back: 'Öncekileri göster',
+    forward: 'Daha fazla göster'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'Yayında',
+    resumeGuest: 'Giriş yap ve dizilerine kaldığın yerden devam et.',
+    listEmpty: 'Bir dizi kaydet, burada görünsün.',
+    listGuest: 'Dizilerini kaydetmek için giriş yap.'
+  },
+
   browse: {
     eyebrow: 'Koleksiyon',
     count: '{n} başlık',

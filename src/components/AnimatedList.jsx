@@ -421,6 +421,9 @@ const AnimatedList = ({
     root.addEventListener('pointerleave', onLeave);
     root.addEventListener('pointermove', onPointerMove);
 
+    // La lista abre donde está lo elegido: el episodio 20 no obliga a buscarlo.
+    const start = itemRefs.current[initialSelectedIndex];
+    if (start) viewport.scrollTop = track.offsetTop + start.offsetTop - (viewport.clientHeight - start.offsetHeight) / 2;
     updateFades();
     place(true);
     syncRing();

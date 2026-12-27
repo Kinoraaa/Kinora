@@ -1,4 +1,4 @@
-import { Layers3, Play, Shuffle, Sparkles } from 'lucide-react';
+import { Layers3, Play, Shuffle } from 'lucide-react';
 import AccountButton from './AccountButton';
 import GradientASCII from './GradientASCII';
 import NotificationBell from './NotificationBell';
@@ -69,11 +69,6 @@ export default function SearchStage({
       </div>
 
       <div className="stage__inner">
-        <span className="stage__badge">
-          <Sparkles size={13} />
-          {t('home.badge')}
-        </span>
-
         {lite ? <h1 className="stage__title">{t('home.title')}</h1> : <RiseTitle text={t('home.title')} className="stage__title" />}
         <p className="stage__sub">{t('home.subtitle')}</p>
 

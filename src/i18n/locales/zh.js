@@ -28,7 +28,6 @@ export default {
     chronological: '时间顺序',
     track: '世界线',
     allTracks: '全部世界线',
-    singleTrack: '单一故事线',
     show: '显示',
     sorted: '{n} 部作品 · {order}',
     filterLabel: 'Marvel 电影与剧集',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: '电影、剧集和动漫',
     tv: '电视直播',
     title: '今天想看点什么？',
     subtitle: '输入片名，按类型和音轨筛选，再从结果中选择。在详情页可以查看完整信息，或直接进入播放器。',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: '没有结果',
     emptyText: '没有找到“{q}”。试试其他片名，或更改类型和音轨筛选。'
   },
+  movies: {
+    nowPlaying: '正在热映',
+    lists: '片单',
+    genres: '按类型',
+    catalog: '全部影片',
+    left: '剩余 {n} 分钟',
+    resumeGuest: '登录后即可从上次停下的地方继续观看。',
+    listEmpty: '收藏一部电影，它就会出现在这里。',
+    listGuest: '登录即可收藏电影。',
+    back: '查看前面的',
+    forward: '查看更多'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: '正在播出',
+    resumeGuest: '登录后即可从上次停下的地方继续观看剧集。',
+    listEmpty: '收藏一部剧集，它就会出现在这里。',
+    listGuest: '登录即可收藏剧集。'
+  },
+
   browse: {
     eyebrow: '合集',
     count: '{n} 部作品',

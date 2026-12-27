@@ -28,7 +28,6 @@ export default {
     chronological: '시간순',
     track: '계열',
     allTracks: '모든 계열',
-    singleTrack: '단일 스토리',
     show: '표시',
     sorted: '{n}개 작품 · {order}',
     filterLabel: 'Marvel 영화 및 시리즈',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: '영화, 시리즈, 애니메이션',
     tv: '실시간 TV',
     title: '오늘은 무엇을 볼까요?',
     subtitle: '제목을 입력하고 종류와 오디오로 필터링한 뒤 결과에서 고르세요. 상세 페이지에서 모든 정보를 보거나 바로 플레이어로 이동할 수 있습니다.',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: '결과 없음',
     emptyText: '“{q}”을(를) 찾지 못했습니다. 다른 제목을 입력하거나 종류 및 오디오 필터를 바꿔 보세요.'
   },
+  movies: {
+    nowPlaying: '현재 상영작',
+    lists: '목록',
+    genres: '장르별',
+    catalog: '전체 카탈로그',
+    left: '{n}분 남음',
+    resumeGuest: '로그인하고 보던 영화를 이어서 감상하세요.',
+    listEmpty: '영화를 저장하면 여기에 표시됩니다.',
+    listGuest: '로그인하고 영화를 저장하세요.',
+    back: '이전 보기',
+    forward: '더 보기'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: '현재 방영 중',
+    resumeGuest: '로그인하고 보던 시리즈를 이어서 감상하세요.',
+    listEmpty: '시리즈를 저장하면 여기에 표시됩니다.',
+    listGuest: '로그인하고 시리즈를 저장하세요.'
+  },
+
   browse: {
     eyebrow: '컬렉션',
     count: '{n}개',

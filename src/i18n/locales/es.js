@@ -28,7 +28,6 @@ export default {
     chronological: 'Cronológico',
     track: 'Continuidad',
     allTracks: 'Todas las continuidades',
-    singleTrack: 'Historia única',
     show: 'Mostrar',
     sorted: '{n} títulos · {order}',
     filterLabel: 'Películas y series de Marvel',
@@ -166,7 +165,6 @@ export default {
     }
   },
   home: {
-    badge: 'Películas, series y anime',
     tv: 'TV en vivo',
     title: '¿Qué vas a ver hoy?',
     subtitle:
@@ -190,6 +188,25 @@ export default {
     emptyTitle: 'Sin resultados',
     emptyText: 'No encontramos “{q}”. Prueba con otro título o ajusta los filtros.'
   },
+  movies: {
+    nowPlaying: 'En cartelera',
+    lists: 'Listas',
+    genres: 'Por género',
+    catalog: 'Todo el catálogo',
+    left: 'Quedan {n} min',
+    resumeGuest: 'Inicia sesión y retoma tus películas justo donde las dejaste.',
+    listEmpty: 'Guarda una película y aparecerá aquí.',
+    listGuest: 'Inicia sesión para guardar tus películas.',
+    back: 'Ver anteriores',
+    forward: 'Ver más'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: 'En emisión',
+    resumeGuest: 'Inicia sesión y retoma tus series justo donde las dejaste.',
+    listEmpty: 'Guarda una serie y aparecerá aquí.',
+    listGuest: 'Inicia sesión para guardar tus series.'
+  },
+
   browse: {
     eyebrow: 'Colección',
     count: '{n} títulos',

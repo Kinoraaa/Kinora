@@ -213,6 +213,25 @@
   background: linear-gradient(180deg, #68a0ff, #3877ee);
 }
 
+/* Anterior y siguiente de la saga: llevan el nombre de la película. */
+.watch__naveps--saga button {
+  min-width: 0;
+  max-width: 48%;
+}
+
+.watch__naveps--saga button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watch__saga {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
 .watch__review {
   display: flex;
   flex-direction: column;
@@ -672,4 +691,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Los nombres de una saga empiezan igual: en una línea no se distinguen. */
+.watch__saga .animated-list__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
 }

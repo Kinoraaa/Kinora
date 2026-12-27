@@ -34,6 +34,7 @@ export default function NotFoundView({ home, onOpen, onHome, onBrowse, onSagas, 
       {/* Panel alargado arriba, como en «Mi lista». */}
       <div className="shell notfound__ad">
         <AdPanel
+          snug
           creative={wide ? AD_CREATIVES.leaderboard : AD_CREATIVES.mobile}
           fallbacks={wide ? TOP_FALLBACKS : []}
           fillTimeout={15000}

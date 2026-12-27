@@ -28,7 +28,6 @@ export default {
     chronological: '時系列順',
     track: '系列',
     allTracks: 'すべての系列',
-    singleTrack: '単一のストーリー',
     show: '表示',
     sorted: '{n}作品 · {order}',
     filterLabel: 'Marvel の映画とドラマ',
@@ -231,7 +230,6 @@ export default {
     }
   },
   home: {
-    badge: '映画・ドラマ・アニメ',
     tv: 'ライブTV',
     title: '今日は何を観ますか？',
     subtitle: 'タイトルを入力し、種類と音声で絞り込んで結果から選んでください。詳細ページから全情報を確認するか、そのままプレーヤーへ進めます。',
@@ -254,6 +252,25 @@ export default {
     emptyTitle: '結果がありません',
     emptyText: '「{q}」は見つかりませんでした。別のタイトルを試すか、種類と音声のフィルターを変更してください。'
   },
+  movies: {
+    nowPlaying: '上映中',
+    lists: 'リスト',
+    genres: 'ジャンル別',
+    catalog: '全カタログ',
+    left: '残り{n}分',
+    resumeGuest: 'ログインすると、映画を途中から再開できます。',
+    listEmpty: '映画を保存すると、ここに表示されます。',
+    listGuest: 'ログインして映画を保存しましょう。',
+    back: '前を表示',
+    forward: 'もっと見る'
+  },  // Portada de Series; lo que no está aquí lo comparte con `movies`.
+  shows: {
+    nowPlaying: '放送中',
+    resumeGuest: 'ログインすると、ドラマを途中から再開できます。',
+    listEmpty: 'ドラマを保存すると、ここに表示されます。',
+    listGuest: 'ログインしてドラマを保存しましょう。'
+  },
+
   browse: {
     eyebrow: 'コレクション',
     count: '{n}件',

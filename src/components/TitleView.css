@@ -223,15 +223,6 @@
   margin-top: 8px;
 }
 
-.titleview__main {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  min-width: 0;
-}
-
-/* La fila Sinopsis | Temporadas / Anuncio se define al final del archivo. */
-
 .titleview__block {
   padding: 22px 24px;
   border-radius: 18px;
@@ -334,10 +325,11 @@
 
 .titleview__season {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 12px 13px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 12px;
   border: 0;
   border-radius: 12px;
   background: rgba(90, 150, 255, 0.12);
@@ -350,6 +342,13 @@
     background-color 180ms ease,
     transform 180ms ease,
     box-shadow 180ms ease;
+}
+
+.titleview__season-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .titleview__season:not(:disabled):hover {
@@ -379,16 +378,12 @@
 .titleview__season-play {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
-  margin-top: 5px;
+  flex: none;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
   background: rgba(160, 205, 255, 0.18);
   color: #dce8ff;
-}
-
-.titleview__related {
-  margin-top: 12px;
 }
 
 @keyframes title-rise {
@@ -454,43 +449,125 @@
   }
 }
 
-.titleview__shelves {
-  display: flex;
-  flex-direction: column;
-  gap: 1.25rem;
-  padding-bottom: 2.5rem;
-}
-.titleview__related + .titleview__shelves {
-  margin-top: 0.5rem;
-}
-
 /* ---------------------------------------------------------------------------
-   Fila Sinopsis | Temporadas (series) o Anuncio (películas)
+   Primera fila. `firstRow` (lib/titleLayout.js) elige el reparto para que ningún
+   panel quede con aire dentro:
 
-   Los dos paneles miden SIEMPRE lo mismo: la altura de la fila es fija
-   (--tv-row-h) y no depende del contenido. Una sinopsis larga o muchas
-   temporadas se desplazan dentro de su panel en vez de estirarlo, y una
-   sinopsis corta o una sola temporada no lo encogen. La sinopsis es la columna
-   estrecha; temporadas y anuncio se llevan el peso visual.
+   is-side   Sinopsis | Temporadas | Anuncio 300×250 | Sugeridas. Alto fijo (--tv-row-h):
+             lo que no cabe se desplaza dentro de su panel.
+   is-strip  Sinopsis corta sobre el anuncio alargado; al lado, el resto. Manda el texto.
+   is-stack  Uno debajo de otro y a todo el ancho, con el anuncio alargado.
 --------------------------------------------------------------------------- */
-.titleview__main.titleview__main--row {
-  /* Altura compartida: el contenido largo se desplaza dentro del panel. */
-  --tv-row-h: 190px;
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  grid-auto-rows: var(--tv-row-h);
-  gap: 16px;
+.titleview__main--row {
+  --tv-row-h: 292px;
+  display: flex;
   align-items: stretch;
+  gap: 14px;
 }
 
-/* Sin segundo panel (anuncio sin fill, serie sin temporadas): la sinopsis ocupa
-   todo el ancho manteniendo la altura acotada. */
-.titleview__main--row > .titleview__block--synopsis:only-child {
-  grid-column: 1 / -1;
+.titleview__main--row.is-low { --tv-row-h: 206px; }
+
+.titleview__main--row > * {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-.titleview__main--row:has(> .titleview__block--synopsis:only-child) {
-  grid-auto-rows: var(--tv-row-h);
+.is-side > * { height: var(--tv-row-h); }
+.is-strip > * { min-height: 280px; }
+
+.titleview__column {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 14px;
+  width: 752px;
+}
+
+.titleview__column > .titleview__block { flex: 1 1 auto; }
+
+.titleview__column > .adpanel {
+  flex: none;
+  height: 130px;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+}
+
+.titleview__main--row > .titleview__promo {
+  flex: none;
+  width: 324px;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+}
+
+.titleview__main--row > .titleview__picks {
+  display: flex;
+  gap: 14px;
+}
+
+.titleview__picks > * { flex: 1 1 0; }
+
+.titleview__picks > .mv-tile--wide + .mv-tile--tall {
+  flex: none;
+  width: 195px;
+}
+
+/* La pieza grande comparte fila con un póster: la esquina amplia del mosaico no le cabe. */
+.titleview__picks > .mv-tile--wide { border-radius: 20px; }
+
+.titleview__picks > .mv-tile--wide .mv-tile__copy {
+  gap: 6px;
+  padding: 80px 20px 18px;
+  font-size: 13.5px;
+}
+
+.titleview__picks > .mv-tile--wide strong { font-size: clamp(20px, 1.7vw, 27px); }
+
+.titleview__main--row.is-stack { flex-direction: column; }
+.is-stack > * { flex: none; }
+.is-stack > .titleview__block { max-height: 276px; }
+.is-stack > .titleview__billboard,
+.is-stack > .adpanel.titleview__banner { margin-top: 0; }
+
+/* Banner de 728×90 en su caja y una película en lo que sobra de la fila. */
+.titleview__billboard {
+  display: flex;
+  gap: 14px;
+  height: 130px;
+  margin-top: clamp(40px, 6vh, 68px);
+}
+
+.titleview__billboard .adpanel {
+  flex: none;
+  width: 752px;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+}
+
+.titleview__billboard .mv-tile { flex: 1 1 0; }
+.titleview__billboard .mv-tile img { object-position: center 26%; }
+
+/* Su ancho lo pone AdPanel (`snug`). */
+.titleview__banner.adpanel {
+  align-self: center;
+  margin-top: 40px;
+}
+
+.titleview__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  color: #eaf2ff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.titleview__more:hover {
+  background-color: rgba(91, 143, 255, 0.6);
 }
 
 /* Sinopsis ---------------------------------------------------------------- */
@@ -517,10 +594,9 @@
 }
 
 .titleview__block--synopsis > p {
-  font-size: 13.5px;
-  line-height: 1.65;
-  /* Scroll visible sin ocultar el final del texto. */
-  padding-bottom: 16px;
+  font-size: 15px;
+  line-height: 1.62;
+  padding-bottom: 4px;
   -webkit-mask-image: none;
   mask-image: none;
 }
@@ -539,30 +615,60 @@
 }
 
 .titleview__block--seasons .titleview__seasons {
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  /* Con pocas temporadas las tarjetas no se estiran hasta llenar el panel. */
-  align-content: start;
+  /* Cada temporada dice cuántas de las 12 columnas ocupa: ninguna fila queda a medias. */
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: minmax(56px, 1fr);
   gap: 10px;
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
   overflow-x: hidden;
-  padding-right: 6px;
+  overflow-y: auto;
 }
 
-/* Anuncio (solo películas): ocupa la misma celda que las temporadas ---------- */
-.titleview__promo {
+.titleview__block--seasons.is-long .titleview__seasons { padding-right: 6px; }
+
+/* Al lado de un texto corto la lista no debe estirar la fila. */
+.is-strip > .titleview__block--seasons.is-long { position: relative; }
+
+.is-strip > .is-long .titleview__seasons {
+  position: absolute;
+  top: 58px;
+  right: 24px;
+  bottom: 22px;
+  left: 24px;
+}
+
+/* Hasta tres temporadas: cada una con su portada. */
+.is-covers .titleview__season {
+  position: relative;
+  align-items: flex-end;
+  min-height: 118px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.is-covers .titleview__season img {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
-  max-width: none;
-  min-height: 0;
-  justify-self: stretch;
-  align-self: stretch;
-  padding: 12px 14px 14px;
+  height: 100%;
+  object-position: center 24%;
 }
 
-/* La creatividad se centra en el espacio que deja la cabecera. */
-.titleview__promo .adunit {
-  margin-block: auto;
+.is-covers .titleview__season-copy {
+  position: relative;
+  width: 100%;
+  padding: 58px 44px 11px 13px;
+  /* La portada trae su propio título abajo: aquí el fondo tapa más. */
+  background: linear-gradient(0deg, rgba(4, 13, 52, 0.97) 0%, rgba(4, 13, 52, 0.93) 48%, rgba(4, 13, 52, 0) 100%);
+}
+
+.is-covers .titleview__season-play {
+  position: absolute;
+  right: 11px;
+  bottom: 13px;
+  background: rgba(40, 86, 205, 0.86);
 }
 
 /* Barras de desplazamiento discretas, iguales en sinopsis y temporadas */
@@ -583,22 +689,8 @@
   background: rgba(140, 190, 255, 0.4);
 }
 
-/* Apilado (móvil / tablet estrecha): ya no hay nada que alinear en horizontal,
-   pero una sinopsis larga no debe empujar todo 1000px hacia abajo. */
 @media (max-width: 900px) {
-  .titleview__main.titleview__main--row {
-    grid-template-columns: 1fr;
-    grid-auto-rows: var(--tv-row-h);
-  }
-
-  .titleview__block--synopsis > p,
-  .titleview__block--synopsis > .titleview__lines {
-    max-height: 200px;
-  }
-
-  .titleview__block--seasons {
-    max-height: min(320px, 55vh);
-  }
+  .titleview__block--synopsis > p { font-size: 14px; }
 }
 
 .titleview__block--synopsis > p,

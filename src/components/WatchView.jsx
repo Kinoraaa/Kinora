@@ -8,6 +8,7 @@ import StreamPlayer from './StableStreamPlayer';
 import EmbedPlayer from './EmbedPlayer';
 import ShareMenu from './ShareMenu';
 import RubberSegment from './RubberSegment';
+import SagaQueue from './SagaQueue';
 import { api, audioFilter, isPlaybackVerificationError, reportPlaybackStarted } from '../lib/media';
 import { requestLogin } from '../lib/auth';
 import { trackPlaybackBackup } from '../lib/playbackBackup';
@@ -16,9 +17,10 @@ import { AD_CREATIVES } from '../lib/ads';
 import { normalizeAudioLang, labelForLang, AUDIO_LANGS, STREAM_LANG_CODES } from '../lib/audioLangs';
 import { pathFor } from '../lib/routes';
 import { isUpcoming } from '../lib/release';
+import { useSagaQueue } from '../lib/sagaQueue';
 import { tmdbSize } from '../lib/tmdbImage';
 import { useTvMode } from '../lib/tvMode';
-import { useT } from '../i18n';
+import { useI18n } from '../i18n';
 import RoomPanel from './RoomPanel';
 import './WatchView.css';
 
@@ -69,6 +71,8 @@ export default function WatchView({
   saved = false,
   onToggleSaved,
   onOpenTitle,
+  onSwapTitle,
+  parental = false,
   preferredLang = 'es-MX',
   onRoom,
   room = null,
@@ -76,8 +80,9 @@ export default function WatchView({
   onProgress = null,
   userId = null
 }) {
-  const t = useT();
+  const { t, locale } = useI18n();
   const { lite } = useTvMode();
+  const { queue: saga, setOrder: setSagaOrder } = useSagaQueue(item, { parental, locale });
   const isSeries = (item?.media ?? detail?.kind) === 'tv';
   const seasons = useMemo(
     () => (detail?.seasons ?? []).filter(entry => !isUpcoming(entry.air_date)),
@@ -688,6 +693,11 @@ export default function WatchView({
     : '';
   const runtimeText = detail?.runtime ? `${detail.runtime} min` : seasonsText;
 
+  // Un título sin estrenar no tiene qué reproducir: se abre su ficha.
+  const pickSagaTitle = entry => (isUpcoming(entry.release) ? onOpenTitle : onSwapTitle)?.(entry);
+  const sagaBefore = saga?.entries[saga.index - 1];
+  const sagaAfter = saga?.entries[saga.index + 1];
+
   const episodeIndex = episodes.findIndex(entry => entry.number === episode?.number);
   const jump = delta => {
     const next = episodes[episodeIndex + delta];
@@ -994,6 +1004,23 @@ export default function WatchView({
               </div>
             ) : null}
 
+            {!isSeries && saga ? (
+              <div className="watch__naveps watch__naveps--saga">
+                {sagaBefore ? (
+                  <button type="button" onClick={() => pickSagaTitle(sagaBefore)}>
+                    <ChevronLeft size={16} />
+                    <span>{sagaBefore.title}</span>
+                  </button>
+                ) : null}
+                {sagaAfter ? (
+                  <button type="button" className="watch__next" onClick={() => pickSagaTitle(sagaAfter)}>
+                    <span>{sagaAfter.title}</span>
+                    <ChevronRight size={16} />
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
             <Comments
               titleKey={
                 isSeries
@@ -1119,6 +1146,7 @@ export default function WatchView({
                     {listLoading ? t('watch.loadingEpisodes') : listMessage}
                   </p>
                 )}
+                {saga ? <SagaQueue queue={saga} onPick={pickSagaTitle} lite={lite} brief /> : null}
                 <AdPanel
                   className="watch__promo"
                   creative={AD_CREATIVES.square}
@@ -1127,6 +1155,7 @@ export default function WatchView({
               </>
             ) : (
               <>
+                {saga ? <SagaQueue queue={saga} onOrder={setSagaOrder} onPick={pickSagaTitle} lite={lite} /> : null}
                 {/* Solo películas: anuncio arriba de recomendados (queda debajo del chat de la sala). */}
                 <AdPanel
                   className="watch__promo watch__promo--top"
@@ -1146,7 +1175,7 @@ export default function WatchView({
                     </p>
                 ) : related.length ? (
                   <div className="watch__related">
-                    {related.slice(0, 9).map(entry => (
+                    {related.slice(0, saga ? 5 : 9).map(entry => (
                       <button
                         key={`${entry.media}-${entry.id}`}
                         type="button"

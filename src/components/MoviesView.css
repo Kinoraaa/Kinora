@@ -1,0 +1,681 @@
+/* Portada de Películas. Las piezas compartidas con la ficha (tarjetas, filas, cristal) están en Showcase.css. */
+.browse--lead {
+  padding-top: 26px;
+  /* Luces de fondo que acompañan todo el recorrido: sin ellas el cristal no tiene qué dejar pasar. */
+  background:
+    radial-gradient(620px 520px at 88% 24%, rgba(74, 138, 255, 0.3), transparent 72%),
+    radial-gradient(560px 480px at 6% 66%, rgba(64, 120, 255, 0.28), transparent 72%);
+  background-size: 100% 1500px;
+}
+
+/* Catálogo: el mismo título y el mismo cristal que arriba. Las fichas son las de toda Kinora: no se tocan. */
+.browse--lead #catalogo {
+  margin-top: clamp(40px, 6vh, 68px);
+  scroll-margin-top: 84px;
+}
+
+.browse--lead #catalogo .browse__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: none;
+  min-height: 46px;
+  margin-bottom: 14px;
+}
+
+.browse--lead #catalogo .browse__title {
+  margin: 0;
+  font-size: clamp(22px, 2vw, 30px);
+  letter-spacing: -0.025em;
+  text-shadow: none;
+}
+
+.browse--lead #catalogo .browse__meta {
+  margin: 0;
+}
+
+.browse--lead #catalogo .browse__count {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.browse--lead .browse__filters {
+  margin-bottom: 14px;
+  border-radius: 24px;
+  background: var(--mv-pane);
+  box-shadow: var(--mv-rim);
+}
+
+/* Cabecera --------------------------------------------------------------- */
+
+.mv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  margin-bottom: 20px;
+}
+
+.mv-head h1 {
+  margin: 0;
+  color: #fff;
+  font-size: clamp(32px, 3.6vw, 52px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.mv-jump {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 5px;
+  border-radius: 999px;
+}
+
+.mv-jump button {
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #c3d6f7;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.mv-jump button:hover {
+  background: rgba(120, 175, 255, 0.16);
+  color: #fff;
+}
+
+/* Tiras ------------------------------------------------------------------ */
+
+.mv-strips {
+  --mv-height: clamp(330px, calc(100vh - 270px), 600px);
+  display: flex;
+  gap: 12px;
+  height: var(--mv-height);
+  /* Lo que asoma cada esquina al inclinar una caja de este alto. */
+  padding: 0 calc(var(--mv-height) * 0.08);
+  margin: 0 calc(var(--mv-height) * -0.03);
+}
+
+.mv-strip {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  transition: flex-grow 620ms var(--mv-ease);
+}
+
+.mv-strip.is-active {
+  flex-grow: 9;
+}
+
+.mv-strip__frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 26px;
+  background: var(--mv-royal);
+  cursor: pointer;
+  transform: skewX(var(--mv-tilt));
+}
+
+/* La foto se endereza y sobresale lo justo para llenar las esquinas. */
+.mv-strip__art {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--mv-height) * -0.085);
+  right: calc(var(--mv-height) * -0.085);
+  transform: skewX(calc(var(--mv-tilt) * -1));
+}
+
+.mv-strip__art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mv-strip__backdrop {
+  object-position: center 22%;
+}
+
+.mv-strip__frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(5, 16, 62, 0.88) 0%, rgba(8, 26, 96, 0.4) 46%, rgba(10, 34, 120, 0.2) 100%);
+  box-shadow: inset 0 0 0 1px rgba(168, 206, 255, 0.24), inset 0 1px 0 rgba(226, 240, 255, 0.34);
+  border-radius: inherit;
+  transition: opacity 260ms ease;
+}
+
+.mv-strip:not(.is-active) .mv-strip__frame:hover::after {
+  opacity: 0.55;
+}
+
+.mv-strip.is-active .mv-strip__frame::after {
+  background: linear-gradient(0deg, rgba(4, 13, 52, 0.6) 0%, rgba(4, 13, 52, 0) 52%);
+}
+
+.mv-strip__spine {
+  /* Vive dentro de la tira inclinada: la sigue sin hacer nada más. */
+  position: absolute;
+  bottom: 26px;
+  left: 50%;
+  z-index: 1;
+  max-height: calc(100% - 52px);
+  overflow: hidden;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  writing-mode: vertical-rl;
+  transform: translateX(-50%) rotate(180deg);
+  /* Espera a que la tira termine de cerrarse. */
+  animation: mv-fade 260ms ease 340ms both;
+}
+
+.mv-strip__copy {
+  position: absolute;
+  bottom: clamp(38px, 6vh, 54px);
+  inset-inline-start: clamp(38px, 4.4vw, 70px);
+  width: min(540px, calc(100% - 110px));
+  color: #e2ecff;
+  pointer-events: none;
+}
+
+/* Solo se anima lo de encima: una opacidad en el padre apagaría el desenfoque del cristal. */
+.mv-strip__copy > * {
+  position: relative;
+  animation: mv-copy 520ms var(--mv-ease) 280ms both;
+}
+
+.mv-strip__copy > .mv-strip__plate {
+  position: absolute;
+  inset: -22px -34px -24px;
+  border-radius: 26px;
+  transform: skewX(var(--mv-tilt));
+  animation-name: mv-fade;
+}
+
+.mv-strip__copy button {
+  pointer-events: auto;
+}
+
+.mv-strip__copy h2 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #fff;
+  font-size: clamp(28px, 3.6vw, 54px);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  padding-bottom: 0.08em;
+}
+
+.mv-strip__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.mv-strip__plot {
+  display: -webkit-box;
+  margin: 10px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.mv-strip__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.mv-strip__actions .btn {
+  height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.mv-soon {
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--mv-royal);
+  color: #fff;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.mv-strips--loading .mv-strip__frame {
+  background: var(--mv-hole);
+}
+
+@keyframes mv-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mv-copy {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+
+/* Secciones y filas ------------------------------------------------------- */
+
+.mv-guest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+  width: 100%;
+  margin-top: clamp(32px, 5vh, 52px);
+  padding: 20px 26px;
+  border: 0;
+  border-radius: 24px;
+  color: #d2e2ff;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+.mv-guest:hover {
+  background-color: rgba(91, 143, 255, 0.3);
+}
+
+.mv-guest strong {
+  display: block;
+  color: #fff;
+  font-size: 18px;
+}
+
+.mv-guest b {
+  flex: none;
+  padding: 12px 20px;
+  border-radius: 999px;
+  background: var(--mv-sky);
+  color: var(--mv-ink);
+  font-size: 14.5px;
+}
+
+/* Listas ------------------------------------------------------------------- */
+
+.mv-lists {
+  display: grid;
+  grid-template-areas:
+    'mine mine mine mine mine s1 s1 s1 s1 n1 n1 n1'
+    'mine mine mine mine mine n2 n2 s2 s2 s2 s2 s2'
+    's3 s3 s3 s3 n3 n3 n3 s4 s4 s4 all all';
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: clamp(150px, 13.4vw, 220px);
+  gap: 14px;
+}
+
+.mv-list {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  background: var(--mv-royal);
+  color: #fff;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mv-list__copy {
+  position: absolute;
+  bottom: 18px;
+  inset-inline: 22px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: #d4e2ff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.mv-list__copy strong {
+  color: #fff;
+  font-size: clamp(18px, 1.6vw, 24px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.mv-list--saga img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-position: center 20%;
+}
+
+.mv-list--saga .mv-list__copy {
+  bottom: 0;
+  inset-inline: 0;
+  padding: 60px 22px 17px;
+  background: var(--mv-shade);
+}
+
+.mv-list--s1 { grid-area: s1; }
+.mv-list--s2 { grid-area: s2; border-end-end-radius: 110px; }
+.mv-list--s3 { grid-area: s3; border-start-start-radius: 110px; }
+.mv-list--s4 { grid-area: s4; }
+
+.mv-list--mine {
+  grid-area: mine;
+  background:
+    radial-gradient(90% 110% at 88% 10%, rgba(134, 178, 255, 0.55), transparent 62%),
+    linear-gradient(158deg, rgba(64, 116, 240, 0.72) 0%, rgba(24, 58, 170, 0.7) 60%, rgba(14, 38, 124, 0.76) 100%);
+  box-shadow: var(--mv-rim);
+}
+
+.mv-list--mine .mv-list__copy {
+  bottom: 28px;
+  inset-inline: 32px;
+}
+
+.mv-list--mine .mv-list__copy strong {
+  font-size: clamp(30px, 3.2vw, 48px);
+  letter-spacing: -0.035em;
+}
+
+.mv-list--mine .mv-list__copy span {
+  max-width: 26ch;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* Los pósters se abren como una mano de cartas desde la esquina. */
+.mv-list__fan {
+  position: absolute;
+  top: 9%;
+  inset-inline-end: 9%;
+  width: 34%;
+  height: 62%;
+}
+
+.mv-list__fan img,
+.mv-list__fan i {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px rgba(12, 34, 116, 0.9);
+  transform-origin: 60% 130%;
+}
+
+.mv-list__fan :nth-last-child(1) { transform: rotate(7deg); }
+.mv-list__fan :nth-last-child(2) { transform: rotate(-6deg); }
+.mv-list__fan :nth-last-child(3) { transform: rotate(-19deg); }
+.mv-list__fan :nth-last-child(4) { transform: rotate(-32deg); }
+
+.mv-list__fan i {
+  display: grid;
+  place-items: center;
+  border: 2px dashed rgba(200, 222, 255, 0.6);
+  box-shadow: none;
+  color: #dbe7ff;
+}
+
+.mv-list--mine:hover .mv-list__fan :nth-last-child(1) { transform: rotate(12deg); }
+.mv-list--mine:hover .mv-list__fan :nth-last-child(4) { transform: rotate(-37deg); }
+
+/* Accesos al catálogo ya filtrado: el número es el dibujo. */
+.mv-list--number {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 14.5px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.mv-list--number b {
+  font-size: clamp(54px, 6.4vw, 104px);
+  font-weight: 900;
+  letter-spacing: -0.07em;
+  line-height: 0.86;
+  transition: transform 420ms var(--mv-ease);
+}
+
+.mv-list--number:hover b {
+  transform: scale(1.08);
+}
+
+.mv-list--n1 { grid-area: n1; border-radius: 999px; background-color: rgba(134, 178, 255, 0.42); }
+.mv-list--n2 { grid-area: n2; border-radius: 50% 50% 24px 24px; background-color: rgba(47, 95, 224, 0.62); }
+.mv-list--n3 { grid-area: n3; border-radius: 110px 24px; background-color: rgba(205, 224, 255, 0.3); }
+
+.mv-list--all {
+  grid-area: all;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-radius: 24px 100px 100px 24px;
+  font-size: 16px;
+  text-align: center;
+  transition: background-color 180ms ease;
+}
+
+.mv-list--all:hover {
+  background-color: rgba(91, 143, 255, 0.4);
+}
+
+/* Géneros: una silueta por género ------------------------------------------ */
+
+.mv-genres {
+  --mv-shape: clamp(118px, 11.4vw, 176px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.mv-genre {
+  position: relative;
+  flex: 1 1 calc(var(--mv-shape) * 1.3);
+  height: var(--mv-shape);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  background: var(--mv-royal);
+  color: #fff;
+  cursor: pointer;
+}
+
+.mv-genre__art,
+.mv-genre__art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.mv-genre__art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(closest-side, rgba(6, 18, 76, 0.74), rgba(8, 26, 104, 0.42));
+  transition: opacity 220ms ease;
+}
+
+.mv-genre:hover .mv-genre__art::after {
+  opacity: 0.72;
+}
+
+.mv-genre__name {
+  position: relative;
+  display: block;
+  padding: 0 14px;
+  font-size: clamp(17px, 1.5vw, 22px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+  text-align: center;
+  text-shadow: 0 1px 12px rgba(3, 10, 44, 0.8);
+}
+
+.mv-genre[aria-pressed='true'] {
+  box-shadow: 0 0 0 4px var(--mv-sky);
+}
+
+.mv-genre--planet { flex: none; width: var(--mv-shape); border-radius: 50%; }
+.mv-genre--blob { flex: none; width: calc(var(--mv-shape) * 1.16); border-radius: 58% 42% 38% 62% / 56% 40% 60% 44%; }
+.mv-genre--drop { flex: none; width: var(--mv-shape); border-radius: 50% 50% 50% 20px; }
+.mv-genre--arch { flex: none; width: calc(var(--mv-shape) * 0.9); border-radius: calc(var(--mv-shape) * 0.45) calc(var(--mv-shape) * 0.45) 24px 24px; }
+.mv-genre--smile { border-radius: 24px 24px 50% 50% / 24px 24px 80% 80%; }
+.mv-genre--capsule { border-radius: 999px; }
+.mv-genre--leaf { border-radius: 100px 24px; }
+.mv-genre--claw { border-radius: 24px 100px 24px 24px; }
+.mv-genre--slash { margin: 0 12px; transform: skewX(var(--mv-tilt)); }
+.mv-genre--slash .mv-genre__name { transform: skewX(calc(var(--mv-tilt) * -1)); }
+.mv-genre--slash .mv-genre__art { right: -20px; left: -20px; width: auto; transform: skewX(calc(var(--mv-tilt) * -1)); }
+
+/* Puntero: la foto se acerca un poco. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mv-list--saga:hover img,
+  .mv-genre:hover img {
+    transform: scale(1.05);
+  }
+}
+
+/* TV: el foco trae a la vista también el título de su sección. */
+html[data-tv-mode]:not([data-tv-pointer]) body .movies :focus {
+  scroll-margin: 74px 8px 28px;
+}
+
+html[data-tv-mode]:not([data-tv-pointer]) body .mv-strips :focus {
+  scroll-margin-top: 110px;
+}
+
+html[data-tv-mode] .mv-strip:not(.is-active) .mv-strip__frame:focus::after {
+  opacity: 0.4;
+}
+
+/* Página ligera: ni animaciones ni máscaras. */
+html[data-lite] .movies *,
+html[data-lite] .movies .mv-strip__copy > * {
+  animation: none;
+  transition: none;
+}
+
+@media (max-width: 1100px) {
+  .mv-strips { gap: 9px; }
+  .mv-strip__frame { border-radius: 20px; }
+}
+
+/* Celular: las tiras se acuestan y se inclinan hacia el otro lado. */
+@media (max-width: 720px) {
+  .mv-head { margin-bottom: 26px; }
+  .mv-jump { display: none; }
+
+  .mv-strips {
+    flex-direction: column;
+    gap: 9px;
+    height: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .mv-strip { flex: none; height: 58px; transition: height 520ms var(--mv-ease); }
+  .mv-strip.is-active { height: 400px; }
+  .mv-strip__frame { border-radius: 18px; transform: skewY(-2.5deg); }
+  .mv-strip__art { top: -14px; right: 0; bottom: -14px; left: 0; transform: skewY(2.5deg); }
+  .mv-strip__poster { object-position: center 26%; }
+
+  .mv-strip:not(.is-active) .mv-strip__frame::after {
+    background: linear-gradient(90deg, rgba(5, 16, 62, 0.92) 10%, rgba(8, 26, 96, 0.34) 100%);
+  }
+
+  .mv-strip__spine {
+    top: 50%;
+    right: 18px;
+    bottom: auto;
+    left: 20px;
+    font-size: 16px;
+    max-height: none;
+    writing-mode: horizontal-tb;
+    text-align: start;
+    transform: translateY(-50%);
+  }
+
+  .mv-strip__copy { bottom: 36px; inset-inline: 26px; width: auto; }
+  .mv-strip__copy > .mv-strip__plate { inset: -16px -15px -18px; border-radius: 18px; transform: skewY(-2.5deg); }
+  .mv-strip__copy h2 { font-size: 29px; }
+  .mv-strip__plot { font-size: 14.5px; }
+
+  .mv-guest { flex-direction: column; align-items: flex-start; padding: 20px; }
+
+  .mv-lists {
+    grid-template-areas:
+      'mine mine' 's1 s1' 'n1 n2' 's2 s2' 's3 s3' 'n3 all' 's4 s4';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: 230px;
+    grid-auto-rows: 150px;
+    gap: 11px;
+  }
+
+  .mv-list--mine .mv-list__copy { bottom: 22px; inset-inline: 22px; }
+  .mv-list--mine .mv-list__copy span { max-width: 20ch; }
+  .mv-list--number b { font-size: 66px; }
+  .mv-genres { --mv-shape: 112px; gap: 12px; }
+  .mv-genre__name { padding: 0 10px; font-size: 16px; }
+}
+
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  .mv-strip { transition: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .movies *,
+  .movies .mv-strip__copy > * {
+    animation: none;
+    transition: none;
+  }
+}

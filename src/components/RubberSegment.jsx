@@ -88,9 +88,9 @@ export default function RubberSegment({
   const edgeR = useMotionValue(0);
   const innerW = useMotionValue(0);
   const thumbRadius = Math.max(0, radius - inset);
-  const clipPath = useTransform(
-    () => `inset(0 ${Math.max(0, innerW.get() - edgeR.get())}px 0 ${Math.max(0, edgeL.get())}px round ${thumbRadius}px)`
-  );
+  const clip = () =>
+    `inset(0 ${Math.max(0, innerW.get() - edgeR.get())}px 0 ${Math.max(0, edgeL.get())}px round ${thumbRadius}px)`;
+  const clipPath = useTransform(clip);
 
   // Se escribe directo en el nodo: el componente `motion.div` traía media librería.
   const thumbRef = useRef(null);
@@ -122,6 +122,8 @@ export default function RubberSegment({
     });
     innerW.set(rect.width - inset * 2);
     jumpTo(committed.current);
+    // Al montar aún nadie escucha los cambios: sin esto la marca podía quedarse cubriendo todas las opciones.
+    if (thumbRef.current) thumbRef.current.style.clipPath = clip();
   };
 
   const listKey = list.map(item => item.value).join('|');

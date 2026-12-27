@@ -100,7 +100,13 @@ function nextTarget(scope, current, [dx, dy]) {
   let best = null;
   let bestAligned = false;
   let bestDistance = Infinity;
-  for (const candidate of focusables(scope)) {
+  // La barra de arriba va pegada a la pantalla: con la página bajada tapaba la fila anterior y
+  // «arriba» caía en el buscador. Desde el contenido solo se entra subiendo y si no queda nada más.
+  const bar = current.closest('.topbar') ? null : document.querySelector('.topbar');
+  const candidates = focusables(scope);
+  const content = bar ? candidates.filter(node => !bar.contains(node)) : candidates;
+  const scrolled = window.scrollY > 8;
+  for (const candidate of dx || dy > 0 || scrolled ? content : candidates) {
     if (candidate === current || candidate.contains(current)) continue;
     const to = candidate.getBoundingClientRect();
     const x = (to.left + to.right) / 2 - fromX;
@@ -124,7 +130,8 @@ function nextTarget(scope, current, [dx, dy]) {
       bestDistance = distance;
     }
   }
-  return best;
+  if (best || dy >= 0 || !scrolled || !bar) return best;
+  return candidates.find(node => bar.contains(node)) || null;
 }
 
 // Un control deslizante usa izquierda y derecha para su valor; en el tope, la flecha sigue de largo.
