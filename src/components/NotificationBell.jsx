@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, CheckCheck, Trophy, UserCheck } from 'lucide-react';
+import { Bell, CheckCheck, MessageSquareText, Trophy, UserCheck } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { openProfile } from '../lib/profile';
 import { openFriends, respondRequest } from '../lib/social';
@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { useRelativeTime } from '../lib/relativeTime';
 import { APP_RELEASE_PUBLISHED, openAppDownloads } from '../lib/appDownloads';
 import { CELEBRATE_EVENT, CHECK_EVENT } from '../lib/achievements';
+import { ticketChat } from '../lib/feedback';
 import { internalPath, navigateInternal, openFeedback } from '../lib/announcements';
 import AnnouncementNotice from './AnnouncementNotice';
 import DownloadNotice from './DownloadNotice';
@@ -32,6 +33,14 @@ const saveGuestRead = ids => {
     /* ignore */
   }
 };
+
+/** Título de los avisos de una conversación de feedback. */
+const feedbackLabel = item => ({
+  feedback_new: 'notifications.feedbackNew',
+  feedback_message: 'notifications.feedbackMessage',
+  feedback_reply: 'notifications.feedbackReply',
+  feedback_status: item.status === 'declined' ? 'notifications.feedbackDeclined' : 'notifications.feedbackResolved'
+})[item.kind];
 
 export default function NotificationBell({ onOpen }) {
   const t = useT();
@@ -174,6 +183,10 @@ export default function NotificationBell({ onOpen }) {
       openFriends();
       return;
     }
+    if (item.feedback) {
+      openFriends({ chat: ticketChat(item.feedback) });
+      return;
+    }
     if (item.kind === 'app_release') {
       openAppDownloads();
       return;
@@ -303,6 +316,8 @@ export default function NotificationBell({ onOpen }) {
                     <span className="nbell__avatar" aria-hidden="true">
                       {item.kind === 'achievement' ? (
                         <Trophy size={15} />
+                      ) : item.kind === 'feedback_reply' || item.kind === 'feedback_status' ? (
+                        <MessageSquareText size={15} />
                       ) : item.actor?.avatar ? (
                         <img src={item.actor.avatar} alt="" referrerPolicy="no-referrer" loading="lazy" />
                       ) : (
@@ -312,8 +327,8 @@ export default function NotificationBell({ onOpen }) {
                     <span className="nbell__copy">
                       <strong>{item.kind === 'achievement'
                         ? t('notifications.achievement', { name: t(`profile.badges.${item.achievement}`) })
-                        : t(item.kind === 'mention' ? 'notifications.mention'
-                          : item.kind === 'friend_accept' ? 'notifications.friendAccept' : 'notifications.reply', {
+                        : t(feedbackLabel(item) || (item.kind === 'mention' ? 'notifications.mention'
+                          : item.kind === 'friend_accept' ? 'notifications.friendAccept' : 'notifications.reply'), {
                             name: item.actor?.name || 'Kinora'
                           })}</strong>
                       {item.snippet ? <span className="nbell__snippet">{item.snippet}</span> : null}

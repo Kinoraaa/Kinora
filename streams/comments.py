@@ -297,6 +297,15 @@ def init_db() -> None:
                     DROP TABLE playback_misses;
                     ALTER TABLE playback_misses_v2 RENAME TO playback_misses;"""
                 )
+            feedback_cols = {row[1] for row in conn.execute("PRAGMA table_info(feedback)")}
+            if "status" not in feedback_cols:
+                conn.execute("ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'new'")
+                # Antes solo existía «revisado».
+                conn.execute("UPDATE feedback SET status = 'resolved' WHERE reviewed_at > 0")
+            if "follow_up" not in feedback_cols:
+                # 1 = la persona escribió después de la última respuesta de moderación.
+                conn.execute("ALTER TABLE feedback ADD COLUMN follow_up INTEGER NOT NULL DEFAULT 0")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_user ON feedback(user_id, id)")
             watched_cols = {row[1] for row in conn.execute("PRAGMA table_info(watched)")}
             if "hidden_from_profile" not in watched_cols:
                 conn.execute("ALTER TABLE watched ADD COLUMN hidden_from_profile INTEGER NOT NULL DEFAULT 0")
@@ -709,10 +718,13 @@ def fresh_session_user(user: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any
     }
 
 
-def is_admin(uid: str) -> bool:
+def admin_ids() -> set:
     """Moderadores: ids de cuenta (p. ej. discord:123) en KINORA_ADMINS."""
-    ids = {x for x in re.split(r"[\s,]+", os.environ.get("KINORA_ADMINS") or "") if x}
-    return bool(uid) and uid in ids
+    return {x for x in re.split(r"[\s,]+", os.environ.get("KINORA_ADMINS") or "") if x}
+
+
+def is_admin(uid: str) -> bool:
+    return bool(uid) and uid in admin_ids()
 
 
 def _mention_handles(bodies: List[str]) -> List[str]:
@@ -1206,8 +1218,10 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
         where = "n.user_id = ?" + (" AND n.read_at = 0" if unread_only else "")
         rows = conn.execute(
             f"""SELECT n.*, c.body AS body, c.status AS cstatus, u.name AS actor_name,
-                       u.alias AS actor_alias, u.avatar, u.avatar_img, u.avatar_gif
+                       u.alias AS actor_alias, u.avatar, u.avatar_img, u.avatar_gif,
+                       COALESCE(NULLIF(f.message, ''), f.title) AS feedback_text
                 FROM notifications n
+                LEFT JOIN feedback f ON f.id = n.comment_id AND n.kind LIKE 'feedback%'
                 LEFT JOIN comments c ON c.id = n.comment_id AND n.kind IN ('reply', 'mention')
                 LEFT JOIN users u ON u.id = n.actor_id
                 WHERE {where}
@@ -1227,6 +1241,10 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
             elif row["kind"] == "friend_accept":
                 actor = conn.execute("SELECT username FROM users WHERE id = ?", (row["actor_id"],)).fetchone()
                 extra = {"username": (actor["username"] or "") if actor is not None else ""}
+            elif row["kind"].startswith("feedback"):
+                # El chat de ese feedback y, en los cambios de estado, el estado nuevo.
+                extra = {"feedback": row["comment_id"], "status": row["achievement"]}
+                body = str(row["feedback_text"] or "")
             else:
                 extra = {}
             items.append(
@@ -1235,7 +1253,7 @@ def notifications(user_id: str, unread_only: bool = False, limit: int = 20) -> D
                     "id": row["id"],
                     "comment_id": row["comment_id"],
                     "kind": row["kind"],
-                    "achievement": row["achievement"],
+                    "achievement": "" if "feedback" in extra else row["achievement"],
                     "title_key": row["title_key"],
                     "snippet": (body[:110] + "…") if len(body) > 110 else body,
                     "read": bool(row["read_at"]),

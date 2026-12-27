@@ -50,7 +50,9 @@
 .feedback-dialog__manual, .feedback-dialog__send { justify-self: start; }
 .feedback-dialog__manual[aria-pressed="true"] { background: rgba(80, 130, 230, 0.32); }
 .feedback-dialog .mod__error, .feedback-dialog .getapp__note { margin: 0; }
-.feedback-dialog .feedback-dialog__sent { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.feedback-dialog .feedback-dialog__sent { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; }
+.feedback-dialog__sent > span { flex: 1 1 200px; }
+.feedback-dialog .feedback-dialog__sent .getapp__btn { margin: 0; }
 .feedback-dialog .feedback-dialog__results { max-height: 230px; padding-block-end: 0; }
 .feedback-dialog .feedback-dialog__result {
   display: flex;
@@ -76,8 +78,10 @@
 .feedback-inbox__content { display: grid; gap: 4px; margin-block: 12px; }
 .feedback-inbox__content a { display: inline-flex; align-items: center; gap: 5px; justify-self: start; }
 .feedback-inbox__message { white-space: pre-wrap; overflow-wrap: anywhere; }
-.feedback-inbox__actions { display: flex; align-items: center; gap: 8px; margin-block-start: 10px; }
-.feedback-inbox__update { color: #a9c0e8; font-size: 12px; }
+.feedback-inbox__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block-start: 10px; }
+.feedback-inbox .feedback-inbox__reply { background: rgba(80, 140, 255, 0.4); color: #fff; }
+.mod__count { margin-inline-start: 6px; background: #ff4d6d; color: #fff; }
+.feedback-dialog__mine { margin-block-start: 10px; }
 
 @media (pointer: coarse) {
   .feedback-dialog :is(.feedback-categories button, .getapp__btn, .feedback-dialog__manual, .getapp__close) { min-height: 48px; }

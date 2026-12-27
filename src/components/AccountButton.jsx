@@ -444,6 +444,9 @@ export default function AccountButton({ onList, onHistory, className = '' }) {
               >
                 <ShieldAlert size={15} />
                 {t('mod.menu')}
+                {social.feedback_waiting ? (
+                  <span className="account__menu-count">{social.feedback_waiting > 99 ? '99+' : social.feedback_waiting}</span>
+                ) : null}
               </button>
             ) : null}
             <button type="button" role="menuitem" className="account__logout" onClick={logout}>

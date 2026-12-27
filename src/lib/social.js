@@ -20,6 +20,8 @@ const EMPTY = {
   v: -1,
   me: null,
   friends: [],
+  tickets: [],
+  feedback_waiting: 0,
   incoming: [],
   outgoing: [],
   global_unread: 0,
@@ -55,7 +57,7 @@ async function call(path, body) {
   return data;
 }
 
-// Sonido de mensaje nuevo: solo privados de amigos (el global sonaría sin parar).
+// Sonido de mensaje nuevo: privados de amigos y respuestas de Kinora (el global sonaría sin parar).
 const SOUND_URL = '/assets/sounds/message.mp3?v=2';
 let sound = null;
 let soundAt = 0;
@@ -77,9 +79,10 @@ function playMessageSound() {
 
 function gotNewMessage(prev, next) {
   if (!prev.ready) return false;
-  return next.friends.some(friend => {
+  const before = [...prev.friends, ...prev.tickets];
+  return [...next.friends, ...next.tickets].some(friend => {
     if (!friend.last || friend.last.mine) return false;
-    const old = prev.friends.find(item => item.key === friend.key);
+    const old = before.find(item => item.key === friend.key);
     if (!old) return friend.unread > 0;
     return (friend.unread || 0) > (old.unread || 0) || friend.last.at > (old.last?.at || 0);
   });
@@ -130,7 +133,7 @@ export function useSocial(userId, { poll = false } = {}) {
 }
 
 export const unreadTotal = state =>
-  state.friends.reduce((sum, friend) => sum + (friend.unread || 0), 0) + state.incoming.length;
+  [...state.friends, ...state.tickets].reduce((sum, chat) => sum + (chat.unread || 0), 0) + state.incoming.length;
 
 const after = promise =>
   promise.then(data => {

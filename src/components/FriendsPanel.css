@@ -963,6 +963,25 @@ span.fp-msg__avatar {
   text-overflow: ellipsis;
 }
 
+.fp-dock__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  margin: 0 -6px 0 -5px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(207, 226, 255, 0.7);
+  cursor: pointer;
+}
+
+.fp-dock__close:is(:hover, :focus-visible) {
+  background: rgba(120, 175, 255, 0.18);
+  color: #fff;
+}
+
 /* ── móvil: pantalla completa, lista o chat ── */
 @media (max-width: 720px) {
   .fp {

@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, Search, Send, X } from 'lucide-react';
+import { Check, MessageCircle, Search, Send, X } from 'lucide-react';
 import { useT } from '../i18n';
 import { AUDIO_LANGS, labelForLang, streamLangFor } from '../lib/audioLangs';
 import { metadataLocale } from '../lib/media';
-import { FEEDBACK_CATEGORIES, FEEDBACK_PATH, feedbackRequest } from '../lib/feedback';
+import { FEEDBACK_CATEGORIES, FEEDBACK_PATH, feedbackRequest, ticketChat } from '../lib/feedback';
+import { openFriends, refreshSocial, useSocial } from '../lib/social';
 import { tmdbSize } from '../lib/tmdbImage';
 import FilterSelect from './FilterSelect';
 import './DownloadPanel.css';
@@ -12,8 +13,9 @@ import './FeedbackPanel.css';
 
 const MESSAGE_LIMIT = 1200;
 
-export default function FeedbackPanel({ onClose, audioLanguage, onLogin }) {
+export default function FeedbackPanel({ userId, onClose, audioLanguage, onLogin }) {
   const t = useT();
+  const { tickets } = useSocial(userId);
   const id = useId();
   const dialog = useRef(null);
   const searchJob = useRef(null);
@@ -27,7 +29,7 @@ export default function FeedbackPanel({ onClose, audioLanguage, onLogin }) {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState(0);
   const [error, setError] = useState('');
   const content = category === 'content';
 
@@ -80,13 +82,14 @@ export default function FeedbackPanel({ onClose, audioLanguage, onLogin }) {
     setBusy(true);
     setError('');
     try {
-      await feedbackRequest(FEEDBACK_PATH, { body: {
+      const data = await feedbackRequest(FEEDBACK_PATH, { body: {
         category, message, ...(content ? {
           audio, ui_lang: metadataLocale(), title: manual ? query.trim() : undefined,
           selection: selection ? { media: selection.media, id: selection.id } : undefined
         } : {})
       } });
-      setSent(true);
+      setSent(data.id);
+      refreshSocial().catch(() => {});
     } catch (caught) {
       if (caught.message === 'auth_required') onLogin();
       else setError(caught.message);
@@ -94,6 +97,12 @@ export default function FeedbackPanel({ onClose, audioLanguage, onLogin }) {
       setBusy(false);
     }
   }
+
+  // El diálogo modal tapa todo lo demás: se cierra antes de abrir el chat.
+  const openChat = id => {
+    dialog.current.close();
+    openFriends({ chat: ticketChat(id) });
+  };
 
   const label = item => [t(`feedback.media.${item.media}`), item.year].filter(Boolean).join(' · ');
   const audioOptions = AUDIO_LANGS.map(item => ({ value: item.code, label: labelForLang(item.code, t) }));
@@ -105,13 +114,22 @@ export default function FeedbackPanel({ onClose, audioLanguage, onLogin }) {
         <div>
           <h1 id={`${id}-title`}>{t('feedback.title')}</h1>
           <p>{t('feedback.lead')}</p>
+          {tickets.length > 0 && !sent && (
+            <button type="button" className="mod__btn feedback-dialog__mine" disabled={busy}
+              onClick={() => openChat(tickets[0].id)}>
+              <MessageCircle size={14} aria-hidden="true" /> {t('feedback.mine')} ({tickets.length})
+            </button>
+          )}
         </div>
         <button className="getapp__close" type="button" autoFocus aria-label={t('common.close')}
           disabled={busy} onClick={() => dialog.current.close()}><X size={18} /></button>
       </header>
       {sent ? (
         <div className="getapp__note feedback-dialog__sent" role="status">
-          <Check size={20} aria-hidden="true" /> {t('feedback.sent')}
+          <Check size={20} aria-hidden="true" /> <span>{t('feedback.sent')}</span>
+          <button type="button" className="getapp__btn" onClick={() => openChat(sent)}>
+            <MessageCircle size={15} aria-hidden="true" /> {t('feedback.openChat')}
+          </button>
         </div>
       ) : (
         <div className="feedback-dialog__fields">

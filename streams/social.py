@@ -10,6 +10,8 @@
   asociado, así un mensaje no se puede mover de un chat a otro.
 · Nunca se guarda ni se devuelve una IP, un correo o el id interno de una
   cuenta: los amigos se identifican con una clave opaca (HMAC del id).
+· Cada feedback es otra conversación (`fb:<id>`) entre quien lo envió y los
+  moderadores; las reglas (estado, avisos) están en `streams/feedback.py`.
 · Tiempo real con long-polling: `wait()` duerme hasta que algo cambia para esa
   persona (o en el chat global) y el navegador vuelve a pedir el estado.
 """
@@ -30,6 +32,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from streams import comments as db
+from streams import feedback
 from streams.gifs import clean_gif_id
 
 GLOBAL = "global"
@@ -47,6 +50,9 @@ AUTO_MUTE_SECONDS = 600
 ONLINE_SECONDS = 70
 WAIT_SECONDS = 25.0
 QUICK_REACTIONS = ("❤️", "😂", "😮", "😢", "😡", "👍", "🔥", "🍿")
+
+# Quien envió un feedback ve a moderación con una sola cara.
+STAFF = {"name": "Kinora", "username": "", "avatar": "", "badge": "", "font": "", "staff": True}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS friend_requests (
@@ -314,10 +320,19 @@ def _resolve_friend(conn: sqlite3.Connection, uid: str, key: Any) -> str:
     return ""
 
 
+def _ticket(conn: sqlite3.Connection, uid: str, conv: Any) -> Optional[sqlite3.Row]:
+    """Feedback de una conversación `fb:<id>` que `uid` puede ver, o None."""
+    text = str(conv or "").strip().lower()
+    return feedback.ticket_for(conn, uid, text[3:]) if text.startswith("fb:") else None
+
+
 def _conv_for(conn: sqlite3.Connection, uid: str, target: Any) -> Tuple[str, str]:
-    """('global', '') o ('dm:a|b', id del amigo); ('', '') si no se puede."""
+    """('global', ''), ('dm:a|b', id del amigo) o ('fb:id', autor); ('', '') si no se puede."""
     if str(target or "").strip().lower() == GLOBAL:
         return GLOBAL, ""
+    ticket = _ticket(conn, uid, target)
+    if ticket is not None:
+        return f"fb:{ticket['id']}", ticket["user_id"]
     other = _resolve_friend(conn, uid, target)
     return (_dm_conv(uid, other), other) if other else ("", "")
 
@@ -537,6 +552,28 @@ def _last_read(conn: sqlite3.Connection, uid: str, conv: str) -> int:
     return int(row["last_id"]) if row else 0
 
 
+def _summary(conn: sqlite3.Connection, uid: str, conv: str) -> Tuple[int, Optional[Dict[str, Any]]]:
+    """No leídos y último mensaje de una conversación privada."""
+    unread = conn.execute(
+        "SELECT COUNT(*) FROM social_messages WHERE conv = ? AND id > ? AND sender_id <> ? AND hidden = 0",
+        (conv, _last_read(conn, uid, conv), uid),
+    ).fetchone()[0]
+    last = conn.execute(
+        "SELECT id, sender_id, body, gif, created_at FROM social_messages WHERE conv = ? AND hidden = 0 "
+        "ORDER BY id DESC LIMIT 1",
+        (conv,),
+    ).fetchone()
+    if last is None:
+        return int(unread), None
+    text = _open(conv, last["body"])
+    return int(unread), {
+        "text": (text[:80] + "…") if len(text) > 80 else text,
+        "gif": bool(last["gif"]),
+        "mine": last["sender_id"] == uid,
+        "at": int(last["created_at"]),
+    }
+
+
 def state(uid: str) -> Dict[str, Any]:
     touch(uid)
     conn = _connect()
@@ -549,32 +586,13 @@ def state(uid: str) -> Dict[str, Any]:
             row = _user(conn, other)
             if row is None:
                 continue
-            conv = _dm_conv(uid, other)
-            seen = _last_read(conn, uid, conv)
-            unread = conn.execute(
-                "SELECT COUNT(*) FROM social_messages WHERE conv = ? AND id > ? AND sender_id <> ? AND hidden = 0",
-                (conv, seen, uid),
-            ).fetchone()[0]
-            last = conn.execute(
-                "SELECT id, sender_id, body, gif, created_at FROM social_messages WHERE conv = ? AND hidden = 0 "
-                "ORDER BY id DESC LIMIT 1",
-                (conv,),
-            ).fetchone()
-            preview = None
-            if last is not None:
-                text = _open(conv, last["body"])
-                preview = {
-                    "text": (text[:80] + "…") if len(text) > 80 else text,
-                    "gif": bool(last["gif"]),
-                    "mine": last["sender_id"] == uid,
-                    "at": int(last["created_at"]),
-                }
+            unread, preview = _summary(conn, uid, _dm_conv(uid, other))
             friends.append(
                 {
                     "key": friend_key(other),
                     **_public_user(conn, row),
                     "online": is_online(other),
-                    "unread": int(unread),
+                    "unread": unread,
                     "last": preview,
                 }
             )
@@ -593,6 +611,12 @@ def state(uid: str) -> Dict[str, Any]:
                 (uid,),
             )
         ]
+        tickets = []
+        for row in feedback.own_tickets(conn, uid):
+            unread, preview = _summary(conn, uid, f"fb:{row['id']}")
+            tickets.append({**feedback.ticket_view(row), "key": f"fb:{row['id']}", "unread": unread, "last": preview})
+        tickets.sort(key=lambda t: -(t["last"] or {"at": t["created_at"]})["at"])
+        admin = db.is_admin(uid)
         g_seen = _last_read(conn, uid, GLOBAL)
         g_unread = conn.execute(
             "SELECT COUNT(*) FROM social_messages WHERE conv = ? AND id > ? AND sender_id <> ? AND hidden = 0",
@@ -601,8 +625,10 @@ def state(uid: str) -> Dict[str, Any]:
         return {
             "ok": True,
             "v": current_seq(),
-            "me": {**_public_user(conn, me), "admin": db.is_admin(uid)},
+            "me": {**_public_user(conn, me), "admin": admin},
             "friends": friends,
+            "tickets": tickets,
+            "feedback_waiting": feedback.waiting_count(conn) if admin else 0,
             "incoming": incoming,
             "outgoing": outgoing,
             "global_unread": min(int(g_unread), 99),
@@ -615,10 +641,13 @@ def state(uid: str) -> Dict[str, Any]:
 
 # ── mensajes ────────────────────────────────────────────────────────────
 
-def _message(conn, uid: str, row, authors: Dict[str, Dict[str, Any]], admin: bool) -> Dict[str, Any]:
+def _message(conn, uid: str, row, authors: Dict[str, Dict[str, Any]], admin: bool, own_ticket: bool = False) -> Dict[str, Any]:
+    def load(who: str) -> None:
+        if who not in authors:
+            authors[who] = STAFF if own_ticket and who != uid else _public_user(conn, _user(conn, who))
+
     sender = row["sender_id"]
-    if sender not in authors:
-        authors[sender] = _public_user(conn, _user(conn, sender))
+    load(sender)
     conv = row["conv"]
     reply = None
     if row["reply_to"]:
@@ -627,8 +656,7 @@ def _message(conn, uid: str, row, authors: Dict[str, Dict[str, Any]], admin: boo
             (row["reply_to"], conv),
         ).fetchone()
         if parent is not None:
-            if parent["sender_id"] not in authors:
-                authors[parent["sender_id"]] = _public_user(conn, _user(conn, parent["sender_id"]))
+            load(parent["sender_id"])
             text = "" if parent["hidden"] else _open(conv, parent["body"])
             reply = {
                 "id": parent["id"],
@@ -662,9 +690,11 @@ def messages(uid: str, target: Any, before: Any = None) -> Dict[str, Any]:
     touch(uid)
     conn = _connect()
     try:
-        conv, _other = _conv_for(conn, uid, target)
+        conv, other = _conv_for(conn, uid, target)
         if not conv:
             return {"ok": False, "error": "not_friends"}
+        ticket = _ticket(conn, uid, conv)
+        own_ticket = ticket is not None and other == uid
         try:
             before_id = int(before) if before not in (None, "") else 0
         except (TypeError, ValueError):
@@ -683,8 +713,13 @@ def messages(uid: str, target: Any, before: Any = None) -> Dict[str, Any]:
         authors: Dict[str, Dict[str, Any]] = {}
         return {
             "ok": True,
-            "items": [_message(conn, uid, row, authors, admin) for row in rows],
+            "items": [_message(conn, uid, row, authors, admin, own_ticket) for row in rows],
             "more": more,
+            **({"ticket": {
+                **feedback.ticket_view(ticket),
+                "manage": admin,
+                "author": None if own_ticket else _public_user(conn, _user(conn, other)),
+            }} if ticket is not None else {}),
             "muted_until": _muted_until(conn, uid) if conv == GLOBAL else 0,
         }
     finally:
@@ -806,8 +841,11 @@ def send(uid: str, target: Any, text: Any, gif: Any = "", reply_to: Any = None) 
         )
         if conv == GLOBAL and cur.lastrowid % 50 == 0:
             _prune_global(conn, now)
+        ticket = _ticket(conn, uid, conv)
+        if ticket is not None:
+            feedback.on_message(conn, ticket, uid)
         conn.commit()
-        _bump((uid, other), global_chat=conv == GLOBAL)
+        _bump((uid, *_members(conn, conv)), global_chat=conv == GLOBAL)
         return {"ok": True, "id": cur.lastrowid}
     finally:
         conn.close()
@@ -843,12 +881,16 @@ def _message_for(conn: sqlite3.Connection, uid: str, message_id: Any):
     conv = row["conv"]
     if conv == GLOBAL:
         return row
-    members = conv[3:].split("|")
-    return row if uid in members else None
+    return row if uid in _members(conn, conv) else None
 
 
-def _members(conv: str) -> Tuple[str, ...]:
-    return tuple(conv[3:].split("|")) if conv.startswith("dm:") else ()
+def _members(conn: sqlite3.Connection, conv: str) -> Tuple[str, ...]:
+    if conv.startswith("dm:"):
+        return tuple(conv[3:].split("|"))
+    if conv.startswith("fb:"):
+        row = conn.execute("SELECT user_id FROM feedback WHERE id = ?", (int(conv[3:]),)).fetchone()
+        return tuple(feedback.audience(row["user_id"])) if row else ()
+    return ()
 
 
 def react(uid: str, message_id: Any, emoji: Any) -> Dict[str, Any]:
@@ -860,7 +902,7 @@ def react(uid: str, message_id: Any, emoji: Any) -> Dict[str, Any]:
         row = _message_for(conn, uid, message_id)
         if row is None or row["hidden"]:
             return {"ok": False, "error": "not_found"}
-        if row["conv"] != GLOBAL and not _are_friends(conn, *_members(row["conv"])):
+        if row["conv"].startswith("dm:") and not _are_friends(conn, *_members(conn, row["conv"])):
             return {"ok": False, "error": "not_friends"}
         if _banned(_user(conn, uid)):
             return {"ok": False, "error": "banned"}
@@ -891,7 +933,7 @@ def react(uid: str, message_id: Any, emoji: Any) -> Dict[str, Any]:
                 "INSERT INTO social_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)", (row["id"], uid, value)
             )
         conn.commit()
-        _bump(_members(row["conv"]) or (uid,), global_chat=row["conv"] == GLOBAL)
+        _bump(_members(conn, row["conv"]) or (uid,), global_chat=row["conv"] == GLOBAL)
         return {"ok": True, "active": not exists}
     finally:
         conn.close()
@@ -914,6 +956,9 @@ def mark_read(uid: str, target: Any, last_id: Any) -> Dict[str, Any]:
             "ON CONFLICT(user_id, conv) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)",
             (uid, conv, mid),
         )
+        ticket = _ticket(conn, uid, conv)
+        if ticket is not None:
+            feedback.on_read(conn, ticket, uid)
         conn.commit()
         return {"ok": True}
     finally:
@@ -934,7 +979,7 @@ def delete(uid: str, message_id: Any) -> Dict[str, Any]:
         # Se borra el texto, no la fila: las respuestas siguen apuntando a algo.
         conn.execute("UPDATE social_messages SET hidden = 1, body = '', gif = '' WHERE id = ?", (row["id"],))
         conn.commit()
-        _bump(_members(row["conv"]) or (uid,), global_chat=row["conv"] == GLOBAL)
+        _bump(_members(conn, row["conv"]) or (uid,), global_chat=row["conv"] == GLOBAL)
         return {"ok": True}
     finally:
         conn.close()

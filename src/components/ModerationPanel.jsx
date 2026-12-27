@@ -7,6 +7,8 @@ import { useRelativeTime } from '../lib/relativeTime';
 import { GifImage } from './GifPicker';
 import AdminUsers from './AdminUsers';
 import AdminDownloads from './AdminDownloads';
+import { useAuth } from '../lib/auth';
+import { useSocial } from '../lib/social';
 import AdminFeedback from './AdminFeedback';
 import MissingTitles from './MissingTitles';
 import './ModerationControls.css';
@@ -55,6 +57,8 @@ const leaves = (view, action) =>
 export default function ModerationPanel({ open, onClose }) {
   const t = useT();
   const relative = useRelativeTime();
+  const { user } = useAuth();
+  const waiting = useSocial(user?.id).feedback_waiting;
   const [panel, setPanel] = useState('comments');
   const [view, setView] = useState('all');
   const [query, setQuery] = useState('');
@@ -103,7 +107,8 @@ export default function ModerationPanel({ open, onClose }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = event => {
-      if (event.key === 'Escape') onClose?.();
+      // Con un chat abierto encima, Escape solo minimiza el chat.
+      if (event.key === 'Escape' && !document.querySelector('.fp')) onClose?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -311,6 +316,7 @@ export default function ModerationPanel({ open, onClose }) {
             aria-selected={panel === 'feedback'} className={panel === 'feedback' ? 'is-on' : ''}
             onClick={() => setPanel('feedback')}>
             {t('feedback.title')}
+            {waiting ? <span className="mod__chip mod__count">{waiting > 99 ? '99+' : waiting}</span> : null}
           </button>
         </div>
 

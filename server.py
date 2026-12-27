@@ -4079,7 +4079,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if not self._mod_ok():
                     return self.send_json(404, {"ok": False, "error": "not_found"})
                 try:
-                    status, result = feedback.review(body.get("id"), body.get("reviewed"))
+                    status, result = feedback.set_status(body.get("id"), body.get("status"))
                 except (OSError, sqlite3.Error):
                     return self.send_json(503, {"ok": False, "error": "unavailable"})
                 return self.send_json(status, result)

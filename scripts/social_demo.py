@@ -39,7 +39,7 @@ for suffix in ("", "-wal", "-shm"):
 sys.path.insert(0, str(ROOT))
 
 import server  # noqa: E402
-from streams import auth_session, comments, social  # noqa: E402
+from streams import auth_session, comments, feedback, social  # noqa: E402
 
 PEOPLE = {
     "admin": ("Admin Kinora", "admin"),
@@ -99,6 +99,15 @@ def seed() -> None:
     if noisy:
         social.report("demo:ana", noisy)
         social.report("demo:luis", noisy)
+    # Feedback: uno sin atender, uno respondido y uno donde la persona volvió a escribir.
+    ask = lambda uid, category, message: feedback.submit(
+        {"id": f"demo:{uid}", "name": PEOPLE[uid][0]}, {"category": category, "message": message}, lookup=None)[1]["id"]
+    ask("sofi", "suggestion", "Me gustaría poder ordenar mi lista por año.")
+    bug = ask("ana", "bug", "En mi televisor no carga el capítulo 3, se queda en negro.")
+    _say("admin", f"fb:{bug}", "¡Gracias por avisar! ¿Qué televisor tienes?")
+    again = ask("luis", "feedback", "¡Muy buena la página!")
+    _say("admin", f"fb:{again}", "¡Gracias por tu opinión!")
+    _say("luis", f"fb:{again}", "¿Van a sacar app para iPhone?")
     social._FLOOD.clear()
     print("[demo] automod:", social.send("demo:troll", "global", "entren a www.spam-gratis.com"), flush=True)
     social._FLOOD.clear()

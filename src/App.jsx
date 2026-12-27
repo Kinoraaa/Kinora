@@ -1434,7 +1434,7 @@ export default function App() {
       ) : null}
       {feedbackOpen && user ? (
         <Suspense fallback={null}>
-          <FeedbackPanel key={user.id} audioLanguage={dubLang} onClose={() => setFeedbackOpen(false)}
+          <FeedbackPanel key={user.id} userId={user.id} audioLanguage={dubLang} onClose={() => setFeedbackOpen(false)}
             onLogin={() => { setFeedbackOpen(false); window.dispatchEvent(new Event('kinora:login')); }} />
         </Suspense>
       ) : null}

@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Check, Loader2, RotateCcw } from 'lucide-react';
+import { ArrowUpRight, Check, Loader2, MessageCircle, RotateCcw } from 'lucide-react';
 import { useI18n, useT } from '../i18n';
 import { labelForLang } from '../lib/audioLangs';
-import { FEEDBACK_CATEGORIES, MOD_FEEDBACK_PATH, feedbackRequest } from '../lib/feedback';
+import {
+  FEEDBACK_CATEGORIES, FEEDBACK_CHANGED, FEEDBACK_CLOSED, FEEDBACK_STATUSES, MOD_FEEDBACK_PATH,
+  feedbackRequest, setFeedbackStatus, ticketChat
+} from '../lib/feedback';
+import { openFriends, refreshSocial } from '../lib/social';
 import FilterSelect from './FilterSelect';
+import { StatusChip } from './TicketChat';
 import './FeedbackPanel.css';
 
 export default function AdminFeedback() {
   const t = useT();
   const [category, setCategory] = useState('');
-  const [status, setStatus] = useState('pending');
+  const [status, setStatus] = useState('waiting');
   return (
     <div className="mod__missing-panel feedback-inbox" id="mod-feedback-panel" role="tabpanel" aria-labelledby="mod-feedback-tab">
       <div className="mod__tools">
@@ -17,7 +22,9 @@ export default function AdminFeedback() {
           options={FEEDBACK_CATEGORIES.map(value => ({ value, label: t(`feedback.categories.${value}`) }))}
           onChange={setCategory} />
         <FilterSelect label={t('feedback.status')} value={status} anyLabel={t('feedback.allStatuses')}
-          options={['pending', 'reviewed'].map(value => ({ value, label: t(`feedback.${value}`) }))}
+          options={['waiting', ...FEEDBACK_STATUSES].map(value => ({
+            value, label: t(value === 'waiting' ? 'feedback.waiting' : `feedback.statuses.${value}`)
+          }))}
           onChange={setStatus} />
       </div>
       <FeedbackList key={`${category}:${status}`} category={category} status={status} />
@@ -33,7 +40,6 @@ function FeedbackList({ category, status }) {
   const [failed, setFailed] = useState(false);
   const [updating, setUpdating] = useState(null);
   const [updateFailed, setUpdateFailed] = useState(false);
-  const [updated, setUpdated] = useState('');
   const request = useRef(null);
   const failedPage = useRef(null);
 
@@ -62,19 +68,21 @@ function FeedbackList({ category, status }) {
 
   useEffect(() => {
     load();
-    return () => request.current?.abort();
+    const reload = () => load();
+    window.addEventListener(FEEDBACK_CHANGED, reload);
+    return () => {
+      window.removeEventListener(FEEDBACK_CHANGED, reload);
+      request.current?.abort();
+    };
   }, [load]);
 
-  async function review(item) {
-    const reviewed = !item.reviewed_at;
+  async function change(item, next) {
     setUpdating(item.id);
-    setUpdated('');
     setUpdateFailed(false);
     try {
-      const data = await feedbackRequest(MOD_FEEDBACK_PATH, { body: { id: item.id, reviewed } });
-      setItems(current => status ? current.filter(row => row.id !== item.id)
-        : current.map(row => row.id === item.id ? { ...row, reviewed_at: data.reviewed_at } : row));
-      setUpdated(reviewed ? 'reviewed' : 'pending');
+      // La lista se recarga sola con el evento FEEDBACK_CHANGED.
+      await setFeedbackStatus(item.id, next);
+      refreshSocial().catch(() => {});
     } catch {
       setUpdateFailed(true);
     } finally {
@@ -107,16 +115,28 @@ function FeedbackList({ category, status }) {
           )}
           {item.message && <p className="mod__body feedback-inbox__message" dir="auto">{item.message}</p>}
           <div className="feedback-inbox__actions">
-            <span className="mod__chip">{t(item.reviewed_at ? 'feedback.reviewed' : 'feedback.pending')}</span>
+            <StatusChip status={item.status} />
+            {item.follow_up ? <span className="mod__chip mod__chip--warn">{t('feedback.wroteAgain')}</span> : null}
+            <button type="button" className="mod__btn feedback-inbox__reply"
+              onClick={() => openFriends({ chat: ticketChat(item.id) })}>
+              <MessageCircle size={13} />
+              {t('feedback.reply')}
+            </button>
+            {item.follow_up ? (
+              <button type="button" className="mod__btn" disabled={updating !== null || loading}
+                onClick={() => change(item, item.status)}>
+                <Check size={13} />
+                {t('feedback.noReplyNeeded')}
+              </button>
+            ) : null}
             <button type="button" className="mod__btn" disabled={updating !== null || loading}
-              onClick={() => review(item)}>
-              {item.reviewed_at ? <RotateCcw size={13} /> : <Check size={13} />}
-              {t(item.reviewed_at ? 'feedback.reopen' : 'feedback.markReviewed')}
+              onClick={() => change(item, FEEDBACK_CLOSED.includes(item.status) ? 'review' : 'resolved')}>
+              {FEEDBACK_CLOSED.includes(item.status) ? <RotateCcw size={13} /> : <Check size={13} />}
+              {t(FEEDBACK_CLOSED.includes(item.status) ? 'feedback.reopen' : 'feedback.markResolved')}
             </button>
           </div>
         </li>
       ))}
-      {updated && <li className="feedback-inbox__update" role="status">{t(`feedback.${updated}`)}</li>}
       {updateFailed && <li className="mod__error" role="alert">{t('mod.error')}</li>}
       {loading ? (
         <li className="mod__state" role="status" aria-label={t('common.loading')}><Loader2 size={18} className="mod__spin" /></li>

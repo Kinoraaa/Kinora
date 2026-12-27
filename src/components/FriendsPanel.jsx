@@ -45,8 +45,10 @@ import {
   useSocial,
   waitSocial
 } from '../lib/social';
+import { announceFeedbackChange, isTicketChat, setFeedbackStatus } from '../lib/feedback';
 import EmojiPicker from './EmojiPicker';
 import GifPicker, { useGifsEnabled } from './GifPicker';
+import { KinoraAvatar, QuickReplies, StatusChip, TicketCard, TicketRows, TicketStatus } from './TicketChat';
 import './FriendsPanel.css';
 
 const DOCK_KEY = 'kinora:friends-dock-x';
@@ -194,6 +196,8 @@ function Sidebar({ state, chat, onPick }) {
           </span>
           {state.global_unread ? <em className="fp-count">{state.global_unread > 99 ? '99+' : state.global_unread}</em> : null}
         </button>
+
+        <TicketRows tickets={state.tickets} chat={chat} onPick={onPick} />
 
         {state.incoming.length ? (
           <section className="fp-section">
@@ -368,7 +372,7 @@ function Message({ item, isGlobal, quick, grouped, onReply, onChanged, onJump, o
     >
       {!item.mine && !grouped ? (
         <button type="button" className="fp-msg__avatar" onClick={openAuthor} aria-label={t('friends.viewProfile')}>
-          <Avatar person={item.author} size={30} />
+          {item.author?.staff ? <KinoraAvatar size={30} /> : <Avatar person={item.author} size={30} />}
         </button>
       ) : (
         <span className="fp-msg__avatar" aria-hidden="true" />
@@ -470,7 +474,7 @@ function Message({ item, isGlobal, quick, grouped, onReply, onChanged, onJump, o
   );
 }
 
-function Composer({ chat, replyTo, onCancelReply, onSent, mutedUntil }) {
+function Composer({ chat, replyTo, onCancelReply, onSent, mutedUntil, quickReplies = false }) {
   const t = useT();
   const { locale } = useI18n();
   const errorText = useErrorText();
@@ -528,6 +532,12 @@ function Composer({ chat, replyTo, onCancelReply, onSent, mutedUntil }) {
     });
   };
 
+  const insertReply = reply => {
+    setPicker('');
+    setText(value => (value.trim() ? `${value.trimEnd()} ${reply}` : reply).slice(0, MAX_TEXT));
+    inputRef.current?.focus();
+  };
+
   if (muted) {
     const time = new Date(mutedUntil * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
     return (
@@ -574,6 +584,10 @@ function Composer({ chat, replyTo, onCancelReply, onSent, mutedUntil }) {
               GIF
             </button>
           ) : null}
+          {quickReplies ? (
+            <QuickReplies open={picker === 'quick'} onPick={insertReply}
+              onToggle={() => setPicker(open => (open === 'quick' ? '' : 'quick'))} />
+          ) : null}
           {picker === 'emoji' ? (
             <EmojiPicker label={t('friends.emoji')} onPick={insertEmoji} onClose={() => setPicker('')} />
           ) : null}
@@ -595,6 +609,7 @@ function Composer({ chat, replyTo, onCancelReply, onSent, mutedUntil }) {
           value={text}
           maxLength={MAX_TEXT}
           placeholder={t('friends.placeholder')}
+          onFocus={() => setPicker(open => (open === 'quick' ? '' : open))}
           onChange={event => {
             setText(event.target.value);
             setError('');
@@ -629,6 +644,9 @@ function Composer({ chat, replyTo, onCancelReply, onSent, mutedUntil }) {
 function ChatView({ chat, friend, state, tick, visible, onBack }) {
   const t = useT();
   const isGlobal = chat === GLOBAL_CHAT;
+  const isTicket = isTicketChat(chat);
+  const [ticket, setTicket] = useState(null);
+  const [statusBusy, setStatusBusy] = useState(false);
   const [items, setItems] = useState([]);
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -638,7 +656,9 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
   const listRef = useRef(null);
   const stickRef = useRef(true);
   const prependRef = useRef(null);
-  const readRef = useRef(0);
+  const readRef = useRef(-1);
+  const backRef = useRef(onBack);
+  backRef.current = onBack;
 
   const load = useCallback(async () => {
     try {
@@ -650,8 +670,10 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
       });
       setMore(current => (data.items.length ? data.more || current : data.more));
       setMutedUntil(data.muted_until || 0);
-    } catch {
-      /* sin amistad o sin red: la lista queda como estaba */
+      setTicket(data.ticket || null);
+    } catch (caught) {
+      // Sin amistad o sin red la lista queda como estaba; un feedback ajeno no se puede abrir.
+      if (isTicketChat(chat) && caught?.code === 'not_friends') backRef.current(true);
     } finally {
       setLoading(false);
     }
@@ -664,7 +686,7 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
     setReplyTo(null);
     setConfirmRemove(false);
     stickRef.current = true;
-    readRef.current = 0;
+    readRef.current = -1;
   }, [chat]);
 
   useEffect(() => {
@@ -677,13 +699,14 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
 
   // Marca como leído lo último que se ve (solo con el panel abierto).
   useEffect(() => {
-    const last = items[items.length - 1];
-    if (!visible || !last || last.id <= readRef.current) return;
-    readRef.current = last.id;
-    markRead(chat, last.id)
+    // Un feedback sin respuestas también se marca (id 0): apaga su aviso en la campana.
+    const last = items[items.length - 1]?.id ?? (ticket ? 0 : -1);
+    if (!visible || last <= readRef.current) return;
+    readRef.current = last;
+    markRead(chat, last)
       .then(() => refreshSocial())
       .catch(() => {});
-  }, [items, visible, chat]);
+  }, [items, ticket, visible, chat]);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -730,6 +753,18 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
     }
   };
 
+  const changeStatus = async status => {
+    setStatusBusy(true);
+    try {
+      await setFeedbackStatus(ticket.id, status);
+    } catch {
+      /* se vuelve a leer el estado real */
+    }
+    await load();
+    refreshSocial().catch(() => {});
+    setStatusBusy(false);
+  };
+
   return (
     <section className="fp-chat">
       <header className="fp-chat__head">
@@ -745,6 +780,15 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
               <strong>{t('friends.global')}</strong>
               <span>{t('friends.globalHint')}</span>
             </span>
+          </>
+        ) : isTicket ? (
+          <>
+            {ticket?.author ? <Avatar person={ticket.author} /> : <KinoraAvatar />}
+            <span className="fp-chat__title">
+              {ticket?.author ? <PersonName person={ticket.author} /> : <strong>Kinora</strong>}
+              {ticket ? <span>{t(`feedback.categories.${ticket.category}`)}</span> : null}
+            </span>
+            {ticket && !ticket.manage ? <StatusChip status={ticket.status} /> : null}
           </>
         ) : friend ? (
           <>
@@ -772,6 +816,7 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
           </>
         ) : null}
       </header>
+      {ticket?.manage ? <TicketStatus status={ticket.status} busy={statusBusy} onChange={changeStatus} /> : null}
 
       <ol
         className="fp-chat__list"
@@ -788,6 +833,7 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
             </button>
           </li>
         ) : null}
+        {ticket && !more ? <TicketCard ticket={ticket} /> : null}
         {loading ? (
           <li className="fp-chat__state">
             <Loader2 size={18} className="fp-spin" />
@@ -818,7 +864,9 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
             );
           })
         ) : (
-          <li className="fp-chat__state">{t('friends.noMessages')}</li>
+          <li className="fp-chat__state">
+            {!isTicket ? t('friends.noMessages') : ticket && !ticket.author ? t('feedback.chatEmpty') : null}
+          </li>
         )}
       </ol>
 
@@ -827,14 +875,16 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
         replyTo={replyTo}
         onCancelReply={() => setReplyTo(null)}
         mutedUntil={mutedUntil}
+        quickReplies={Boolean(ticket?.author)}
         onSent={() => {
           stickRef.current = true;
           load();
+          if (ticket?.manage) announceFeedbackChange();
         }}
       />
       <p className="fp-chat__note">
         <Lock size={10} />
-        {t('friends.encrypted')}
+        {t(isTicket && !ticket?.author ? 'feedback.chatNote' : 'friends.encrypted')}
       </p>
     </section>
   );
@@ -847,7 +897,7 @@ function clampDock(x) {
   return Math.min(Math.max(8, x), max);
 }
 
-function Dock({ unread, chatName, onRestore }) {
+function Dock({ unread, chatName, onRestore, onClose }) {
   const t = useT();
   const [x, setX] = useState(() => {
     const stored = Number(localStorage.getItem(DOCK_KEY));
@@ -929,6 +979,19 @@ function Dock({ unread, chatName, onRestore }) {
       </span>
       {unread ? <em className="fp-count">{unread > 99 ? '99+' : unread}</em> : null}
       <ChevronUp size={16} />
+      <button
+        type="button"
+        className="fp-dock__close"
+        aria-label={t('friends.close')}
+        title={t('friends.close')}
+        // Sin esto el gesto llegaría a la barra, que arrastra o abre el chat.
+        onPointerDown={event => event.stopPropagation()}
+        onPointerUp={event => event.stopPropagation()}
+        onKeyDown={event => event.stopPropagation()}
+        onClick={onClose}
+      >
+        <X size={15} />
+      </button>
     </div>
   );
 }
@@ -940,6 +1003,7 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
   const [tick, setTick] = useState(0);
   const [mobileChat, setMobileChat] = useState(Boolean(chat));
   const isGlobal = chat === GLOBAL_CHAT;
+  const isTicket = isTicketChat(chat);
   const open = mode === 'open';
 
   useEffect(() => {
@@ -994,8 +1058,8 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
   const friend = useMemo(() => state.friends.find(item => item.key === chat) || null, [state.friends, chat]);
   // Si la amistad se rompe, se vuelve a la lista.
   useEffect(() => {
-    if (state.ready && chat && chat !== GLOBAL_CHAT && !friend) onChat('');
-  }, [state.ready, chat, friend, onChat]);
+    if (state.ready && chat && chat !== GLOBAL_CHAT && !isTicket && !friend) onChat('');
+  }, [state.ready, chat, isTicket, friend, onChat]);
 
   const pick = key => {
     onChat(key);
@@ -1003,10 +1067,17 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
   };
 
   const unread = unreadTotal(state);
-  const chatName = isGlobal ? t('friends.global') : friend?.name || '';
+  const active = friend || state.tickets.find(item => item.key === chat);
+  const activeName = isGlobal ? t('friends.global')
+    : friend ? friend.name : active ? 'Kinora' : isTicket ? t('feedback.title') : '';
+  const chatName = active?.unread ? t('friends.wroteYou', { name: activeName })
+    : activeName || (state.incoming.length ? t('friends.requests') : '');
 
   if (!open) {
-    return createPortal(<Dock unread={unread} chatName={chatName} onRestore={() => onMode('open')} />, document.body);
+    return createPortal(
+      <Dock unread={unread} chatName={chatName} onRestore={() => onMode('open')} onClose={() => onMode('closed')} />,
+      document.body
+    );
   }
 
   return createPortal(
@@ -1025,7 +1096,7 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
       </header>
       <div className="fp__body">
         <Sidebar state={state} chat={chat} onPick={pick} />
-        {chat && (isGlobal || friend) ? (
+        {chat && (isGlobal || isTicket || friend) ? (
           <ChatView
             key={chat}
             chat={chat}

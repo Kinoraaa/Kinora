@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowUpRight, Check } from 'lucide-react';
 
-const VERSION = '3.1';
-const UPDATED = '9 de diciembre de 2026';
+const VERSION = '3.2';
+const UPDATED = '27 de diciembre de 2026';
 
 const SECTIONS = [
   {
@@ -78,7 +78,8 @@ const SECTIONS = [
           'Cifrado: el texto de cada mensaje se guarda cifrado (AES-256-GCM) con una clave que solo existe en el servidor de Kinora y nunca se publica con el código. Viaja por HTTPS. No es cifrado de extremo a extremo: el servidor puede descifrarlo para mostrarlo y, en el chat global, para moderarlo.',
           'Los mensajes no incluyen tu dirección IP ni tu correo, y a tus amigos solo se les muestra tu nombre visible, tu @usuario y tu foto. Para indicar «en línea» se usa la última actividad del panel, sin guardarla en la base de datos.',
           'Los GIFs se buscan y se cargan a través del servidor de Kinora, así GIPHY no recibe tu dirección IP.',
-          'Moderación del chat global: un sistema automático bloquea enlaces, insultos, spam y mensajes repetidos, y puede silenciar temporalmente a quien insiste. Se guardan los reportes, los avisos de moderación de los últimos 10 minutos y los silencios vigentes.'
+          'Moderación del chat global: un sistema automático bloquea enlaces, insultos, spam y mensajes repetidos, y puede silenciar temporalmente a quien insiste. Se guardan los reportes, los avisos de moderación de los últimos 10 minutos y los silencios vigentes.',
+          'Mensajes a Kinora: lo que envías en Feedback y la conversación que sigue los ven tú y los moderadores de Kinora. Las respuestas del chat se guardan cifradas igual que los demás mensajes; el envío inicial se guarda como texto.'
         ]
       },
       {
@@ -260,7 +261,8 @@ const VERSIONS = [
   ['2.0', '24/10/2026', 'Modelo de anonimato del Operador, sección de cookies reescrita, efecto proxy, incidentes, conservación y jurisdicciones; Anexos I a IV'],
   ['2.1', '26/10/2026', 'Publicidad contextual sin consentimiento de cookies no esenciales; la personalización sigue siendo opcional'],
   ['3.0', '09/12/2026', 'Texto en español; cuentas con Google y Discord, perfiles, comentarios, salas cifradas, chat de voz, eventos y logros; cookies de sesión, visita y reproducción; IPs para moderación; código abierto; derecho a borrar la cuenta'],
-  ['3.1', '09/12/2026', 'Amigos, mensajes privados y chat global automoderado; cifrado de los mensajes en el servidor; GIFs servidos por Kinora; conservación de chats; anuncios para visitantes sin cuenta']
+  ['3.1', '09/12/2026', 'Amigos, mensajes privados y chat global automoderado; cifrado de los mensajes en el servidor; GIFs servidos por Kinora; conservación de chats; anuncios para visitantes sin cuenta'],
+  ['3.2', '27/12/2026', 'Conversaciones privadas de feedback entre quien escribe y los moderadores']
 ];
 
 const AnnexTable = ({ title, head, rows }) => (
