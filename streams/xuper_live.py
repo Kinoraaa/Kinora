@@ -30,6 +30,7 @@ from streams.xuper_sign import now_moment_ms, sign_o3
 _ROOT_CODE = "masnew_live"
 _TIMEOUT = 20.0
 _CATALOG_TTL = 600.0
+_CATALOG_RETRY = 60.0
 _SLB_TTL = 300.0
 _CHANNEL_PAGE = 1000
 _MAX_PAGES = 5
@@ -39,7 +40,7 @@ _COLUMNS_RETRY = 900.0
 _UA = portal.UA_CDN
 
 _lock = threading.Lock()
-_catalog_state: Dict[str, Any] = {"at": 0.0, "version": 0, "data": None}
+_catalog_state: Dict[str, Any] = {"at": 0.0, "version": 0, "data": None, "retry": 0.0}
 # Lo que dicen las columnas del portal de cada canal: {código: (grupo, país)}.
 _columns: Dict[str, Any] = {"next": 0.0, "groups": {}, "running": False}
 _slb_cache: Dict[str, Tuple[float, Dict[str, str]]] = {}
@@ -226,11 +227,15 @@ def catalog_snapshot() -> Tuple[Any, Dict[str, Any]]:
         state = dict(_catalog_state)
         if state["data"] is not None and now - state["at"] < _CATALOG_TTL:
             return state["version"], state["data"]
+        # Con el portal caído no se le pregunta en cada visita.
+        if now < state["retry"]:
+            return state["version"], state["data"] or {"categories": []}
     try:
         data = _catalog()
     except Exception as exc:  # noqa: BLE001 - portal caído: se conserva lo último
         print(f"[xuper-live] catálogo: {type(exc).__name__}: {str(exc)[:80]}", flush=True)
         with _lock:
+            _catalog_state["retry"] = now + _CATALOG_RETRY
             return _catalog_state["version"], _catalog_state["data"] or {"categories": []}
     with _lock:
         _catalog_state.update({"at": now, "version": _catalog_state["version"] + 1, "data": data})

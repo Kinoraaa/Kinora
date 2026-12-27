@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -31,10 +32,88 @@ class PortalSessionTests(unittest.TestCase):
                     portal.current_session()
                 load.assert_not_called()
 
+    def run_portal(self, seed, replies, action):
+        """Corre `action` contra un portal simulado; devuelve (resultado, llamadas, semilla final)."""
+        calls = []
+
+        def send(method, bean=None, *, session=None, base_fields=True, timeout=None):
+            token = (session or {}).get("userToken")
+            calls.append((method, token, bean))
+            return replies(method, token)
+
+        clean = {"host": "", "dead": {}, "session": None, "session_at": 0.0, "seed_file": None,
+                 "login_at": None, "beat_at": time.monotonic()}
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "seed.json"
+            with patch.object(portal, "seed_path", return_value=path), patch.object(portal, "_send", side_effect=send), \
+                    patch.dict(portal._state, clean, clear=True):
+                if seed:
+                    portal.save_seed(seed)
+                try:
+                    result = action()
+                except portal.PortalError as exc:
+                    result = exc.code
+                return result, calls, portal.load_seed()
+
+    @staticmethod
+    def expired(method, token):
+        if method == "v3/snToken":
+            return {"snToken": "x", "sn": "a"}
+        if method == "v8/active":
+            return {"userId": "1", "userToken": "nuevo"}
+        if token != "nuevo":
+            raise portal.PortalError("vencida", code="aaa100028")
+        return {"ok": 1}
+
+    def test_an_expired_session_logs_in_again_with_the_same_device(self):
+        device = {"androidId": "huella"}
+        seed = {"sn": "a", "userId": "1", "userToken": "viejo", "device": device}
+        result, calls, saved = self.run_portal(
+            seed, self.expired, lambda: [portal.call("getNextColumns", {}) for _ in range(2)])
+        self.assertEqual(result, [{"ok": 1}] * 2)
+        self.assertEqual([c[0] for c in calls],
+                         ["getNextColumns", "v3/snToken", "v8/active", "getNextColumns", "getNextColumns"])
+        self.assertEqual(calls[1][2]["androidId"], "huella")
+        self.assertEqual((saved["userToken"], saved["device"]), ("nuevo", device))
+
+    def test_a_failed_login_is_not_repeated_on_every_visit(self):
+        def dead(method, token):
+            raise portal.PortalError("no", code="aaa100028")
+
+        def twice():
+            for _ in range(2):
+                with self.assertRaises(portal.PortalError):
+                    portal.call("getNextColumns", {})
+
+        _, calls, _ = self.run_portal({"sn": "a", "userId": "1", "userToken": "viejo"}, dead, twice)
+        self.assertEqual([c[0] for c in calls].count("v3/snToken"), 1)
+
+    def test_a_dead_account_or_missing_seed_never_logs_in(self):
+        def dead(method, token):
+            raise portal.PortalError("cuenta", code="portal200001")
+
+        for seed, code in (({"sn": "a", "userId": "1", "userToken": "viejo"}, "portal200001"), (None, "needs_seed")):
+            result, calls, _ = self.run_portal(seed, dead, lambda: portal.call("getNextColumns", {}))
+            self.assertEqual(result, code)
+            self.assertNotIn("v3/snToken", [c[0] for c in calls])
+
+    def test_the_heartbeat_keeps_the_token_the_portal_returns(self):
+        seed = {"sn": "a", "userId": "1", "userToken": "viejo", "device": {"androidId": "h"}}
+        _, calls, saved = self.run_portal(
+            seed, lambda method, token: {"userToken": "nuevo"}, lambda: portal._beat(portal.current_session()))
+        self.assertEqual(calls[0][0], "v5/heartbeat")
+        self.assertEqual((saved["userToken"], saved["device"]), ("nuevo", {"androidId": "h"}))
+
+    def test_the_heartbeat_runs_once_per_interval(self):
+        with patch.dict(portal._state, {"beat_at": None}), patch.object(portal, "_beat") as beat:
+            for _ in range(3):
+                portal._keep_alive({"userToken": "t"})
+        self.assertEqual(beat.call_count, 1)
+
 
 class XuperLiveTests(unittest.TestCase):
     def setUp(self):
-        xuper_live._catalog_state.update({"at": 0.0, "version": 0, "data": None})
+        xuper_live._catalog_state.update({"at": 0.0, "version": 0, "data": None, "retry": 0.0})
         xuper_live._slb_cache.clear()
 
     def test_catalog_discovered_from_portal(self):
@@ -74,6 +153,12 @@ class XuperLiveTests(unittest.TestCase):
             version, catalog = xuper_live.catalog_snapshot()
         self.assertEqual(version, 0)
         self.assertEqual(catalog, {"categories": []})
+
+    def test_a_failing_portal_is_not_asked_on_every_visit(self):
+        with patch.object(xuper_live.portal, "call", side_effect=RuntimeError("caído")) as call:
+            for _ in range(3):
+                self.assertEqual(xuper_live.catalog_snapshot()[1], {"categories": []})
+        self.assertEqual(call.call_count, 1)
 
     def test_resolve_uses_cfl_cdn_and_signs_each_request(self):
         def fake(method, bean, timeout=None):

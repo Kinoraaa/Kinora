@@ -12,10 +12,13 @@ contrastado con el portal real:
     string, va cifrado con el mismo esquema.
   • Sesión: `v3/snToken` (huella de dispositivo) → `v8/active` → userId/userToken.
 
-La sesión no se inventa ni se rota aquí: se lee de `data/xuper_seeds.json`
-(o de `XUPER_SEEDS_FILE`). Si el portal la da por muerta se propaga el error tal
-cual; este módulo no crea cuentas, no usa cuentas compartidas y no cambia de
-semilla solo. Para conseguir una la primera vez:
+La sesión se lee de `data/xuper_seeds.json` (o de `XUPER_SEEDS_FILE`) y el portal
+la da por 8 h (`availableTime`). Para que no venza se manda `v5/heartbeat` mientras
+haya uso; si aun así vence, se vuelve a entrar con la huella guardada del MISMO
+aparato, que conserva la cuenta. Sin semilla no se crea nada, y una cuenta muerta
+(`portal200001`) o un bloqueo regional se propagan tal cual. El portal admite una
+sola sesión por aparato: no copiar la semilla a otro equipo, se cerrarían entre sí.
+Para conseguir una la primera vez:
 
     python -m streams.portal activate     # escribe la semilla en data/
     python -m streams.portal status       # hosts vivos y si hay semilla
@@ -71,10 +74,14 @@ CONTENT_TYPE = "application/json;charset=utf-8"
 SESSION_DEAD = frozenset(
     {"aaa100027", "aaa100028", "aaa100080", "aaa100082", "aaa100083", "portal200001"}
 )
+# Los `aaa…` son sesión vencida o cerrada desde otro sitio: se arreglan volviendo a entrar.
+SESSION_EXPIRED = frozenset(code for code in SESSION_DEAD if code.startswith("aaa"))
 GEO_BLOCKED = "portal100024"
 _TIMEOUT = 20.0
 _HOST_COOLDOWN = 300.0
 _SESSION_TTL = 1800.0
+_BEAT_EVERY = 600.0
+_LOGIN_RETRY = 300.0
 
 DEVICE_FIXED: Dict[str, Any] = {
     "loginType": "2",
@@ -107,7 +114,11 @@ FINGERPRINT_FIXED: Dict[str, str] = {
 }
 
 _lock = threading.Lock()
-_state: Dict[str, Any] = {"host": "", "dead": {}, "session": None, "session_at": 0.0, "seed_file": None}
+_login_lock = threading.Lock()
+_state: Dict[str, Any] = {
+    "host": "", "dead": {}, "session": None, "session_at": 0.0, "seed_file": None,
+    "login_at": None, "beat_at": None,
+}
 
 
 class PortalError(RuntimeError):
@@ -157,7 +168,7 @@ def seed_path() -> Path:
     return Path(__file__).resolve().parent.parent / "data" / "xuper_seeds.json"
 
 
-def load_seed() -> Optional[Dict[str, str]]:
+def load_seed() -> Optional[Dict[str, Any]]:
     """Lee la semilla configurada. Solo se usa la primera: no hay rotación."""
     path = seed_path()
     try:
@@ -177,6 +188,7 @@ def load_seed() -> Optional[Dict[str, str]]:
         "sn": str(raw.get("sn") or "").strip(),
         "userToken": str(raw.get("userToken") or raw.get("token") or "").strip(),
         "userId": str(raw.get("userId") or "").strip(),
+        "device": raw["device"] if isinstance(raw.get("device"), dict) else {},
     }
     return seed if seed["userToken"] else None
 
@@ -188,17 +200,21 @@ def save_seed(seed: Dict[str, Any]) -> Path:
         "sn": str(seed.get("sn") or ""),
         "userId": str(seed.get("userId") or ""),
         "userToken": str(seed.get("userToken") or ""),
+        "device": dict(seed.get("device") or {}),
         "at": int(seed.get("at") or time.time()),
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    # Se escribe aparte y se cambia de golpe: el servidor puede estar leyéndola.
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     try:  # permisos de secreto donde el sistema lo permita
-        os.chmod(path, 0o600)
+        os.chmod(temp, 0o600)
     except OSError:
         pass
+    os.replace(temp, path)
     return path
 
 
-def current_session(*, refresh: bool = False) -> Dict[str, str]:
+def current_session(*, refresh: bool = False) -> Dict[str, Any]:
     """Semilla activa en memoria (TTL corto). Sin semilla → `xuper_needs_seed`."""
     with _lock:
         cached = _state.get("session")
@@ -265,7 +281,7 @@ def _headers() -> Dict[str, str]:
     }
 
 
-def _device(session: Optional[Dict[str, str]]) -> Dict[str, Any]:
+def _device(session: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     device = dict(DEVICE_FIXED)
     device["apkVersion"] = APK_VERSION
     device["sysVersion"] = SPKG_VER
@@ -283,7 +299,77 @@ def call(
     method: str,
     bean: Optional[Dict[str, Any]] = None,
     *,
-    session: Optional[Dict[str, str]] = None,
+    session: Optional[Dict[str, Any]] = None,
+    base_fields: bool = True,
+    timeout: float = _TIMEOUT,
+) -> Any:
+    """Llama al portal. Con la semilla guardada, además, cuida que la sesión siga viva."""
+    if session is not None or not base_fields:
+        return _send(method, bean, session=session, base_fields=base_fields, timeout=timeout)
+    active = current_session()
+    try:
+        data = _send(method, bean, session=active, timeout=timeout)
+    except PortalError as exc:
+        if exc.code not in SESSION_EXPIRED:
+            raise
+        active = _login_again(active, exc)
+        data = _send(method, bean, session=active, timeout=timeout)
+    _keep_alive(active)
+    return data
+
+
+def _login_again(expired: Dict[str, Any], cause: PortalError) -> Dict[str, Any]:
+    """Vuelve a entrar con el mismo aparato y guarda la sesión nueva."""
+    with _login_lock:
+        seed = current_session(refresh=True)
+        if seed["userToken"] != expired["userToken"]:
+            return seed  # otro hilo ya entró mientras esperábamos
+        last = _state.get("login_at")
+        if last is not None and time.monotonic() - last < _LOGIN_RETRY:
+            raise cause
+        _state["login_at"] = time.monotonic()
+        try:
+            fresh = activate(device=seed.get("device"))
+        except PortalError as exc:
+            print(f"[XUPER] sesión vencida ({cause.code}); no se pudo volver a entrar: {exc}", flush=True)
+            raise
+        save_seed(fresh)
+        same = "misma cuenta" if fresh["userId"] == seed["userId"] else "cuenta nueva"
+        print(f"[XUPER] sesión vencida ({cause.code}); se volvió a entrar, {same}", flush=True)
+        _state["beat_at"] = time.monotonic()
+        return current_session(refresh=True)
+
+
+def _keep_alive(session: Dict[str, Any]) -> None:
+    """Late en segundo plano, como la app, para que la sesión no llegue a vencer."""
+    now = time.monotonic()
+    with _lock:
+        last = _state.get("beat_at")
+        if last is not None and now - last < _BEAT_EVERY:
+            return
+        _state["beat_at"] = now
+    threading.Thread(target=_beat, args=(session,), daemon=True).start()
+
+
+def _beat(session: Dict[str, Any]) -> None:
+    try:
+        data = _send("v5/heartbeat", {}, session=session)
+        token = str((data or {}).get("userToken") or "").strip()
+        if not token or token == session["userToken"]:
+            return
+        with _login_lock:
+            seed = current_session(refresh=True)
+            if seed["userToken"] == session["userToken"]:
+                save_seed({**seed, "userToken": token})
+    except Exception as exc:  # noqa: BLE001 - si venció, la próxima llamada vuelve a entrar
+        print(f"[XUPER] latido: {type(exc).__name__} {getattr(exc, 'code', '')}", flush=True)
+
+
+def _send(
+    method: str,
+    bean: Optional[Dict[str, Any]] = None,
+    *,
+    session: Optional[Dict[str, Any]] = None,
     base_fields: bool = True,
     timeout: float = _TIMEOUT,
 ) -> Any:
@@ -338,19 +424,17 @@ def call(
     raise PortalError(f"{method}: el portal no respondió ({reason})") from last
 
 
-def activate(*, timeout: float = _TIMEOUT) -> Dict[str, Any]:
-    """Activa un dispositivo nuevo y devuelve su semilla. Solo bajo pedido."""
-    fingerprint: Dict[str, str] = dict(FINGERPRINT_FIXED)
-    fingerprint.update(
-        {
-            "androidId": _random_hex(8),
-            "cpuId": _random_hex(8),
-            "serialNumber": _random_hex(8),
-            "etheMac": _random_mac(),
-            "gatewayMac": _random_mac(),
-            "wifiMac": _random_mac(),
-        }
-    )
+def activate(*, device: Optional[Dict[str, str]] = None, timeout: float = _TIMEOUT) -> Dict[str, Any]:
+    """Entra con `device` (misma cuenta) o, si no hay, con un aparato nuevo. Devuelve la semilla."""
+    device = dict(device or {}) or {
+        "androidId": _random_hex(8),
+        "cpuId": _random_hex(8),
+        "serialNumber": _random_hex(8),
+        "etheMac": _random_mac(),
+        "gatewayMac": _random_mac(),
+        "wifiMac": _random_mac(),
+    }
+    fingerprint: Dict[str, str] = {**FINGERPRINT_FIXED, **device}
     token_data = call("v3/snToken", fingerprint, base_fields=False, timeout=timeout) or {}
     sn_token = str(token_data.get("snToken") or "").strip()
     if not sn_token:
@@ -382,7 +466,7 @@ def activate(*, timeout: float = _TIMEOUT) -> Dict[str, Any]:
     user_token = str(active.get("userToken") or "").strip()
     if not user_token:
         raise PortalError("v8/active no activó el dispositivo")
-    return {"sn": sn, "userId": user_id, "userToken": user_token, "at": int(time.time())}
+    return {"sn": sn, "userId": user_id, "userToken": user_token, "device": device, "at": int(time.time())}
 
 
 def _random_hex(size: int) -> str:
@@ -399,7 +483,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     command = (args[0] if args else "status").strip().lower()
     if command == "activate":
         try:
-            seed = activate()
+            seed = activate(device=(load_seed() or {}).get("device"))
         except PortalError as exc:
             print(f"ERROR {exc}")
             return 1

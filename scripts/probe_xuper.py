@@ -61,7 +61,7 @@ def main():
 
     if args.activate:
         try:
-            seed = portal.activate()
+            seed = portal.activate(device=(portal.load_seed() or {}).get("device"))
         except portal.PortalError as exc:
             print(f"RESULT activate {json.dumps({'ok': False, 'error': str(exc)})}")
             return 1
