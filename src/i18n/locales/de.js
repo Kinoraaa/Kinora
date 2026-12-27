@@ -199,7 +199,7 @@ export default {
       confirm: 'Dieses Konto verknüpfen',
       complete: 'Konto verknüpft. Du kannst zur Kinora-App zurückkehren.',
       expired: 'Dieser Link ist nicht mehr verfügbar. Starte erneut in der App.',
-      invalid: 'Der Code stimmt nicht. Prüfe die Ziffern, die in der App angezeigt werden.',
+      invalid: 'Der Code stimmt nicht. Prüfe die Ziffern, die in der App angezeigt werden. Falls du das Fenster auf dem Fernseher geschlossen hast, scanne den neuen QR-Code.',
       signInAgain: 'Deine Sitzung ist abgelaufen. Melde dich erneut bei Kinora an.',
       unavailable: 'Wir konnten dein Konto nicht verknüpfen. Bitte versuche es erneut.'
     },

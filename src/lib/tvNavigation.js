@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { inTvApp } from './tvDevice';
 
 const FOCUSABLE = 'button, a[href], input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]';
 const UNAVAILABLE = '[hidden], [inert], [aria-hidden="true"], fieldset:disabled';
@@ -66,7 +67,7 @@ function onWake(event) {
 }
 
 function quiet(node) {
-  if (!window.kinoraTv || !node.matches('input, textarea') || !node.matches(EDITORS) || node.readOnly) return;
+  if (!inTvApp() || !node.matches('input, textarea') || !node.matches(EDITORS) || node.readOnly) return;
   node.setAttribute('readonly', '');
   node.setAttribute(QUIET, '');
   WAKERS.forEach(type => node.addEventListener(type, onWake));
@@ -126,6 +127,13 @@ function nextTarget(scope, current, [dx, dy]) {
   return best;
 }
 
+// Un control deslizante usa izquierda y derecha para su valor; en el tope, la flecha sigue de largo.
+function rangeTakes(node, dx) {
+  if (!dx || !node.matches('input[type=range]')) return false;
+  const value = Number(node.value);
+  return dx > 0 ? value < Number(node.max || 100) : value > Number(node.min || 0);
+}
+
 function activeModal() {
   return Array.from(document.querySelectorAll('[aria-modal="true"]')).reverse()
     .find(node => node.getClientRects().length && !node.closest(UNAVAILABLE));
@@ -172,8 +180,10 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
     };
   }, [active, currentRoute, ready]);
 
+  // En la app, «Atrás» del control siempre pasa por aquí: sin respuesta de la página, la app se cierra.
+  const backOnly = !active && inTvApp();
   useEffect(() => {
-    if (!active) return undefined;
+    if (!active && !backOnly) return undefined;
     function remember(event) {
       const node = event.target;
       if (!canFocus(node) || node.closest('[aria-modal="true"]')) return;
@@ -194,7 +204,7 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
     }
 
     function firstLook(event) {
-      if (skipKey(event)) return;
+      if (skipKey(event) || (backOnly && !isBackKey(event))) return;
       if (isOkKey(event)) {
         const held = event.repeat || (okHeld && event.timeStamp - okHeld < HELD_GAP);
         okHeld = event.timeStamp;
@@ -226,7 +236,7 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
     }
 
     function onKey(event) {
-      if (skipKey(event)) return;
+      if (skipKey(event) || (backOnly && !isBackKey(event))) return;
       const direction = DIRECTIONS[event.key] || DIRECTIONS[event.keyCode];
       const isBack = isBackKey(event);
       const alternativeOk = event.key === 'OK' || event.key === 'Select' || (event.keyCode === 13 && event.key !== 'Enter');
@@ -281,7 +291,7 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
         if (!event.repeat) current.click();
         return;
       }
-      if (!direction || current.matches('[role="slider"]') || (direction[0] && current.matches('input[type=range]'))) return;
+      if (!direction || current.matches('[role="slider"]') || rangeTakes(current, direction[0])) return;
       const next = nextTarget(scope, current, direction);
       if (!next) return;
       event.preventDefault();
@@ -298,5 +308,5 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
       window.removeEventListener('keyup', release, true);
       window.removeEventListener('keydown', onKey);
     };
-  }, [active]);
+  }, [active, backOnly]);
 }

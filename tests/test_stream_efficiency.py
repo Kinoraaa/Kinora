@@ -169,6 +169,34 @@ class StreamEfficiencyTests(TestCase):
             handler.send_response.assert_called_once_with(404)
             self.assertEqual(json.loads(handler.wfile.getvalue()), {"error": "segment_missing"})
 
+    def _proxied(self, url, kind, status, ctype, body):
+        handler = Mock(headers={}, wfile=io.BytesIO())
+        upstream = Mock(url=url, status_code=status, headers={"Content-Type": ctype})
+        upstream.iter_content.return_value = iter([body] if body else [])
+        with (
+            patch.object(hls_local, "open_media", return_value=((url, "", kind), 200)),
+            patch.object(hls_local, "_host_ok", return_value=(True, "")),
+            patch.object(hls_local, "_session_for") as session,
+            patch("curl_cffi.requests.get", return_value=upstream),  # reintento TLS de los 401/403
+            redirect_stdout(io.StringIO()),
+        ):
+            session.return_value.__enter__.return_value.get.return_value = upstream
+            hls_local.handle_hls(handler, {})
+        return handler.send_response.call_args.args[0], handler.wfile.getvalue()
+
+    def test_an_aes_key_labelled_as_a_playlist_is_delivered(self):
+        key = bytes(range(16))
+        kind = "application/vnd.apple.mpegurl"
+        self.assertEqual(self._proxied("https://cdn.example/a.key", "live", 200, kind, key), (200, key))
+        # Otra cosa que no sea una lista ni una clave sigue sin pasar.
+        for body in (b"", key + b"x", b"<html>no hay</html>"):
+            self.assertEqual(self._proxied("https://cdn.example/a.key", "live", 200, kind, body)[0], 502)
+        self.assertEqual(self._proxied("https://cdn.example/a.key", "live", 403, kind, key)[0], 404)
+
+    def test_a_dead_playlist_is_not_reported_as_a_network_failure(self):
+        for status, expected in ((401, 404), (403, 404), (404, 404), (410, 404), (500, 502), (503, 502)):
+            self.assertEqual(self._proxied("https://cdn.example/x.m3u8", "vod", status, "text/plain", b"no")[0], expected)
+
     def test_progressive_proxy_resumes_only_an_identical_remaining_range(self):
         url = "https://cdn.example/movie.mp4"
 

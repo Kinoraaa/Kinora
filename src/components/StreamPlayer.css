@@ -344,6 +344,17 @@
   display: none;
 }
 
+/* Con el control de la TV, el deslizador en la fila atrapaba el foco: la derecha subía el volumen
+   y nunca llegaba a la pantalla completa. Como en el celular, se abre aparte. */
+[data-tv-mode] .stream-player__vol .stream-player__range,
+[data-tv-mode] .stream-player__vol .stream-player__mute {
+  display: none;
+}
+
+[data-tv-mode] .stream-player__mobile-volume {
+  display: inline-flex;
+}
+
 .stream-player__panel {
   position: absolute;
   inset-inline-end: 0.75rem;

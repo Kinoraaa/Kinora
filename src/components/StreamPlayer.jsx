@@ -61,6 +61,7 @@ const HOLE_STALL_MS = 1_500;
 // reintentando cada pocos segundos en vez de descartar la fuente al instante.
 const NETWORK_WAIT_MS = 60_000;
 const NETWORK_RETRY_MS = 3_000;
+const LIVE_BUSY_TRIES = 10;
 const MAX_VOLUME = 2;
 // Pre-carga hls.js inmediatamente al importar el módulo (sin esperar al click de play)
 let hlsPromise = null;
@@ -936,7 +937,11 @@ export default function StreamPlayer({
               });
               startupRef.current = startup;
             }
-            hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            const deadLevels = new Set();
+            let levelCount = 1;
+            let busyTries = 0;
+            hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+              levelCount = data.levels.length;
               if (!canContinue()) return;
               setReady(true);
               setBuffering(false);
@@ -992,6 +997,29 @@ export default function StreamPlayer({
                 pendingSkip = Math.max(pendingSkip ?? 0, data.frag.start + data.frag.duration + 0.05);
                 clearDeadline();
                 return;
+              }
+              if (live && !startedSource && missingCode === 429 && busyTries < LIVE_BUSY_TRIES) {
+                // Cupo lleno por cambiar rápido de canal: se libera en segundos. El canal está
+                // bien, así que se espera en vez de darlo por caído y avisar de un fallo.
+                if (retryTimer !== undefined) return;
+                busyTries += 1;
+                clearDeadline();
+                setBuffering(true);
+                retryTimer = window.setTimeout(() => {
+                  retryTimer = undefined;
+                  if (canContinue() && hlsRef.current === hls) hls.loadSource(cleanSrc);
+                }, NETWORK_RETRY_MS);
+                return;
+              }
+              if (live && !startedSource && data.details === Hls.ErrorDetails.LEVEL_LOAD_ERROR
+                  && (missingCode === 404 || missingCode === 410)) {
+                // Canal caído: si ninguna calidad existe no hay nada que esperar. Antes tardaba
+                // medio minuto en decirlo y la gente se iba sin que el canal se ocultara.
+                deadLevels.add(data.context?.url || data.url);
+                if (deadLevels.size >= levelCount) {
+                  failSource();
+                  return;
+                }
               }
               if (!data.fatal) {
                 if (data.details === 'bufferStalledError') {

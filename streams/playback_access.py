@@ -34,6 +34,8 @@ LIVE_LINK_SECONDS = 120
 MAX_SOURCES = 16
 _MAX_GRANTS = 8192
 _ACTIVE_DEVICE_SECONDS = 90
+# Un canal en vivo abierto pide datos cada pocos segundos: si calla este tiempo, ya se cerró.
+_ACTIVE_LIVE_SECONDS = 20
 _LIMITS = {"manifest": (8, 30), "segment": (96, 360), "download": (4, 12)}
 _CHALLENGE_SECONDS = 60
 _COOKIE_SECONDS = 90 * 86400
@@ -155,8 +157,22 @@ def has_document_visit(headers, *, ip, origin):
     return hmac.compare_digest(signature, expected)
 
 
+_CHROME_79 = re.compile(r"\bChrome/79\.")
+
+
+def _fetch_dest(headers, expected):
+    """¿Sec-Fetch-Dest es uno de los esperados?
+
+    Chrome 79 (televisores LG de 2021) manda las demás Sec-Fetch-*, pero esta nació en la 80:
+    solo a esa versión se le acepta que falte. No abre nada nuevo a un imitador, que igual puede
+    escribir la cabecera completa.
+    """
+    dest = headers.get("Sec-Fetch-Dest")
+    return dest in expected or (dest is None and bool(_CHROME_79.search(headers.get("User-Agent") or "")))
+
+
 def document_visit_cookie(headers, *, ip, origin):
-    if not origin or headers.get("Sec-Fetch-Mode") != "navigate" or headers.get("Sec-Fetch-Dest") != "document":
+    if not origin or headers.get("Sec-Fetch-Mode") != "navigate" or not _fetch_dest(headers, ("document",)):
         return None
     if has_document_visit(headers, ip=ip, origin=origin):
         return None
@@ -205,9 +221,9 @@ def browser_request(headers, origin, *, native=False, local=False):
         return False
     site, mode, dest = (headers.get(f"Sec-Fetch-{key}") for key in ("Site", "Mode", "Dest"))
     if site == "same-origin":
-        if dest == "empty" and mode in ("cors", "same-origin"):
+        if _fetch_dest(headers, ("empty",)) and mode in ("cors", "same-origin"):
             return True
-        return native and dest in ("video", "audio") and mode in ("cors", "no-cors", "same-origin")
+        return native and _fetch_dest(headers, ("video", "audio")) and mode in ("cors", "no-cors", "same-origin")
     return (native and site is mode is dest is None
             and os.environ.get("KINORA_MEDIA_ALLOW_HEADERLESS") == "1")
 
@@ -358,7 +374,9 @@ def _network_allowed(entry, grant, now):
 
     Solo se cuenta al activar un permiso nuevo: lo que ya se está viendo no se
     corta. Una casa con varias pantallas cabe de sobra; un abuso que abre muchos
-    streams desde una IP ya no consume el ancho de banda de la VM.
+    streams desde una IP ya no consume el ancho de banda de la VM. Los canales en
+    vivo dejan de contar enseguida: al hacer zapping, los ya cerrados llenaban el
+    cupo y el siguiente canal no abría.
     """
     limit = _max_proxied_per_network()
     if entry.active or not limit or not entry.network:
@@ -366,7 +384,8 @@ def _network_allowed(entry, grant, now):
     playing = sum(
         1 for token, other in _grants.items()
         if token != grant and other.network == entry.network and other.active
-        and other.until > now and other.last_seen > now - _ACTIVE_DEVICE_SECONDS
+        and other.until > now
+        and other.last_seen > now - (_ACTIVE_LIVE_SECONDS if other.kind == "live" else _ACTIVE_DEVICE_SECONDS)
     )
     if playing < limit:
         return True

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { hasTvModel, isTvDevice } from './tvDevice';
+import { hasTvModel, isTvAppOnTv, isTvDevice } from './tvDevice';
 
 const STORAGE_KEY = 'kinora:tv-mode';
 const LITE_KEY = 'kinora:lite-mode';
@@ -11,7 +11,7 @@ const REMOTE_CODES = new Set([13, 37, 38, 39, 40]);
 // sin movimiento cuando la página se desplaza bajo un cursor quieto.
 const POINTER_TRAVEL = 6;
 
-const TvModeContext = createContext({ active: false, lite: false, optimized: false, toggle: () => {}, setOptimized: () => {} });
+const TvModeContext = createContext({ active: false, lite: false, optimized: false, fixed: false, toggle: () => {}, setOptimized: () => {} });
 
 function readFlag(key) {
   try {
@@ -39,7 +39,9 @@ function markTv(active) {
 }
 
 function initialMode() {
-  const active = readFlag(STORAGE_KEY) ?? isTvDevice();
+  // En la app instalada en un televisor no se puede apagar: sin él, «Atrás» cerraba la app, las
+  // flechas no llegaban a los botones y la página cargaba con todos los efectos.
+  const active = isTvAppOnTv() || (readFlag(STORAGE_KEY) ?? isTvDevice());
   markTv(active);
   return active;
 }
@@ -54,6 +56,7 @@ function initialMode() {
 export function TvModeProvider({ children }) {
   const [active, setActive] = useState(initialMode);
   const [optimized, setOptimizedState] = useState(() => readFlag(LITE_KEY) === true);
+  const [fixed] = useState(() => isTvAppOnTv());
   const lite = active || optimized;
 
   useEffect(() => {
@@ -118,7 +121,9 @@ export function TvModeProvider({ children }) {
     active,
     lite,
     optimized,
+    fixed,
     toggle() {
+      if (fixed) return;
       writeFlag(STORAGE_KEY, !active);
       markTv(!active);
       setActive(!active);
@@ -127,7 +132,7 @@ export function TvModeProvider({ children }) {
       writeFlag(LITE_KEY, on);
       setOptimizedState(Boolean(on));
     }
-  }), [active, lite, optimized]);
+  }), [active, lite, optimized, fixed]);
   return <TvModeContext.Provider value={value}>{children}</TvModeContext.Provider>;
 }
 

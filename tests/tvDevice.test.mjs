@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasTvModel, isTvDevice, maybeTvDevice } from '../src/lib/tvDevice.js';
+import { hasTvModel, inTvApp, isTvAppOnTv, isTvDevice, maybeTvDevice } from '../src/lib/tvDevice.js';
 
 const HIDDEN = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36';
 const PHONE = HIDDEN.replace('Safari', 'Mobile Safari');
@@ -32,4 +32,19 @@ test('el modelo real que da el navegador delata a la TV', async () => {
   assert.equal(await ask('SM-X200'), false);
   assert.equal(await ask('Smart TV', PC), false);
   assert.equal(await hasTvModel({ userAgent: HIDDEN }), false);
+});
+
+test('en la app el modo TV es fijo en un televisor, pero no en un celular', () => {
+  const app = (model, extra = {}) => ({
+    userAgent: `Mozilla/5.0 (Linux; Android 11; ${model} Build/X; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/90.0.4430.91 Safari/537.36 KinoraTV/1.0.0 (Android TV)`,
+    maxTouchPoints: 5, ...extra,
+  });
+  assert.equal(isTvAppOnTv(app('Smart TV'), undefined), true);
+  assert.equal(isTvAppOnTv(app('T95ZPLUS'), screen(960, 540)), true);
+  assert.equal(isTvAppOnTv(app('T95ZPLUS', { maxTouchPoints: 0 }), undefined), true);
+  assert.equal(isTvAppOnTv(app('SM-A546B'), screen(915, 412, 90)), false);
+  assert.equal(isTvAppOnTv({ userAgent: HIDDEN, maxTouchPoints: 0 }, screen(960, 540)), false);
+  // Con la app sí se nota quién es, aunque el puente con la página no haya cargado.
+  assert.equal(inTvApp(app('SM-A546B')), true);
+  assert.equal(inTvApp({ userAgent: HIDDEN }), false);
 });

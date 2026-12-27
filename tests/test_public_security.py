@@ -529,6 +529,26 @@ class PublicSecurityTests(TestCase):
             with patch.object(playback_access.time, "time", return_value=playback_access.time.time() + 86401):
                 self.assertFalse(playback_access.has_document_visit(headers, ip=ip, origin=server.SITE_URL))
 
+    def test_only_chrome_79_may_omit_sec_fetch_dest(self):
+        ip, site = "192.0.2.8", server.SITE_URL
+        lg = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/79.0.3945.79 Safari/537.36"
+        modern = lg.replace("Chrome/79.0.3945.79", "Chrome/159.0.0.0")
+        page = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Site": "none"}
+        api = {"Sec-Fetch-Mode": "cors", "Sec-Fetch-Site": "same-origin", "Referer": site + "/tv"}
+        cookie = playback_access.document_visit_cookie({**page, "User-Agent": lg}, ip=ip, origin=site)
+        self.assertTrue(playback_access.has_document_visit(
+            {"Cookie": cookie.split(";", 1)[0]}, ip=ip, origin=site))
+        self.assertTrue(playback_access.browser_request({**api, "User-Agent": lg}, site))
+        for ua in (modern, lg.replace("Chrome/79.", "Chrome/790."), "curl/8.0", ""):
+            self.assertIsNone(playback_access.document_visit_cookie({**page, "User-Agent": ua}, ip=ip, origin=site))
+            self.assertFalse(playback_access.browser_request({**api, "User-Agent": ua}, site))
+        # A Chrome 79 se le perdona la ausencia, no un valor equivocado ni que falten las demás.
+        for extra in ({"Sec-Fetch-Dest": "iframe"}, {"Sec-Fetch-Mode": "cors"}, {"Sec-Fetch-Mode": None}):
+            self.assertIsNone(playback_access.document_visit_cookie(
+                {**page, "User-Agent": lg, **extra}, ip=ip, origin=site))
+        for extra in ({"Sec-Fetch-Site": "cross-site"}, {"Sec-Fetch-Site": None}, {"Referer": "https://otro.example/"}):
+            self.assertFalse(playback_access.browser_request({**api, "User-Agent": lg, **extra}, site))
+
     def test_media_bootstrap_preserves_guest_navigation_and_authenticated_users(self):
         handler = self.static_handler("/api/session/bootstrap")
         handler.client_address = ("192.0.2.8", 5300)

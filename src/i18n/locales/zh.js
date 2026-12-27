@@ -199,7 +199,7 @@ export default {
       confirm: '关联此账户',
       complete: '账户已关联，你可以返回 Kinora 应用了。',
       expired: '此链接已失效，请在应用中重新开始。',
-      invalid: '代码不匹配，请核对应用中显示的数字。',
+      invalid: '代码不匹配，请核对应用中显示的数字。如果您关闭了电视上的窗口，请扫描新的二维码。',
       signInAgain: '会话已过期，请重新登录 Kinora。',
       unavailable: '无法关联你的账户，请重试。'
     },

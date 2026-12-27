@@ -199,7 +199,7 @@ export default {
       confirm: 'Liên kết tài khoản này',
       complete: 'Đã liên kết tài khoản. Bạn có thể quay lại ứng dụng Kinora.',
       expired: 'Liên kết này không còn khả dụng. Hãy bắt đầu lại từ ứng dụng.',
-      invalid: 'Mã không khớp. Hãy kiểm tra các chữ số hiển thị trong ứng dụng.',
+      invalid: 'Mã không khớp. Hãy kiểm tra các chữ số hiển thị trong ứng dụng. Nếu bạn đã đóng cửa sổ trên TV, hãy quét mã QR mới.',
       signInAgain: 'Phiên của bạn đã hết hạn. Hãy đăng nhập lại vào Kinora.',
       unavailable: 'Không thể liên kết tài khoản của bạn. Vui lòng thử lại.'
     },

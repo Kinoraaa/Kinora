@@ -199,7 +199,7 @@ export default {
       confirm: 'Bu hesabı bağla',
       complete: 'Hesap bağlandı. Kinora uygulamasına dönebilirsin.',
       expired: 'Bu bağlantı artık geçerli değil. Uygulamadan yeniden başla.',
-      invalid: 'Kod eşleşmiyor. Uygulamada görünen haneleri kontrol et.',
+      invalid: 'Kod eşleşmiyor. Uygulamada görünen haneleri kontrol et. Televizyondaki pencereyi kapattıysan yeni QR kodunu tara.',
       signInAgain: 'Oturumun sona erdi. Kinora’ya yeniden giriş yap.',
       unavailable: 'Hesabını bağlayamadık. Lütfen tekrar dene.'
     },

@@ -199,7 +199,7 @@ export default {
       confirm: 'Vincular esta conta',
       complete: 'Conta vinculada. Você já pode voltar ao app do Kinora.',
       expired: 'Este vínculo não está mais disponível. Comece de novo pelo app.',
-      invalid: 'O código não corresponde. Confira os dígitos mostrados no app.',
+      invalid: 'O código não corresponde. Confira os dígitos mostrados no app. Se você fechou o aviso na TV, escaneie o novo código QR.',
       signInAgain: 'Sua sessão expirou. Entre na Kinora novamente.',
       unavailable: 'Não foi possível vincular sua conta. Tente novamente.'
     },

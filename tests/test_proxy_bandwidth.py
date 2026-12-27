@@ -83,6 +83,15 @@ class ProxiedStreamLimitTests(unittest.TestCase):
                 patch.dict("os.environ", {"KINORA_MAX_PROXIED_PER_NETWORK": "1"}):
             self.assertTrue(playback_access._network_allowed(self.entry(now=now), "new", now))
 
+    def test_closed_live_channels_free_their_slot_sooner(self):
+        now = time.monotonic()
+        for kind, idle, allowed in (("live", 30, True), ("live", 10, False), ("vod", 30, False)):
+            other = self.entry(active=True, now=now - idle)
+            other.kind, other.until = kind, now + 60
+            with patch.object(playback_access, "_grants", {"old": other}), \
+                    patch.dict("os.environ", {"KINORA_MAX_PROXIED_PER_NETWORK": "1"}):
+                self.assertEqual(playback_access._network_allowed(self.entry(now=now), "new", now), allowed)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,7 @@ import { captureKeyFromHash } from './lib/e2ee';
 import { loadAuthConfig } from './lib/authConfig';
 import { installDevtoolsGuard } from './lib/devtoolsGuard';
 import { installVisitGuard } from './lib/visitGuard';
+import { installTvSignIn } from './lib/tvSignIn';
 
 // El celular como control de una TV: página aparte, sin cargar el resto de la web.
 const RemoteControl = lazy(() => import('./components/RemoteControl'));
@@ -31,6 +32,7 @@ Promise.all([window.kinoraOriginReady ?? true, i18nReady]).then(([allowed]) => {
   captureKeyFromHash();
   installDevtoolsGuard();
   installVisitGuard();
+  installTvSignIn();
 
   loadAuthConfig();
 

@@ -54,7 +54,8 @@ import java.util.Set;
 /** La web de Kinora a pantalla completa, con el control remoto y el motor local de este televisor. */
 public final class MainActivity extends Activity {
     private static final String HOME = BuildConfig.HOME;
-    private static final long EXIT_WAIT = 2500, UPDATE_WAIT = 45000;
+    private static final long EXIT_WAIT = 2500, UPDATE_WAIT = 45000, CRASH_WINDOW = 20000;
+    private static final int MAX_CRASHES = 5;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private FrameLayout root;
@@ -65,7 +66,8 @@ public final class MainActivity extends Activity {
     private Updater updater;
     private Providers providers;
     private boolean failed, loaded;
-    private long lastBack;
+    private long lastBack, lastCrash;
+    private int crashes;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -221,7 +223,17 @@ public final class MainActivity extends Activity {
             root.removeView(view);
             view.destroy();
             web = null;
-            main.postDelayed(() -> { if (!isDestroyed() && web == null) openWeb(); }, 500);
+            // Un televisor llegó a repetirlo más de cien veces: si no se sostiene abierta, se avisa.
+            crashes = SystemClock.elapsedRealtime() - lastCrash < CRASH_WINDOW ? crashes + 1 : 1;
+            lastCrash = SystemClock.elapsedRealtime();
+            Runnable again = () -> { if (!isDestroyed() && web == null) openWeb(); };
+            if (crashes < MAX_CRASHES) main.postDelayed(again, 500);
+            else showFailure(getString(R.string.se_cierra), getString(R.string.reintentar), () -> {
+                crashes = 0;
+                root.removeView(failure);
+                failure = null;
+                again.run();
+            });
             return true;
         }
     }

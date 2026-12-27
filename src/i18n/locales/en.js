@@ -132,7 +132,7 @@ export default {
       confirm: 'Link this account',
       complete: 'Account linked. You can return to the Kinora app.',
       expired: 'This link is no longer available. Start again from the app.',
-      invalid: 'The code does not match. Check the digits shown in the app.',
+      invalid: 'The code does not match. Check the digits shown in the app. If you closed the window on the TV, scan the new QR code.',
       signInAgain: 'Your session expired. Sign in to Kinora again.',
       unavailable: 'We could not link your account. Please try again.'
     },

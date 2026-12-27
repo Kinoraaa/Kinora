@@ -3,6 +3,7 @@
     <string name="app">Kinora</string>
     <string name="salir">Pulsa «Atrás» otra vez para salir</string>
     <string name="sin_conexion">No pudimos abrir Kinora.\nRevisa la conexión del televisor.</string>
+    <string name="se_cierra">Kinora se está cerrando en este televisor.\nReinícialo y actualiza «Android System WebView» desde la tienda.</string>
     <string name="reintentar">Reintentar</string>
     <string name="sin_navegador">A este televisor le falta «Android System WebView». Instálalo o actualízalo desde la tienda y vuelve a abrir Kinora.</string>
     <string name="cerrar">Cerrar</string>

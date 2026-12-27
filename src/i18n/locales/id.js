@@ -199,7 +199,7 @@ export default {
       confirm: 'Tautkan akun ini',
       complete: 'Akun tertaut. Kamu bisa kembali ke aplikasi Kinora.',
       expired: 'Tautan ini sudah tidak tersedia. Mulai lagi dari aplikasi.',
-      invalid: 'Kode tidak cocok. Periksa angka yang muncul di aplikasi.',
+      invalid: 'Kode tidak cocok. Periksa angka yang muncul di aplikasi. Jika kamu menutup jendela di TV, pindai kode QR yang baru.',
       signInAgain: 'Sesimu berakhir. Masuk lagi ke Kinora.',
       unavailable: 'Kami tidak dapat menautkan akunmu. Silakan coba lagi.'
     },

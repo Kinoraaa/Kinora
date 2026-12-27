@@ -1103,6 +1103,21 @@ def _continuous_mp4(handler, upstream, final, chunks, bounds, reopen_range, gran
     raise OSError("mp4_range_incomplete")
 
 
+_DEAD_LINK = (401, 403, 404, 410)
+
+
+def _send_key(handler, key: bytes) -> None:
+    handler.send_response(200)
+    handler.send_header("Content-Type", "application/octet-stream")
+    handler.send_header("Content-Length", str(len(key)))
+    handler.send_header("Cache-Control", "private, no-store")
+    handler.end_headers()
+    try:
+        handler.wfile.write(key)
+    except (BrokenPipeError, ConnectionResetError):
+        pass
+
+
 def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_headers, _ttfb, *,
               reopen_range=None, allow_http=False):
     final = getattr(upstream, "url", None) or url
@@ -1182,10 +1197,18 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
                 pass
             return
 
+        if status == 200 and len(body) == 16:
+            # Pluto etiqueta como lista de video la clave AES-128 del canal, que son 16 bytes
+            # justos: al rechazarla, esos canales no abrían nunca.
+            return _send_key(handler, body)
         print(
             f"[hls-proxy] not_playlist status={status} bytes={len(body)}",
             flush=True,
         )
+        if status in _DEAD_LINK:
+            # Enlace vencido o canal caído. Como 502 el reproductor lo tomaba por una caída de
+            # red y esperaba un minuto; con 404 pide otro enlace o pasa a la siguiente fuente.
+            return _json_err(handler, 404, "playlist_missing", origin=host)
         return _json_err(handler, 502, "not_a_playlist", origin=host)
 
     # Segmento / MP4 — passthrough con el mismo status (200 o 206)
@@ -1194,6 +1217,8 @@ def _send_hls(handler, upstream, url, ref_final, host, grant, catalog, media_hea
         # el reproductor lo tomaba por una caída de red y se quedaba un minuto
         # reintentándolo; con 404 sabe que debe saltarlo.
         return _json_err(handler, 404, "segment_missing")
+    if catalog and status in _DEAD_LINK:
+        return _json_err(handler, 404, "segment_missing", origin=host)  # el permiso del canal venció
     if status not in (200, 206):
         return _json_err(handler, 502, f"upstream_status:{status}", origin=host)
     if ctype.startswith(("text/html", "application/json", "application/xhtml+xml")):
@@ -1267,7 +1292,7 @@ _json_err_counts: dict = {}
 def _json_err(handler: Any, status: int, error: str, *, origin: str = "") -> None:
     import json
 
-    if status >= 500 or error == "segment_missing":
+    if status >= 500 or error in ("segment_missing", "playlist_missing"):
         # Por alojamiento: así el registro dice quién falla, no solo que algo falla.
         key = (status, error[:120], origin)
         if len(_json_err_counts) > 2000:

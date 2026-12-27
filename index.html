@@ -46,6 +46,42 @@
         return false;
       })();
     </script>
+    <script>
+      /* Sintaxis de 2015 a propósito: tiene que correr en navegadores que no pueden con el resto. */
+      (function () {
+        var ua = navigator.userAgent;
+        var app = / KinoraTV\//.test(ua);
+        var chrome = /Chrome\/(\d+)/.exec(ua);
+        /* La app de TV hace esto mismo, pero solo donde el navegador del televisor la deja. */
+        if (app) document.querySelector('meta[name="viewport"]').content = 'width=1280';
+        if (!chrome || Number(chrome[1]) >= 79) return;
+        var spanish = /^es/i.test(navigator.language || 'es');
+        document.addEventListener('DOMContentLoaded', function () {
+          var box = document.createElement('div');
+          box.setAttribute('role', 'alert');
+          box.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;display:flex;flex-direction:column;'
+            + 'align-items:center;justify-content:center;padding:6%;background:#0a1628;color:#fff;'
+            + 'font:22px/1.5 sans-serif;text-align:center';
+          var title = document.createElement('strong');
+          title.style.cssText = 'font-size:32px;margin-bottom:20px';
+          title.textContent = spanish ? 'Este equipo necesita una actualización' : 'This device needs an update';
+          var text = document.createElement('span');
+          text.style.maxWidth = '900px';
+          text.textContent = app
+            ? (spanish
+              ? 'Kinora no puede abrirse con el «Android System WebView» de este televisor (versión ' + chrome[1]
+                + '). Actualízalo desde la Play Store del televisor y vuelve a abrir Kinora.'
+              : 'Kinora cannot run on this TV’s “Android System WebView” (version ' + chrome[1]
+                + '). Update it from the TV’s Play Store and open Kinora again.')
+            : (spanish
+              ? 'Kinora no puede abrirse con este navegador (versión ' + chrome[1] + '). Actualízalo y vuelve a entrar.'
+              : 'Kinora cannot run on this browser (version ' + chrome[1] + '). Update it and come back.');
+          box.appendChild(title);
+          box.appendChild(text);
+          document.body.appendChild(box);
+        });
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/assets/kinora-logo.svg" />
     <link rel="apple-touch-icon" href="/assets/kinora-logo.svg" />
 

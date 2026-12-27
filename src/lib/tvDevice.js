@@ -24,6 +24,16 @@ export function isTvDevice({ userAgent = '', maxTouchPoints } = window.navigator
   return isAndroidNonPhone(userAgent) && isTvScreen(screen);
 }
 
+/** La app de Kinora para Android TV: lo dice su User-Agent, aunque el puente con la página no cargue. */
+export const inTvApp = ({ userAgent = '' } = globalThis.navigator || {}) => / KinoraTV\//.test(userAgent);
+
+/** La app abierta en un televisor de verdad, y no en un celular o una tableta donde también se instala. */
+export function isTvAppOnTv(browser = window.navigator, screen = globalThis.screen) {
+  if (!inTvApp(browser)) return false;
+  const { userAgent, maxTouchPoints } = browser;
+  return isTvDevice({ userAgent: userAgent.replace(/ KinoraTV\/.*$/, ''), maxTouchPoints }, screen);
+}
+
 /** Equipos que podrían ser una TV: si se atascan en la verificación se les da una salida. */
 export function maybeTvDevice({ userAgent = '', maxTouchPoints } = window.navigator) {
   return isAndroidNonPhone(userAgent) || (/X11; Linux|Android/i.test(userAgent) && !maxTouchPoints);
