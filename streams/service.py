@@ -21,6 +21,7 @@ from urllib.parse import parse_qsl, urlparse
 
 from streams import cancel, host_headers, provider_metrics, tmdb_metadata
 from streams.audio import ORIGINAL, SPANISH, SUBTITLE_LANGS, fallback_for, family, original_language
+from streams.iframes import iframe_fallbacks
 from streams.referers import referer_for
 from streams.signing import proxy_url
 from streams.stream_type import stream_type_for
@@ -89,6 +90,8 @@ _REFERER_REQUIRED = (
     "hqq",
     "mp4upload",
     "vmpx.online",
+    # Pobreflix (watchplay.shop): 403 con cualquier otro Referer.
+    "hclod.qzz.io",
 )
 
 _WORKER_BASE = (os.environ.get("STREAM_WORKER_BASE") or "").rstrip("/")
@@ -535,6 +538,19 @@ def _with_subtitles(raw, lang, original, *, tmdb_id, imdb_id, media, season, epi
     return {"error": "no_stream", "error_class": "no_stream", "tried": raw.get("tried")}
 
 
+def _embed_players(raw, noted, *, seconds):
+    """Hasta tres reproductores embebibles vivos con el audio pedido."""
+    found = [
+        url for url in (raw.get("iframes") or ()) if isinstance(url, str) and url.startswith("https://")
+    ]
+    if len(found) < 3 and noted:
+        try:
+            found += iframe_fallbacks(noted, seconds=seconds)
+        except cancel.ChainCancelled:
+            pass
+    return list(dict.fromkeys(found))[:3]
+
+
 def _stream_items(urls, raw, *, force_proxy):
     streams = []
     seen = set()
@@ -736,11 +752,19 @@ def _resolve_stream(
                 "available_langs": list(AUDIO_LANGS),
                 "provider": raw.get("provider"),
                 "lang_mismatch": raw.get("lang_mismatch", False),
+                # Un proveedor sin doblaje puede traer el original ya subtitulado.
+                "lang_fallback": bool(raw.get("lang_fallback")),
+                "subs_lang": raw.get("subs_lang") or "",
                 "streams": streams,
             })
 
+        # Reproductores embebibles que vaya encontrando la cadena del audio pedido.
+        embeds: List[str] = []
+
         def _run_chain(lang_arg: str, prefer_arg=None, token=None, secondary=False):
             log["chains"].append(lang_arg)
+            if lang_arg == chain_lang:
+                token = cancel.Token(deadline, parent=token or cancel.current(), embeds=embeds)
             try:
                 return cancel.carry(resolve_with_chain, token=token)(
                     lang=lang_arg, content_type=media, content_id=cid, is_anime=is_anime,
@@ -886,9 +910,10 @@ def _resolve_stream(
             "worker_base": _WORKER_BASE or None,
             "cached": False,
             # Último recurso: reproductor del hoster en iframe (streams.iframes).
-            "embeds": [] if streams else [
-                url for url in (raw.get("iframes") or ()) if isinstance(url, str) and url.startswith("https://")
-            ][:3],
+            # Con audio original o del otro español, es la forma de oír el pedido.
+            "embeds": [] if prefetch or (streams and not raw.get("lang_fallback")) else _embed_players(
+                raw, embeds, seconds=3 if streams else 6,
+            ),
         }
 
         if streams:

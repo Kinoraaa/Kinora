@@ -561,9 +561,13 @@
 }
 
 @media (max-width: 980px) {
+  /* En columna y no en rejilla: en una rejilla el video fijo no puede salir de
+     su celda y se iba con el scroll. */
   .tv__inner {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
   }
 
   .tv__main,
@@ -574,6 +578,7 @@
   .tv__side {
     order: 2;
     position: static;
+    align-self: stretch;
     height: auto;
     max-height: none;
     overflow: visible;
@@ -1227,9 +1232,12 @@
   grid-template-columns: minmax(0, min(calc(var(--tv-stage-h) * 16 / 9), 66%)) minmax(260px, 1fr);
   margin-inline: -12px;
   padding: 12px;
-  border-radius: 0 0 22px 22px;
-  background: #03060f;
-  box-shadow: 0 26px 30px -26px rgba(0, 0, 0, 0.9);
+  border-radius: 28px;
+  /* Opaco: los canales pasan por debajo. */
+  background: linear-gradient(180deg, #0a1430 0%, #050a19 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(126, 168, 255, 0.13),
+    0 26px 30px -26px rgba(0, 0, 0, 0.9);
 }
 
 .tv__stage-side {
@@ -1307,18 +1315,26 @@ html[data-tv-mode][data-tv-guide] {
 }
 
 @media (max-width: 820px) {
+  /* Sin caja propia: así el video queda fijo durante toda la guía y no solo
+     mientras se ve la ficha del canal. */
   .tv__stage {
-    position: static;
-    grid-template-columns: minmax(0, 1fr);
+    display: contents;
+  }
+
+  .tv__stage .tv__screen {
+    position: sticky;
+    top: var(--kinora-topbar-height, 64px);
+    z-index: 35;
   }
 
   .tv__stage-side {
     max-height: none;
+    margin-top: -8px;
   }
 
   html[data-tv-guide],
   html[data-tv-mode][data-tv-guide] {
-    scroll-padding-top: 76px;
+    scroll-padding-top: calc(64px + min(42vh, 56vw) + 16px);
   }
 }
 
@@ -1345,4 +1361,81 @@ html[data-tv-mode][data-tv-guide] {
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
+}
+
+/* Carga de canales: huecos con la forma de lo que viene ------------------ */
+
+.tv__sk {
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(100deg, rgba(110, 160, 245, 0.17) 25%, rgba(165, 205, 255, 0.4) 45%, rgba(110, 160, 245, 0.17) 65%);
+  background-size: 220% 100%;
+  animation: tv-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes tv-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.tv__sk--logo {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.tv__sk--line {
+  height: 13px;
+}
+
+.tv__sk--meta {
+  width: 150px;
+  max-width: 100%;
+  height: 11px;
+  margin-top: 9px;
+}
+
+.tv__sk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.tv__sk-chips .tv__sk {
+  height: 40px;
+}
+
+.tv__sk-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid rgba(126, 168, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(126, 168, 255, 0.04);
+}
+
+.tv__sk-list--rows .tv__sk-card {
+  min-height: 42px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+}
+
+.tv__sk-list--rows .tv__sk--logo {
+  width: 24px;
+  height: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv__sk {
+    animation: none;
+  }
 }

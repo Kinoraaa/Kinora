@@ -75,7 +75,7 @@ function SagaBlock({ shape, items, first, onSaga, t }) {
         <SagaTile key={card.saga.slug} card={card} lead={big && index === 0} eager={first} start={first && index === 0} onSaga={onSaga} t={t} />
       ))}
       {shape === 'ad' && !adless
-        ? <AdCover art={tmdbSize(items[1].art.poster, 'w92')} label={t('ads.label')} onEmpty={() => setAdless(true)} />
+        ? <AdCover art={sagaImage(items[1].art.poster, 'w92')} label={t('ads.label')} onEmpty={() => setAdless(true)} />
         : null}
     </div>
   );

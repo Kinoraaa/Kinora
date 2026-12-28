@@ -27,6 +27,7 @@ Detalles que costaron tiempo:
 """
 from __future__ import annotations
 
+import calendar
 import gzip
 import hashlib
 import json
@@ -48,7 +49,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from streams import http_client
 from streams.base import BaseProvider, empty_result, ok_result
-from streams.title_match import score_query_against_slug
+from streams.title_match import YEAR_TOLERANCE, score_query_against_slug
+from streams.tmdb_metadata import details
 
 HOSTS = ("https://dcs.xifhzu.com", "https://dcs.dfhlnb.com")
 APP_ID = "com.spanish.latinotvod"
@@ -205,6 +207,9 @@ def _load_saved() -> Optional[Session]:
     sess.user_token = token
     meta = raw.get("meta")
     sess.meta = meta if isinstance(meta, dict) else {}
+    if "trialEnd" not in sess.meta:
+        # Guardada por una versión anterior, sin el vencimiento bueno.
+        sess.meta["trialEnd"] = _trial_end(None, sess.meta.get("remainingDays"), float(raw.get("at") or 0))
     return sess
 
 
@@ -229,13 +234,26 @@ def _save(sess: Session) -> None:
         print(f"[TELELATINO] no se pudo guardar la sesión: {exc}", flush=True)
 
 
-def _member_until(meta: Dict[str, Any]) -> Optional[float]:
-    stamp = str((meta or {}).get("memberUntil") or "").strip()
-    if len(stamp) < 19:
-        return None
+def _trial_end(auths: Any, days: Any, now: float) -> Optional[float]:
+    """Cuándo termina la prueba (epoch UTC).
+
+    Manda `expInvalidTime`; `invalidTime` es la hora del alta, y al tomarla por
+    vencimiento se registraba un aparato nuevo cada cinco minutos.
+    """
+    ends = []
+    for item in auths if isinstance(auths, list) else ():
+        if not isinstance(item, dict) or str(item.get("status")) != "1":
+            continue
+        for field in ("expInvalidTime", "invalidTime"):
+            try:
+                ends.append(calendar.timegm(time.strptime(str(item.get(field) or "")[:19], "%Y-%m-%d %H:%M:%S")))
+            except ValueError:
+                continue
+    if ends and max(ends) > now + 60:
+        return float(max(ends))
     try:
-        return time.mktime(time.strptime(stamp[:19], "%Y-%m-%d %H:%M:%S"))
-    except ValueError:
+        return now + int(days) * 86400 if int(days) > 0 else None
+    except (TypeError, ValueError):
         return None
 
 
@@ -347,11 +365,8 @@ def _activate() -> Session:
             auths = info.get("authInfoList")
             if isinstance(auths, str):
                 auths = json.loads(auths or "[]")
-            until = sorted(
-                str(item.get("invalidTime")) for item in (auths or [])
-                if isinstance(item, dict) and str(item.get("status")) == "1" and item.get("invalidTime")
-            )
-            meta = {"memberUntil": until[-1] if until else "", "remainingDays": info.get("remainingDays")}
+            days = info.get("remainingDays")
+            meta = {"trialEnd": _trial_end(auths, days, time.time()), "remainingDays": days}
         except PortalError as exc:
             print(f"[TELELATINO] trial: {exc}", flush=True)
     if not sess.user_token:
@@ -367,8 +382,8 @@ def _activate() -> Session:
 
 def _refresh(sess: Session) -> bool:
     """Renueva el token guardado. False = hay que activar otro dispositivo."""
-    until = _member_until(sess.meta)
-    if until is not None and time.time() >= until:
+    until = sess.meta.get("trialEnd")
+    if isinstance(until, (int, float)) and time.time() >= until:
         print("[TELELATINO] la prueba de 3 días terminó", flush=True)
         return False
     try:
@@ -379,7 +394,10 @@ def _refresh(sess: Session) -> bool:
     token = str(data.get("userToken") or "")
     if not token:
         return False
-    sess.user_token = token
+    if token != sess.user_token:
+        sess.user_token = token
+        # En disco también: tras un reinicio el token viejo obligaba a otro aparato.
+        _save(sess)
     return True
 
 
@@ -412,13 +430,13 @@ def _cached(key: str, ttl: float, factory):
 
 # ── Catálogo ──────────────────────────────────────────────────────
 
-def _search(titles, *, is_tv: bool) -> List[Tuple[str, str]]:
-    """(contentId, nombre) del portal para las variantes del título."""
+def _search(titles, *, is_tv: bool) -> List[Tuple[str, str, str]]:
+    """(contentId, nombre, estreno) del portal para las variantes del título."""
     variants = [t for t in titles if t]
     if not variants:
         return []
     sess = _session()
-    found: List[Tuple[str, str]] = []
+    found: List[Tuple[str, str, str]] = []
     for query in variants[:3]:
         try:
             data = _call(
@@ -440,15 +458,17 @@ def _search(titles, *, is_tv: bool) -> List[Tuple[str, str]]:
             series = str(row.get("programType") or "").lower() == "series" or str(row.get("type") or "") == "0"
             if bool(series) != bool(is_tv):
                 continue
-            if (content_id, name) not in found:
-                found.append((content_id, name))
+            row_found = (content_id, name, str(row.get("releaseTime") or ""))
+            if row_found not in found:
+                found.append(row_found)
         if found:
             break
     print(f"[TELELATINO] search is_tv={is_tv} candidatos={len(found)}", flush=True)
     return found
 
 
-_SEASON_SUFFIX = re.compile(r"\b(?:temp(?:orada)?\.?|t)\s*(\d{1,2})\s*$", re.I)
+# El portal a veces remata con un punto: «La que se avecina T17.»
+_SEASON_SUFFIX = re.compile(r"[\s:,-]*\b(?:temp(?:orada)?\.?|t)\s*(\d{1,2})[\s.]*$", re.I)
 
 
 def _season_of(name: str) -> Optional[int]:
@@ -463,26 +483,79 @@ def _season_of(name: str) -> Optional[int]:
     return value if 1 <= value <= 60 else None
 
 
-def _rank(candidates: List[Tuple[str, str]], titles, *, season: int = 1) -> List[Tuple[int, str, str]]:
+def _year(stamp: Any) -> Optional[int]:
+    match = re.match(r"\s*((?:19|20)\d{2})\b", str(stamp or ""))
+    return int(match.group(1)) if match else None
+
+
+def _same_release(stamp: Any, *years: Optional[int], tolerance: int = YEAR_TOLERANCE) -> bool:
+    """¿La fecha del portal cuadra con alguno de los años de TMDB (±1)?
+
+    Sin fecha en un lado no hay con qué comparar y decide el título.
+    """
+    released, known = _year(stamp), [year for year in years if year]
+    return not released or not known or any(abs(released - year) <= tolerance for year in known)
+
+
+def _season_years(tmdb: str, season: int, show_year: Optional[int]) -> Tuple[Optional[int], ...]:
+    """Años que valen para la temporada: el suyo y el de la serie.
+
+    El portal fecha algunas temporadas con el estreno de la serie («The Batman»
+    T1 a T5, todas en 2004).
+    """
+    for row in details(tmdb, "tv").get("season_dates") or ():
+        if isinstance(row, (list, tuple)) and len(row) == 2 and row[0] == int(season) and _year(row[1]):
+            return _year(row[1]), show_year
+    # Sin fecha de la temporada solo se puede juzgar la primera.
+    return (show_year,) if int(season) == 1 else ()
+
+
+def _show_confirmed(
+    numbers: Dict[str, int], candidates: List[Tuple[str, str, str]], tmdb: str,
+) -> bool:
+    """¿Otra temporada de la misma serie sí cuadra con TMDB?
+
+    El portal fecha mal alguna suelta (LazyTown T1 en 2009, con la T2 en 2006):
+    si una hermana coincide en número y año, la serie es la que se busca.
+    """
+    for content_id, _name, released in candidates:
+        years = _season_years(tmdb, numbers[content_id], None) if content_id in numbers else ()
+        if _year(released) and any(years) and _same_release(released, *years):
+            return True
+    return False
+
+
+def _rank(
+    candidates: List[Tuple[str, str, str]], titles, *, season: Optional[int] = None,
+    years: Tuple[Optional[int], ...] = (),
+) -> List[Tuple[int, str, str]]:
     """(score, contentId, nombre) probando todas las variantes del título.
 
-    Cada temporada es una serie aparte en el portal, así que la temporada pedida
-    manda: «Breaking Bad T5» no sirve para el capítulo 1 de la T1.
+    En series (`season`) cada temporada es una ficha aparte: la pedida va primero
+    y las demás solo sirven para llegar a ella. La fecha descarta lo que se llama
+    igual pero es otra obra.
     """
     year = getattr(titles, "year", None)
     variants = [t for t in titles if t]
     ranked: List[Tuple[int, int, str, str]] = []
-    for content_id, name in candidates:
+    for content_id, name, released in candidates:
+        # «Hechizada T3» se compara como «Hechizada»: la temporada no es parte del título.
+        bare = name if season is None else _SEASON_SUFFIX.sub("", name) or name
         best = 0
         for title in variants:
             try:
-                best = max(best, score_query_against_slug(title, name, year=year))
+                best = max(best, score_query_against_slug(title, bare, year=year))
             except Exception:  # noqa: BLE001
                 continue
         if best <= 0:
             continue
-        same = 1 if (_season_of(name) or 1) == int(season) else 0
-        ranked.append((same, best, content_id, name))
+        same = season is None or (_season_of(name) or 1) == int(season)
+        # Con palabras de más puede ser la secuela del año siguiente («Equestria
+        # Girls - Rainbow Rocks»): ahí el año tiene que ser el mismo.
+        extra_words = best % 10 != 0
+        if same and not _same_release(released, *years, tolerance=0 if extra_words else YEAR_TOLERANCE):
+            continue
+        ranked.append((int(same), best, content_id, name))
     ranked.sort(key=lambda item: (-item[0], -item[1]))
     return [(score, content_id, name) for _same, score, content_id, name in ranked]
 
@@ -500,36 +573,52 @@ def _asset(detail: Dict[str, Any]) -> Dict[str, Any]:
     return detail.get("assetData") if isinstance(detail.get("assetData"), dict) else detail
 
 
-def _season_series(detail: Dict[str, Any], series_id: str, season: int) -> Tuple[str, Dict[str, Any]]:
-    """(contentId de la temporada pedida, asset) — cada temporada es otra serie."""
+def _season_series(
+    detail: Dict[str, Any], series_id: str, name: str, season: int,
+) -> Tuple[Optional[str], Dict[str, Any], Dict[str, int]]:
+    """(contentId de la temporada pedida, asset, {contentId: temporada} de la serie).
+
+    Cada temporada es otra serie. Si la pedida no está, el id es None: antes se
+    devolvía la que hubiera y «Los Simpson» 38x7 daba el capítulo 7 de la T37.
+    """
     asset = _asset(detail)
-    siblings = [s for s in (asset.get("sameSeasonSeriesList") or []) if isinstance(s, dict)]
-    for entry in siblings:
+    numbers: Dict[str, int] = {}
+    for entry in asset.get("sameSeasonSeriesList") or []:
+        if not isinstance(entry, dict):
+            continue
         try:
             number = int(entry.get("seasonNumber") or 0)
         except (TypeError, ValueError):
             continue
-        if number == int(season):
-            sid = str(entry.get("contentId") or "").strip()
-            if sid and sid != series_id:
-                other = _detail(_session(), sid, "0")
-                inner = other.get("assetData") if isinstance(other.get("assetData"), dict) else other
-                return sid, inner or {}
-            if sid:
-                return sid, asset
-    return series_id, asset
+        sid = str(entry.get("contentId") or "").strip()
+        if sid:
+            numbers[sid] = number
+    own = _season_of(name) or numbers.get(series_id) or 1
+    if own == int(season):
+        return series_id, asset, numbers
+    for sid, number in numbers.items():
+        if number == int(season) and sid != series_id:
+            return sid, _asset(_detail(_session(), sid, "0")), numbers
+    return None, {}, numbers
 
 
 def _episode_id(asset: Dict[str, Any], episode: int) -> Optional[str]:
     programs = [p for p in (asset.get("simpleProgramList") or []) if isinstance(p, dict)]
     if not programs:
         return None
+    numbered = False
     for entry in programs:
-        number = entry.get("seriesNumber")
-        if number is not None and str(number).strip().isdigit() and int(number) == int(episode):
+        number = str(entry.get("seriesNumber") or "").strip()
+        if not number.isdigit():
+            continue
+        numbered = True
+        if int(number) == int(episode):
             content_id = str(entry.get("contentId") or "").strip()
             if content_id:
                 return content_id
+    # La posición en la lista solo vale si el portal no numera los capítulos.
+    if numbered:
+        return None
     index = max(0, int(episode) - 1)
     if index < len(programs):
         return str(programs[index].get("contentId") or "").strip() or None
@@ -617,27 +706,42 @@ def _cdn_url(code: str, cdn: Dict[str, str]) -> str:
 
 def _resolve(tmdb: str, *, is_tv: bool, season: int = 1, episode: int = 1) -> Dict[str, Any]:
     key = f"tt:{tmdb}:{int(is_tv)}"
-    titles = _cached(key, _SEARCH_TTL, lambda: list(BaseProvider.titles(tmdb, is_tv=is_tv)))
+    # Tal cual, sin pasarlo a lista: ahí viaja el año de estreno.
+    titles = _cached(key, _SEARCH_TTL, lambda: BaseProvider.titles(tmdb, is_tv=is_tv))
     if not titles:
         return empty_result("telelatino", error="telelatino_needs_title")
     candidates = _cached(key + ":search", _SEARCH_TTL, lambda: _search(titles, is_tv=is_tv))
-    ranked = _rank(candidates, titles, season=season)
+    show_year = getattr(titles, "year", None)
+    years = _season_years(tmdb, season, show_year) if is_tv else (show_year,)
+    ranked = _rank(candidates, titles, season=season if is_tv else None, years=years)
     if not ranked:
         return empty_result("telelatino", error="telelatino_no_match")
 
     sess = _session()
     last_error = "telelatino_no_match"
-    for _score, series_id, name in ranked[:3]:
+    seen: set = set()
+    tries = 0
+    for _score, series_id, name in ranked:
+        if series_id in seen:
+            continue  # misma serie que una ya mirada
+        if tries >= 3:
+            break
+        tries += 1
         play_series = series_id if is_tv else ""
         try:
             target = series_id
             if is_tv:
-                asset = _asset(_detail(sess, series_id, "0"))
-                if (_season_of(name) or 1) != int(season):
-                    sibling, other = _season_series(_detail(sess, series_id, "0"), series_id, season)
-                    if sibling != series_id:
-                        play_series = sibling
-                        asset = other or _asset(_detail(sess, sibling, "0"))
+                found, asset, numbers = _season_series(
+                    _detail(sess, series_id, "0"), series_id, name, season,
+                )
+                seen.update(numbers)
+                if not found or not (
+                    _same_release(asset.get("releaseTime"), *years)
+                    or _show_confirmed(numbers, candidates, tmdb)
+                ):
+                    last_error = "telelatino_no_season"
+                    continue
+                play_series = found
                 target = _episode_id(asset, episode) or ""
                 if not target:
                     last_error = "telelatino_no_episode"

@@ -243,6 +243,52 @@ Sendvid, YourUpload, Vimeos). Lo aprovechable:
   `host_headers` y falla con el UA Chrome. La descarga de segmentos por el
   proxy no se probó desde la app.
 
+### Fase 4d — BRFlix (portugués, implementado, dic-2026)
+
+- [x] **BRFlix** (`brflix.lat`, sin licencia visible; implementación propia):
+  `streams/providers/brflix.py` pide la cookie `brflix_pv` a la home, llama a
+  `/zeus-resolve?mediaType=movie|tv&tmdbId=<id>[&season=S&episode=E]` con
+  `X-Brflix-Enc: 1` y descifra el `payload` (`iv:tag:cipher`, AES-256-GCM con
+  la clave pública del cliente). De `candidates[]` usa `rawUrl` (o reconstruye
+  `/dynamic-proxy/<host>/<path>`) y solo devuelve las copias `dubbed: true`
+  (audio en portugués). El MP4 de Titan llega por `http://` y se sube a
+  `https://`. Cadena `pt-BR` (y `pt`), primer lugar; sin interruptor.
+- [x] CDN directos verificados (dic-2026): **Pulse** (`image1.hcwlxn.com`,
+  HLS), **Nova** (`prod-gg.niftyvaughanhighball.com`, HLS) y **Titan**
+  (`cdn.giripocapia.lat`, MP4). Responden 200 sin proxy ni Referer.
+  **Echo** (`79f7a/b/c.9ljp.com`, CloudFront) da el manifiesto directo, pero
+  sus segmentos `.ts` contestan 403 (firma del proxy); el provider lo entrega
+  por `/dynamic-proxy/` de BRFlix (funciona sin cookie) y lo deja detrás de
+  los CDN directos. **Spark** (`/embedplayer-proxy/`) depende del proxy del
+  sitio con segmentos ofuscados; se descarta. `https://srv224.com/zpWZ...` no
+  es un video: es el tag VAST de AdEra que la web muestra antes del player.
+- [x] Verificación en vivo (dic-2026): TMDB 550 y 27205 (película) y 1399/1396
+  1x1 (serie) devolvieron candidatos doblados; los HLS de Pulse y Nova, el MP4
+  de Titan y Echo por `/dynamic-proxy/` validaron con `validate_stream`.
+- [ ] Comprobar en la app que el selector `pt-BR` elige `brflix` y reproduce.
+
+### Fase 4e — Pobreflix (portugués, implementado, dic-2026)
+
+- [x] **Pobreflix** (`pobreflixz.live`, WordPress `pobreflix-v10-7-0-seo-pro`,
+  sin licencia visible; implementación propia): `streams/providers/pobreflix.py`
+  usa el reproductor directo que aparece en el scrape de la ficha,
+  `v2.watchplay.shop`: `/movie/<tmdb>` o `/tvshow/<tmdb>/<s>/<e>`. Su HTML trae
+  `window.MyPlayerAudio="Dublado"` y `createMyPlayer({url:"https://…m3u8"})`
+  (URL firmada con `md5`/`expires`). Cadena `pt-BR` (y `pt`) detrás de `brflix`;
+  sin interruptor.
+- [x] El CDN de watchplay (`vid7102402.hclod.qzz.io`) valida con
+  `Referer: https://v2.watchplay.shop/`; sin él responde 403. El provider devuelve
+  ese `ref_url` y solo acepta audio doblado (rechaza «Legendado»).
+- [x] La ficha de Pobreflix usa `/wp-json/api/v1/player-provider` (necesita
+  `post_id` de la página) y devuelve iframes `myembed.biz` (ahora aparcado) y
+  `superflixapi.boats` (redirige a una pasarela con anuncios). El scrape también
+  vio `embed.vidrift.net`, pero es audio inglés con subtítulos en portugués
+  (`lang: "en"`, `orionDubs: []`), así que no sirve para `pt-BR`.
+- [x] Verificación en vivo (dic-2026): TMDB 550, 693134 y 27205 (películas) y
+  5920 1x1, 1x2, 2x1 y 7x1, 1396 1x2 y 1399 1x1 (series) devolvieron HLS
+  «Dublado» y validaron con `validate_stream` usando el Referer de watchplay.
+- [ ] Comprobar en la app que el selector `pt-BR` elige `pobreflix` y reproduce.
+
 ### Fase 5 — Referencias y extras
 
 - **Kino Resolver**: revisar resolutores de hosters que falten en Kinora.

@@ -12,7 +12,7 @@ import { AD_CREATIVES, useMediaQuery } from '../lib/ads';
 import { useI18n, useT } from '../i18n';
 import { pathFor } from '../lib/routes';
 import { isUpcoming } from '../lib/release';
-import { mediaKey, prefetchMovie } from '../lib/media';
+import { loadGenres, mediaKey, prefetchMovie } from '../lib/media';
 import { readable, resumeList, withArt } from '../lib/movieShowcase';
 import { firstRow, seasonSpans } from '../lib/titleLayout';
 import { tmdbSize } from '../lib/tmdbImage';
@@ -105,11 +105,10 @@ function useGenreNames(media, locale) {
       return undefined;
     }
     const controller = new AbortController();
-    fetch(`/api/genres?media=${media}&lang=${encodeURIComponent(locale)}`, { signal: controller.signal })
-      .then(res => (res.ok ? res.json() : {}))
-      .then(data => {
-        if (!data.genres?.length) return;
-        genreCache.set(key, genreNames(data.genres));
+    loadGenres(media, locale, controller.signal)
+      .then(genres => {
+        if (!genres.length) return;
+        genreCache.set(key, genreNames(genres));
         setNames(genreCache.get(key));
       })
       .catch(() => {});

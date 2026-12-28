@@ -10,7 +10,7 @@ const SDK = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFram
 const RECEIVER = 'CC1AD845';
 const RESUME_FLAG = 'kinora:cast';
 
-const IDLE = { available: false, connected: false, connecting: false, device: '', media: null };
+const IDLE = { available: false, unsupported: false, connected: false, connecting: false, device: '', media: null };
 let state = IDLE;
 let loading = null;
 let player = null;
@@ -90,7 +90,7 @@ function sync() {
 }
 
 function loadSdk() {
-  if (loading || !castSupported()) return;
+  if (loading || !castSupported()) return loading;
   loading = new Promise(resolve => {
     window.__onGCastApiAvailable = ok => resolve(Boolean(ok && window.cast?.framework));
     const script = document.createElement('script');
@@ -99,7 +99,10 @@ function loadSdk() {
     script.onerror = () => resolve(false);
     document.head.append(script);
   }).then(ok => {
-    if (!ok) return;
+    if (!ok) {
+      publish({ unsupported: true });
+      return;
+    }
     const { cast, chrome } = window;
     const context = cast.framework.CastContext.getInstance();
     context.setOptions({
@@ -112,7 +115,25 @@ function loadSdk() {
     context.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED, sync);
     controller.addEventListener(cast.framework.RemotePlayerEventType.ANY_CHANGE, sync);
     sync();
-  }).catch(error => console.warn('[cast] no disponible', error?.message));
+  }).catch(error => {
+    publish({ unsupported: true });
+    console.warn('[cast] no disponible', error?.message);
+  });
+  return loading;
+}
+
+/** Recién cargado, el navegador tarda un momento en ver las TV de la red. */
+function devicesSeen(wait = 2500) {
+  if (state.available) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      off();
+      resolve();
+    };
+    const timer = setTimeout(done, wait);
+    const off = subscribe(() => state.available && done());
+  });
 }
 
 /** Estado de la transmisión. `wanted` retrasa la carga del SDK hasta que hace falta. */
@@ -132,6 +153,9 @@ export function useCast(wanted) {
 
 /** Abre el selector de dispositivos del navegador. false si la persona lo cierra. */
 export async function connectCast() {
+  await loadSdk();
+  if (!window.cast?.framework) throw new Error('cast_unavailable');
+  await devicesSeen();
   try {
     const error = await window.cast.framework.CastContext.getInstance().requestSession();
     if (!error) return true;

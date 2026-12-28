@@ -14,6 +14,7 @@ import {
   channelPath,
   findChannelBySlug,
   initials,
+  knownTvCatalogs,
   loadChannelStreams,
   loadTvCatalog,
   markColors,
@@ -121,6 +122,27 @@ function OverlayThumb({ target }) {
   return <span ref={thumbRef} className={`tv__scroll${visible && present ? ' is-visible' : ''}`} aria-hidden="true" />;
 }
 
+/** Hueco con forma de canales mientras llega la lista. */
+function ChannelsSkeleton({ rows = false }) {
+  return (
+    <div className={`tv__sk-list${rows ? ' tv__sk-list--rows' : ''}`} aria-hidden="true">
+      {rows ? null : (
+        <div className="tv__sk-chips">
+          {[92, 118, 164, 136, 150, 104].map(width => <span key={width} className="tv__sk" style={{ width }} />)}
+        </div>
+      )}
+      <div className={rows ? undefined : 'tv__grid'}>
+        {Array.from({ length: rows ? 9 : 18 }, (_, index) => (
+          <div key={index} className="tv__sk-card">
+            <span className="tv__sk tv__sk--logo" />
+            <span className="tv__sk tv__sk--line" style={{ width: `${46 + (index * 17) % 38}%` }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 const CHANNEL_PAGE_SIZE = 24;
 // Guía del modo TV: rejilla grande que se amplía por bloques.
 const GUIDE_PAGE_SIZE = 30;
@@ -159,7 +181,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
   const mainRef = useRef(null);
   const [roomAction, setRoomAction] = useState(null);
   const [preferredLanguage, setPreferredLanguage] = useState('es');
-  const [catalogs, setCatalogs] = useState({});
+  const [catalogs, setCatalogs] = useState(knownTvCatalogs);
+  const [catalogTries, setCatalogTries] = useState(0);
   const [catalogErrors, setCatalogErrors] = useState({});
   const [country, setCountry] = useState('');
   const [query, setQuery] = useState('');
@@ -196,21 +219,22 @@ export default function TvView({ slug = '', onSelectChannel }) {
   const playbackRequest = useRef(null);
   const [playback, setPlayback] = useState(null);
   const language = preferredLanguage === 'all' ? 'all' : channelCatalog(slug) ?? preferredLanguage;
-  const catalogError = catalogErrors[language];
+  // Con la copia guardada a la vista, un fallo al renovarla no se nota.
+  const catalogError = !catalogs[language] && catalogErrors[language];
   const loadingCatalog = !catalogs[language] && !catalogError;
 
   useEffect(() => {
-    if (!loadingCatalog) return undefined;
     const request = new AbortController();
-    loadTvCatalog(language, request.signal)
-      .then(categories => {
-        if (!request.signal.aborted) setCatalogs(current => ({ ...current, [language]: categories }));
-      })
+    const show = categories => {
+      if (!request.signal.aborted) setCatalogs(current => ({ ...current, [language]: categories }));
+    };
+    loadTvCatalog(language, request.signal, show)
+      .then(show)
       .catch(() => {
         if (!request.signal.aborted) setCatalogErrors(current => ({ ...current, [language]: true }));
       });
     return () => request.abort();
-  }, [language, loadingCatalog]);
+  }, [language, catalogTries]);
 
   const categories = catalogs[language] ?? EMPTY_LIST;
   const channels = useMemo(() => categories.flatMap(category => category.channels), [categories]);
@@ -224,7 +248,11 @@ export default function TvView({ slug = '', onSelectChannel }) {
   const channelCount = countryFilter ? channels.filter(channel => channel.country === countryFilter).length : channels.length;
   const requested = findChannelBySlug(slug, channels);
   const linkedCatalog = slug.startsWith('en-') || slug.startsWith('intl-');
-  const active = requested ?? (loadingCatalog || linkedCatalog ? null : channels[0]);
+  // Sin canal elegido se queda el primero que salió, aunque la lista se renueve debajo.
+  const firstChannel = useRef({});
+  const fallback = channels.find(channel => channel.id === firstChannel.current[language]) ?? channels[0];
+  if (fallback) firstChannel.current[language] = fallback.id;
+  const active = requested ?? (loadingCatalog || linkedCatalog ? null : fallback);
   const seoRoute = useMemo(() => ({ name: 'tv', slug }), [slug]);
   useRouteSeo({ route: loadingCatalog || catalogError ? null : seoRoute, channel: requested, t, locale });
   const category = categories.find(entry => entry.id === active?.categoryId);
@@ -408,15 +436,22 @@ export default function TvView({ slug = '', onSelectChannel }) {
       />
     </label>
   );
-  const catalogStatus = (
-    <>
-      {loadingCatalog ? <p className="tv__catalog-status" role="status">{t('tv.loadingChannels')}</p> : null}
-      {catalogError ? (
-        <button type="button" className="tv__catalog-retry" onClick={() => setCatalogErrors(current => ({ ...current, [language]: false }))}>
-          {t('tv.retryChannels')}
-        </button>
-      ) : null}
-    </>
+  const catalogStatus = catalogError ? (
+    <button
+      type="button"
+      className="tv__catalog-retry"
+      onClick={() => {
+        setCatalogErrors(current => ({ ...current, [language]: false }));
+        setCatalogTries(value => value + 1);
+      }}
+    >
+      {t('tv.retryChannels')}
+    </button>
+  ) : null;
+  const countLine = total => (
+    <p role="status">
+      {loadingCatalog ? t('tv.loadingChannels') : catalogError ? '' : t('tv.channels', { n: total.toLocaleString(locale) })}
+    </p>
   );
   const screen = (
     <div className="tv__screen playback-dock">
@@ -448,7 +483,9 @@ export default function TvView({ slug = '', onSelectChannel }) {
     <div className="tv__info">
       <div className="tv__identity">
         <span className="tv__logo">
-          <ChannelMark channel={active} size={46} />
+          {!active && loadingCatalog
+            ? <span className="tv__sk tv__sk--logo" aria-hidden="true" />
+            : <ChannelMark channel={active} size={46} />}
         </span>
         <div className="tv__text">
           {active ? <span className="tv__live">
@@ -456,6 +493,9 @@ export default function TvView({ slug = '', onSelectChannel }) {
             {t('tv.nowPlaying')}
           </span> : null}
           <h1 className="tv__name">{active?.name ?? t('tv.title')}</h1>
+          {!active && loadingCatalog
+            ? <span className="tv__sk tv__sk--meta" aria-hidden="true" />
+            : null}
           <p className="tv__meta">{[category?.label, ...(active?.tags ?? [])].filter(Boolean).join(' · ')}</p>
         </div>
       </div>
@@ -537,7 +577,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
               <div className="tv__guide-title">
                 <span className="eyebrow">{t('tv.eyebrow')}</span>
                 <h2>{t('tv.menuTitle')}</h2>
-                <p>{t('tv.channels', { n: (guideTotal || channelCount).toLocaleString(locale) })}</p>
+                {countLine(guideTotal || channelCount)}
               </div>
               <div className="tv__guide-filters">
                 {searchBox}
@@ -546,6 +586,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
               </div>
             </header>
             {catalogStatus}
+            {loadingCatalog ? <ChannelsSkeleton /> : null}
             {guideGroups.length ? (
               <div className="tv__chips" role="group" aria-label={t('tv.categories')}>
                 <button type="button" aria-pressed={!guideSelected} onClick={() => pickGuideCategory('')}>
@@ -608,7 +649,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
           <header className="tv__side-head">
             <span className="eyebrow">{t('tv.eyebrow')}</span>
             <h2>{t('tv.menuTitle')}</h2>
-            <p>{t('tv.channels', { n: channelCount.toLocaleString(locale) })}</p>
+            {countLine(channelCount)}
             {languageButtons}
             {countrySelect}
             {searchBox}
@@ -616,6 +657,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
           </header>
 
           <div className="tv__menu-wrap" ref={menuRef}>
+            {loadingCatalog ? <ChannelsSkeleton rows /> : null}
             {!menuItems.length && !loadingCatalog && !catalogError ? <p className="tv__catalog-status" role="status">{t('tv.noChannelsFound')}</p> : null}
             {menuItems.length ? <BranchedMenu
               key={`${language}-${countryFilter}-${category?.id ?? ''}-${term}`}

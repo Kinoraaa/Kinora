@@ -13,6 +13,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Lock,
   LockOpen,
   Maximize,
@@ -32,7 +33,7 @@ import './StreamPlayer.css';
 import { randomVerse } from '../lib/verses';
 import Psalm91 from './Psalm91';
 import CastPanel from './CastPanel';
-import { castControls, connectCast, loadOnCast, useCast } from '../lib/cast';
+import { castControls, castSupported, connectCast, loadOnCast, useCast } from '../lib/cast';
 import { getCachedSub, setCachedSub } from '../lib/subCache';
 import { canShowPersonalizedAds } from '../lib/cookies.js';
 import { PREROLL_VAST, fireAdPixel, loadVastPreroll } from '../lib/ads';
@@ -46,6 +47,8 @@ import {
   bufferedAhead, bufferedTrack, holeJumpTarget, needsVodBufferReserve, VOD_BUFFER_IDLE, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
 } from '../lib/playbackBuffer';
 
+// Etiqueta corta junto a «idioma» cuando el enlace no trae el doblaje de siempre.
+const AUDIO_TAGS = { vf: 'VF', vostfr: 'VOSTFR', vo: 'VO' };
 const SOURCE_TIMEOUT = 18_000;
 const HLS_VOD_STARTUP_TIMEOUT = 75_000;
 const HLS_VOD_RETRY = { maxNumRetry: 1, retryDelayMs: 500, maxRetryDelayMs: 1_000 };
@@ -246,6 +249,7 @@ export default function StreamPlayer({
   const [panel, setPanel] = useState(null);
   const [locked, setLocked] = useState(false);
   const settingsRef = useRef(null);
+  const cloudRef = useRef(null);
   const mobileVolumeRef = useRef(null);
   const panelRef = useRef(null);
   const lockRef = useRef(null);
@@ -320,6 +324,7 @@ export default function StreamPlayer({
   const flashTimerRef = useRef(0);
   const [flash, setFlash] = useState(null);
   const hoveringRef = useRef(false);
+  const mouseRef = useRef({ x: -1, y: -1, active: false });
   // Ref de buffering para usarlo dentro de closures sin capturar state stale.
   const bufferingRef = useRef(false);
   // Estado de los controles en el instante del toque: decide si el toque
@@ -1296,13 +1301,17 @@ export default function StreamPlayer({
   }, []);
 
   const armHide = useCallback(
-    (delay = 3200) => {
+    (delay = 3000) => {
       clearHide();
-      if (!playingRef.current) return;
-      if (panel || locked) return;
-      hideTimer.current = window.setTimeout(() => setUi(false), delay);
+      if (!playingRef.current || panel) return;
+      hideTimer.current = window.setTimeout(() => {
+        // Con el ratón parado sobre los botones o la línea de tiempo no se le quitan de debajo.
+        if (dragRef.current || (mouseRef.current.active
+          && rootRef.current?.querySelector('.stream-player__ctl > :hover, .stream-player__top:hover'))) return;
+        setUi(false);
+      }, delay);
     },
-    [clearHide, panel, locked]
+    [clearHide, panel]
   );
 
   const showUi = useCallback(() => {
@@ -1311,14 +1320,14 @@ export default function StreamPlayer({
   }, [armHide]);
 
   useEffect(() => {
-    if (!playing || panel || locked || adPhase === 'ad') {
+    if (!playing || panel || adPhase === 'ad') {
       clearHide();
       setUi(true);
       return undefined;
     }
     armHide();
     return clearHide;
-  }, [playing, panel, locked, adPhase, armHide, clearHide]);
+  }, [playing, panel, adPhase, armHide, clearHide]);
 
   useEffect(() => () => {
     clearHide();
@@ -1483,7 +1492,7 @@ export default function StreamPlayer({
   };
 
   const closePanel = useCallback((restoreFocus = false) => {
-    if (restoreFocus) (panel === 'volume' ? mobileVolumeRef : settingsRef).current?.focus();
+    if (restoreFocus) ({ volume: mobileVolumeRef, providers: cloudRef }[panel] || settingsRef).current?.focus();
     setPanel(null);
   }, [panel]);
 
@@ -1572,7 +1581,11 @@ export default function StreamPlayer({
   //  · doble toque (< 330 ms) → ±10 s, sin revelar los controles.
   // En escritorio el hover ya los muestra, así que el clic pausa como siempre.
   const onSurfaceClick = event => {
-    if (locked || event.target.closest('button, input, a')) return;
+    if (event.target.closest('button, input, a')) return;
+    if (locked) {
+      showUi();
+      return;
+    }
     if (panel) {
       closePanel();
       return;
@@ -1798,7 +1811,7 @@ export default function StreamPlayer({
     panelRef.current?.querySelector('button:not(:disabled), input')?.focus({ preventScroll: true });
     const onDown = event => {
       if (event.target !== videoRef.current && !panelRef.current?.contains(event.target) && !settingsRef.current?.contains(event.target) &&
-          !mobileVolumeRef.current?.contains(event.target)) closePanel();
+          !cloudRef.current?.contains(event.target) && !mobileVolumeRef.current?.contains(event.target)) closePanel();
     };
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
@@ -1823,18 +1836,22 @@ export default function StreamPlayer({
   const showAd = adPhase === 'ad' && !userStarted && !showError;
   const volumePct = muted ? 0 : Math.round(volume * 100 / MAX_VOLUME);
   const qualityLabel = quality < 0 ? t('player.auto') : levels.find(entry => entry.level === quality)?.label || t('player.auto');
-  const settingsOpen = Boolean(panel && panel !== 'volume');
+  const settingsOpen = Boolean(panel && panel !== 'volume' && panel !== 'providers');
   const languageOptions = (availableLangs?.length ? availableLangs : DEFAULT_AUDIO_LANGS).map(row => {
     const code = row.code || row;
     return { code, label: row.label_es || row.label_en || (row.labelKey ? t(row.labelKey) : labelForLang(code, t)) };
   });
   const settingsItems = [
     { id: 'language', label: t('player.langAudio'), icon: Languages, available: Boolean(onAudioLangChange) },
-    { id: 'providers', label: t('player.providers'), icon: RefreshCw, available: Boolean(onSwitchProvider || providers.length) },
     { id: 'subtitles', label: t('player.subtitles'), icon: Captions, available: canSubs },
     { id: 'resolution', label: t('player.resolution'), icon: Monitor, available: true },
   ];
   const settingsTitle = settingsItems.find(item => item.id === panel)?.label;
+  const panelTitle = settingsTitle || t({ volume: 'player.volume', providers: 'player.providers' }[panel] || 'player.settings');
+  const showCloud = Boolean(onSelectProvider);
+  const showCast = !tvMode && !cast.unsupported && castSupported();
+  const activeProviderLabel = providers.find(entry => entry.id === activeProvider)?.label;
+  const activeProviderIndex = providers.findIndex(entry => entry.id === activeProvider);
   const volumeIcon = muted || volume === 0 ? <VolumeX size={17} /> : <Volume2 size={17} />;
   const volumeSlider = (
     <input
@@ -2005,7 +2022,10 @@ export default function StreamPlayer({
 
   const noteCastError = useCallback(error => {
     console.warn('[cast]', error?.message || error);
-    setProviderNote(t(error?.message === 'cast_unsupported' ? 'player.castUnsupported' : 'player.castError'));
+    setProviderNote(t({
+      cast_unsupported: 'player.castUnsupported',
+      receiver_unavailable: 'player.castNoDevices',
+    }[error?.message] || 'player.castError'));
     window.clearTimeout(providerNoteTimer.current);
     providerNoteTimer.current = window.setTimeout(() => setProviderNote(''), 6000);
   }, [t]);
@@ -2070,18 +2090,14 @@ export default function StreamPlayer({
   const onCastClick = () => {
     // Con la TV ya conectada (terminó o falló lo anterior) basta con enviar otra vez.
     if (cast.connected) setCastRequest(value => value + 1);
-    else connectCast().catch(noteCastError);
+    else {
+      setCastSending(true);
+      connectCast().catch(noteCastError).finally(() => setCastSending(false));
+    }
   };
 
   const surfaceHandlers = {
     onPointerDown: onSurfaceDown,
-    onPointerMove: () => {
-      hoveringRef.current = true;
-      showUi();
-    },
-    onPointerLeave: () => {
-      hoveringRef.current = false;
-    },
     onClick: onSurfaceClick
   };
 
@@ -2092,12 +2108,19 @@ export default function StreamPlayer({
       onPointerEnter={() => {
         hoveringRef.current = true;
       }}
-      onPointerMove={() => {
+      onPointerMove={event => {
         hoveringRef.current = true;
+        const mouse = event.pointerType === 'mouse';
+        // Al ocultarse los controles el navegador repite el movimiento sin que la mano se mueva.
+        if (mouse && event.screenX === mouseRef.current.x && event.screenY === mouseRef.current.y) return;
+        mouseRef.current = mouse ? { x: event.screenX, y: event.screenY, active: true } : { x: -1, y: -1, active: false };
         showUi();
       }}
-      onPointerLeave={() => {
+      onPointerLeave={event => {
         hoveringRef.current = false;
+        if (event.pointerType !== 'mouse') return;
+        mouseRef.current = { x: -1, y: -1, active: false };
+        armHide(250);
       }}
       tabIndex={tvMode ? 0 : -1}
       data-tv-start={tvMode ? '' : undefined}
@@ -2380,18 +2403,6 @@ export default function StreamPlayer({
             >
               <Settings size={17} />
             </button>
-            {cast.available ? (
-              <button
-                type="button"
-                className={`stream-player__btn${cast.connected ? ' is-casting' : ''}`}
-                aria-label={t('player.cast')}
-                title={t('player.cast')}
-                disabled={cast.connecting || castSending}
-                onClick={onCastClick}
-              >
-                <Cast size={17} />
-              </button>
-            ) : null}
             <button
               type="button"
               ref={lockRef}
@@ -2410,6 +2421,46 @@ export default function StreamPlayer({
         </div>
       ) : null}
 
+      {/* Aparece y se va con los demás controles. Si la fuente falla, la nube queda para elegir otra. */}
+      {!locked && !showGate && !showAd && !casting && (showCloud || (showCast && !showError)) ? (
+        <div className="stream-player__top">
+          {showCloud ? (
+            <button
+              type="button"
+              ref={cloudRef}
+              className="stream-player__btn"
+              aria-label={[t('player.providers'), activeProviderLabel].filter(Boolean).join(': ')}
+              title={t('player.switchProvider')}
+              aria-expanded={panel === 'providers'}
+              aria-controls={panel === 'providers' ? panelId : undefined}
+              aria-busy={switchingProvider || undefined}
+              data-tv-back=""
+              disabled={!onSwitchProvider && !providers.length}
+              onClick={() => setPanel(panel === 'providers' ? null : 'providers')}
+            >
+              <Cloud size={21} />
+              {switchingProvider
+                ? <RefreshCw strokeWidth={3} className="stream-player__cloud-mark spin" />
+                : providers.length > 1 && activeProviderIndex >= 0
+                  ? <span className="stream-player__cloud-mark" aria-hidden="true">{activeProviderIndex + 1}</span>
+                  : null}
+            </button>
+          ) : null}
+          {showCast && !showError ? (
+            <button
+              type="button"
+              className={`stream-player__btn${cast.connected ? ' is-casting' : ''}`}
+              aria-label={t('player.cast')}
+              title={t('player.cast')}
+              disabled={cast.connecting || castSending}
+              onClick={onCastClick}
+            >
+              <Cast size={20} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {casting ? <CastPanel device={cast.device} media={casting} live={live} poster={poster} /> : null}
 
       {locked && (
@@ -2421,18 +2472,18 @@ export default function StreamPlayer({
           title={t('player.unlock')}
           onClick={toggleLock}
         >
-          <Lock size={17} />
+          <Lock size={20} />
         </button>
       )}
 
-      {panel && !locked && !showGate && !showAd && !showError && (
+      {panel && !locked && !showGate && !showAd && (panel === 'providers' || !showError) && (
         <div
           id={panelId}
           ref={panelRef}
           className="stream-player__panel"
           data-panel={panel}
           role="group"
-          aria-label={settingsTitle || t(panel === 'volume' ? 'player.volume' : 'player.settings')}
+          aria-label={panelTitle}
         >
           {panel === 'volume' ? (
             <div className="stream-player__panel-volume">
@@ -2455,7 +2506,7 @@ export default function StreamPlayer({
               >
                 <Icon size={16} aria-hidden="true" />
                 <span>{label}</span>
-                {id === 'language' && audioTag ? <small>{audioTag === 'vostfr' ? 'VOSTFR' : 'VF'}</small> : null}
+                {id === 'language' && AUDIO_TAGS[audioTag] ? <small>{AUDIO_TAGS[audioTag]}</small> : null}
                 {id === 'language' && !audioTag && subsLang ? <small>{`VO + ${t('player.subtitles')}`}</small> : null}
                 {id === 'resolution' ? <small>{qualityLabel}</small> : null}
                 <ChevronRight size={14} aria-hidden="true" />
@@ -2463,15 +2514,19 @@ export default function StreamPlayer({
             ))
           ) : (
             <>
-              <button
-                type="button"
-                className="stream-player__menu-item stream-player__panel-back"
-                aria-label={t('player.backToSettings')}
-                onClick={() => setPanel('settings')}
-              >
-                <ChevronLeft size={16} aria-hidden="true" />
-                <span>{settingsTitle}</span>
-              </button>
+              {panel === 'providers' ? (
+                <p className="stream-player__panel-title">{panelTitle}</p>
+              ) : (
+                <button
+                  type="button"
+                  className="stream-player__menu-item stream-player__panel-back"
+                  aria-label={t('player.backToSettings')}
+                  onClick={() => setPanel('settings')}
+                >
+                  <ChevronLeft size={16} aria-hidden="true" />
+                  <span>{settingsTitle}</span>
+                </button>
+              )}
               {panel === 'language' && languageOptions.map(({ code, label }) => (
                 <button
                   type="button" key={code}
@@ -2498,8 +2553,9 @@ export default function StreamPlayer({
                         if (entry.id !== activeProvider && onSelectProvider) void switchProvider(() => onSelectProvider(entry.id));
                       }}
                     >
+                      <Cloud size={15} aria-hidden="true" />
                       <span>{entry.label}</span>
-                      {entry.id === activeProvider ? <Check size={13} /> : null}
+                      {entry.id === activeProvider ? <Check size={14} /> : null}
                     </button>
                   ))}
                   {onSwitchProvider ? (
@@ -2509,8 +2565,8 @@ export default function StreamPlayer({
                       disabled={switchingProvider}
                       onClick={switchProvider}
                     >
-                      <RefreshCw size={13} className={switchingProvider ? 'spin' : undefined} />
-                      <span>{t('player.findProvider')}</span>
+                      <RefreshCw size={15} className={switchingProvider ? 'spin' : undefined} />
+                      <span>{t(switchingProvider ? 'player.searchingSources' : 'player.findProvider')}</span>
                     </button>
                   ) : null}
                 </>

@@ -8,6 +8,7 @@ Variables de entorno:
   TMDB_API_KEY, STREAM_SIGN_KEY, STREAM_WORKER_BASE, ENABLE_UNLIMPLAY
 """
 
+import gzip
 import hmac
 import html as html_lib
 import io
@@ -18,6 +19,7 @@ import sqlite3
 import sys
 import threading
 import time
+import zlib
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -32,6 +34,9 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from web.shared_json import SharedJson  # noqa: E402
+
 DIST = ROOT / "dist"
 _PUBLIC_FILES = frozenset({
     "/index.html", "/privacy.html", "/terms.html", "/auth/desktop.html", "/auth/discord-callback.html",
@@ -116,6 +121,10 @@ def _request_url(raw_path):
     return url
 
 
+# Vite pone la huella del contenido en el nombre: ese archivo no cambia nunca.
+_HASHED_ASSET = re.compile(r"/assets/[\w.-]+-[\w-]{8}\.(?:js|css|woff2?)")
+
+
 def _is_public_asset(path):
     return path in _PUBLIC_FILES or bool(_APP_ENGINE_FILE.fullmatch(path)) or (
         path.startswith(("/assets/", "/achievements/"))
@@ -175,11 +184,11 @@ def _plugin_notice_payload(path: str):
     """Respuesta con el aviso para el plugin, o None si la ruta no lo muestra."""
     items = _plugin_notice_items()
     if path == "/api/home":
-        return {"hero": items[:6], "rows": [{"key": "kinora", "title": PLUGIN_NOTICE, "items": items}]}
+        return {"notice": True, "hero": items[:6], "rows": [{"key": "kinora", "title": PLUGIN_NOTICE, "items": items}]}
     if path in ("/api/search", "/api/smart-search"):
         return {"results": items, "next_cursor": None}
     if path == "/api/browse":
-        return {"items": items, "next_cursor": None}
+        return {"notice": True, "items": items, "next_cursor": None}
     return None
 
 
@@ -333,7 +342,9 @@ def _public_stream_payload(result, grant, *, allow_direct=True, direct_only=Fals
 
         # Solo reproductores de hosters revisados, nunca una URL arbitraria.
         embeds = [embed_url(url) for url in out["embeds"] or () if isinstance(url, str)]
-        out["embeds"] = [url for url in embeds if url][:3] if not result.get("ok") else []
+        # Junto a un vídeo que suena, solo si ese vídeo no trae el audio pedido.
+        wanted = not result.get("ok") or result.get("lang_fallback")
+        out["embeds"] = [url for url in embeds if url][:3] if wanted else []
     for key in ("error", "error_class"):
         value = out.get(key)
         if value and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(value)):
@@ -394,12 +405,12 @@ def load_env():
             os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
 
 
-# Caché en memoria de respuestas TMDB (bytes JSON, LRU con TTL). Home, búsqueda y
-# fichas repetían las mismas consultas en cada visita; con sesión abierta la
-# respuesta HTTP es no-store, así que esta es la única caché que ahorra la ida a TMDB.
+# Caché en memoria de respuestas TMDB (JSON comprimido, LRU). Cada consulta dura según
+# lo que cambia: una ficha, horas; una búsqueda, `TMDB_CACHE_TTL`. Lo vencido se queda
+# hasta que falte sitio, por si TMDB no responde cuando toca renovarlo.
 _TMDB_CACHE = OrderedDict()
 _TMDB_CACHE_LOCK = threading.Lock()
-_TMDB_CACHE_MAX = 800
+_TMDB_CACHE_MAX = 2000
 
 
 def _tmdb_cache_ttl() -> float:
@@ -409,26 +420,46 @@ def _tmdb_cache_ttl() -> float:
         return 600.0
 
 
+def _tmdb_ttl_for(path, base):
+    """Segundos que vale una respuesta de TMDB; con `TMDB_CACHE_TTL=0` no se guarda nada."""
+    if not base or path.startswith("search/"):
+        return base
+    if path.startswith("genre/"):
+        return max(base, 86400)
+    if re.match(r"tv/\d+/season/", path):  # episodios recién anunciados
+        return max(base, 3600)
+    if re.match(r"(?:movie|tv)/\d+", path):
+        return max(base, 6 * 3600)
+    return max(base, 3600)  # tendencias, populares y listados con filtros
+
+
 def tmdb(path, **params):
     key = os.environ.get("TMDB_API_KEY", "")
     if not key:
         raise RuntimeError("Falta TMDB_API_KEY en el archivo .env")
-    ttl = _tmdb_cache_ttl()
+    ttl = _tmdb_ttl_for(path, _tmdb_cache_ttl())
+    raw = old = None
     cache_key = f"{path}?{urlencode(sorted(params.items()))}"
     if ttl:
         now = time.monotonic()
         with _TMDB_CACHE_LOCK:
             hit = _TMDB_CACHE.get(cache_key)
-            if hit and hit[0] > now:
-                _TMDB_CACHE.move_to_end(cache_key)
-                raw = hit[1]
-            else:
-                raw = None
+            if hit:
+                old = hit[1]
+                if hit[0] > now:
+                    _TMDB_CACHE.move_to_end(cache_key)
+                    raw = old
         if raw is not None:
-            return json.loads(raw)
-    data = _tmdb_fetch(path, key, params)
+            return json.loads(zlib.decompress(raw))
+    try:
+        data = _tmdb_fetch(path, key, params)
+    except Exception as exc:
+        if old is None or (isinstance(exc, HTTPError) and exc.code == 404):
+            raise
+        print(f"[tmdb] {type(exc).__name__}: se usa la copia anterior", flush=True)
+        return json.loads(zlib.decompress(old))
     if ttl:
-        raw = json.dumps(data, separators=(",", ":"))
+        raw = zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 1)
         with _TMDB_CACHE_LOCK:
             _TMDB_CACHE[cache_key] = (time.monotonic() + ttl, raw)
             _TMDB_CACHE.move_to_end(cache_key)
@@ -707,6 +738,11 @@ def _parental_rating_verdicts(lists, limit=140):
     except Exception as exc:  # noqa: BLE001
         print(f"[parental] filtro por clasificación falló: {type(exc).__name__}: {exc}", flush=True)
     return verdict
+
+
+def _safe_mark(safe):
+    """Dice al navegador que la respuesta es la del modo seguro: la guarda aparte."""
+    return {"X-Kinora-Safe": "1"} if safe else None
 
 
 def _parental_payload(data, enabled):
@@ -1544,7 +1580,12 @@ def browse(media, category, page, audio, filters=None, ui_lang=None, safe=False)
 
 
 def title_shelves(media, audio, exclude_id=None, ui_lang=None, safe=False):
-    """Filas extra en la ficha: Top 10, joyas, estrenos, comedia, top rated."""
+    """Filas extra en la ficha: Top 10, joyas, estrenos, comedia, top rated.
+
+    Sin `exclude_id` sirven para cualquier ficha: cada fila trae un título de más y la
+    web quita el que se está viendo.
+    """
+    spare = 0 if exclude_id else 1
     lang = ui_tmdb_lang(ui_lang, audio)
     media = "tv" if media == "tv" else "movie"
     exclude_id = str(exclude_id) if exclude_id is not None else None
@@ -1557,7 +1598,7 @@ def title_shelves(media, audio, exclude_id=None, ui_lang=None, safe=False):
             if safe and _parental_blocked(item):
                 continue
             out.append(item)
-            if len(out) >= n:
+            if len(out) >= n + spare:
                 break
         return out
 
@@ -1585,7 +1626,7 @@ def title_shelves(media, audio, exclude_id=None, ui_lang=None, safe=False):
                     continue
                 seen.add(key)
                 out.append(item)
-                if len(out) >= n:
+                if len(out) >= n + spare:
                     return out
             if len(batch) < 10:
                 break
@@ -2858,6 +2899,22 @@ def _public_tv_catalog(language):
     ]}
 
 
+def _build_tv_catalog(language):
+    if _env_flag("KINORA_TVPLUS_ENABLED"):
+        from streams.tvplus_provider import refresh_catalog
+
+        refresh_catalog()
+    if language in ("all", "es"):
+        from streams import pluto_tv
+
+        pluto_tv.refresh_catalog()
+    return _public_tv_catalog(language)
+
+
+# La misma lista para todas las visitas: se arma como mucho una vez por minuto.
+_TV_PAGE = SharedJson(_build_tv_catalog, keep=lambda data: data["categories"])
+
+
 def _tv_find(value):
     wanted = _slugify(value)
     if not wanted:
@@ -2984,6 +3041,7 @@ class Handler(SimpleHTTPRequestHandler):
         self._access_denied = False
         self._ban_check_unavailable = False
         self._media_document = False
+        self._file_cache = ""
         if not super().parse_request():
             return False
         if _env_flag("KINORA_REQUIRE_TRUSTED_PROXY", "0") and not self._proxy_client_ip():
@@ -3056,6 +3114,11 @@ class Handler(SimpleHTTPRequestHandler):
                 and target.is_file()
             ):
                 self._media_document = path == "/index.html"
+                if path.startswith(("/assets/", "/achievements/")):
+                    self._file_cache = (
+                        "public, max-age=31536000, immutable" if _HASHED_ASSET.fullmatch(path)
+                        else "public, max-age=86400"
+                    )
                 return super().send_head()
             return self.send_error(404)
 
@@ -3086,6 +3149,13 @@ class Handler(SimpleHTTPRequestHandler):
     # Ocultar la versión de Python en el header Server.
     server_version = "Kinora"
     sys_version = ""
+
+    def send_response(self, code, message=None):
+        super().send_response(code, message)
+        # Solo si el archivo se entrega: un 404 guardado un año dejaría la página rota.
+        cache, self._file_cache = getattr(self, "_file_cache", ""), ""
+        if cache and code in (200, 304):
+            self.send_header("Cache-Control", cache)
 
     def end_headers(self):
         if getattr(self, "_media_document", False):
@@ -3163,6 +3233,28 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header(name, value)
         self.end_headers()
         self._write_raw(raw)
+
+    def send_shared_json(self, etag, body):
+        """Respuesta de `SharedJson`; 304 si el navegador ya la tiene."""
+        known = [tag.strip().removeprefix("W/") for tag in (self.headers.get("If-None-Match") or "").split(",")]
+        unchanged = etag in known
+        packed = "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+        self.send_response(304 if unchanged else 200)
+        self.send_header("ETag", etag)
+        # `private`: una caché compartida (Cloudflare) se saltaría la cookie de visita.
+        self.send_header("Cache-Control", "private, max-age=60, stale-while-revalidate=600")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("X-Robots-Tag", "noindex, nofollow")
+        if unchanged:
+            return self.end_headers()
+        if packed:
+            self.send_header("Content-Encoding", "gzip")
+        else:
+            body = gzip.decompress(body)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self._write_raw(body)
 
     def _write_raw(self, raw: bytes) -> bool:
         """Escribe el cuerpo tolerando que el cliente ya se haya ido.
@@ -3717,14 +3809,16 @@ class Handler(SimpleHTTPRequestHandler):
                 print(f"[og] fallo {key}: {exc}", flush=True)
                 png = _og_fallback_png()
             with _OG_CACHE_LOCK:
-                if len(_OG_CACHE) > 220:
-                    _OG_CACHE.clear()
+                _OG_CACHE.pop(key, None)
                 _OG_CACHE[key] = (now, png)
+                # Cada imagen pasa de 1 MB: el tope va por peso, no por cantidad.
+                while len(_OG_CACHE) > 1 and sum(len(kept) for _, kept in _OG_CACHE.values()) > 24 * 1024 * 1024:
+                    del _OG_CACHE[next(iter(_OG_CACHE))]
 
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(png)))
-        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Cache-Control", "public, max-age=604800")
         self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.end_headers()
         self._write_raw(png)
@@ -4948,15 +5042,7 @@ class Handler(SimpleHTTPRequestHandler):
                 language = p.get("language", "es")
                 if language != "all" and language not in _TV_FILES:
                     return self.send_json(400, {"error": "invalid_language"})
-                if _env_flag("KINORA_TVPLUS_ENABLED"):
-                    from streams.tvplus_provider import refresh_catalog
-
-                    refresh_catalog()
-                if language in ("all", "es"):
-                    from streams import pluto_tv
-
-                    pluto_tv.refresh_catalog()
-                return self.send_json(200, _public_tv_catalog(language))
+                return self.send_shared_json(*_TV_PAGE.get(language))
 
             if u.path == "/api/tv/play":
                 from streams import tv_health
@@ -5705,7 +5791,7 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/home":
                 safe = self._parental_enabled()
                 payload = home(wanted_audio(p.get("audio")), ui_lang=p.get('ui_lang'), safe=safe)
-                return self.send_json(200, _parental_payload(payload, safe))
+                return self.send_json(200, _parental_payload(payload, safe), headers=_safe_mark(safe))
 
             if u.path == "/api/genres":
                 # Nombres de género ya traducidos por TMDB al idioma de la UI.
@@ -5758,9 +5844,9 @@ class Handler(SimpleHTTPRequestHandler):
                         return _parental_payload({"items": rows}, safe)["items"]
 
                     items, cursor, _ = _catalog_batch(fetch_page, p.get("cursor"), prepare)
-                    return self.send_json(200, {"items": items, "next_cursor": cursor})
+                    return self.send_json(200, {"items": items, "next_cursor": cursor}, headers=_safe_mark(safe))
 
-                return self.send_json(200, _parental_payload(browse_page(page), safe))
+                return self.send_json(200, _parental_payload(browse_page(page), safe), headers=_safe_mark(safe))
 
             if u.path == "/api/related":
                 try:
@@ -5772,7 +5858,7 @@ class Handler(SimpleHTTPRequestHandler):
                 items = _parental_prune(
                     related(mid, media, wanted_audio(p.get("audio")), ui_lang=p.get('ui_lang'), safe=safe), safe
                 )
-                return self.send_json(200, {"items": items})
+                return self.send_json(200, {"items": items}, headers=_safe_mark(safe))
 
             if u.path == "/api/title_shelves":
                 try:
@@ -5780,16 +5866,15 @@ class Handler(SimpleHTTPRequestHandler):
                 except ValueError:
                     mid = 0
                 media = p.get("media") or "movie"
+                safe = self._parental_enabled()
                 shelves = title_shelves(
                     media,
                     wanted_audio(p.get("audio")),
                     exclude_id=mid or None,
                     ui_lang=p.get('ui_lang'),
-                    safe=self._parental_enabled(),
+                    safe=safe,
                 )
-                return self.send_json(
-                    200, _parental_payload({"shelves": shelves}, self._parental_enabled())
-                )
+                return self.send_json(200, _parental_payload({"shelves": shelves}, safe), headers=_safe_mark(safe))
 
 
             if u.path == "/api/detail":
@@ -5927,6 +6012,8 @@ if __name__ == "__main__":
     from streams import epic_tv
 
     epic_tv.start_monitor()
+    # Tras un reinicio, la primera visita a la TV tampoco espera a las demás webs.
+    threading.Thread(target=_TV_PAGE.get, args=("es",), daemon=True).start()
     print(f"Kinora en http://localhost:{PORT}")
     bind_host = os.environ.get("KINORA_BIND_HOST", "").strip()
     if not bind_host and _env_flag("KINORA_REQUIRE_TRUSTED_PROXY", "0"):

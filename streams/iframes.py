@@ -7,18 +7,26 @@ propio hoster en un iframe y el usuario pasa esa verificación él mismo.
 
 Solo se aceptan hosters probados en navegador con pocos anuncios:
   - vimeos (Cinecalidad): un anuncio en vídeo que se salta a los 5 s.
-  - byse / filemoon: verificación de un clic, sin popups engañosos.
+  - byse / filemoon: verificación de un clic, sin popups engañosos. Cada dueño
+    decide si pone anuncios y dónde se puede incrustar: se lee de `/embed/settings`.
 dood queda fuera: su página pide "Permitir notificaciones" con un anuncio
 engañoso. Ninguno acepta `sandbox` (lo detectan y no reproducen).
 
 Antes de ofrecer un iframe se comprueba desde el servidor que el vídeo existe
 (sin pasar ninguna verificación): así no se ofrece un reproductor vacío.
+
+Los hosters que abre cada proveedor se anotan sin gastar red (`cancel.note_embed`)
+y solo se comprueban al final, si falta el audio pedido. El vídeo va del hoster al
+navegador: no usa ni CPU ni tráfico del servidor.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
-from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Iterable, List, Optional
 from urllib.parse import urlsplit
 
@@ -28,7 +36,13 @@ _TIMEOUT = 6
 _UA_HEADERS = {"Accept-Language": "es-ES,es;q=0.9"}
 # Orden de preferencia: el de menos anuncios primero.
 _RANK = ("vimeos", "byse", "vidfast")
-_BYSE_HOSTS = ("filemoon.sx", "filemoon.to", "filemoon.eu", "kerapoxy.cc")
+_BYSE_HOSTS = ("filemoon.sx", "filemoon.to", "filemoon.eu", "kerapoxy.cc", "pomfy-cdn.shop")
+_SITE = "kinora.com.co"
+# Resultado de la última comprobación de cada vídeo: (caduca, puntos).
+_CHECKED: dict = {}
+_CHECKED_LOCK = threading.Lock()
+_CHECKED_MAX = 2000
+_ALIVE_TTL, _DEAD_TTL = 3600.0, 600.0
 # VidFast: el reproductor se genera con una máquina virtual ofuscada
 # (`_protection/v3`, `vm-key-v2`): la URL del m3u8 sale de un POST de un solo
 # uso y repetirlo desde el servidor da 409. La página sí se puede embeber (no
@@ -94,7 +108,40 @@ def is_alive(url: str, page_status: int, page_text: str) -> bool:
     return False
 
 
-def _check(url: str, referer: str) -> bool:
+def _byse_points(host: str, code: str, headers: dict) -> int:
+    """0 = no se puede incrustar aquí · 1 = se puede · 2 = además, sin anuncios."""
+    try:
+        response = http_client.get(
+            f"https://{host}/api/videos/{code}/embed/settings", headers=headers, timeout=_TIMEOUT,
+        )
+        rules = json.loads(response.text) if response.status_code == 200 else None
+    except Exception:  # noqa: BLE001 - sin ajustes no se sabe: se ofrece detrás
+        rules = None
+    if not isinstance(rules, dict):
+        return 1
+    allowed = str(rules.get("embed_domain_allowed") or "").lower()
+    if rules.get("premium_only") or (allowed and _SITE not in allowed):
+        return 0
+    return 2 if str(rules.get("ads_mode")) == "0" else 1
+
+
+def _checked(url: str, referer: str) -> int:
+    """`_check` recordado: el mismo título no se vuelve a preguntar en una hora."""
+    now = time.monotonic()
+    with _CHECKED_LOCK:
+        known = _CHECKED.get(url)
+    if known and known[0] > now:
+        return known[1]
+    points = int(_check(url, referer))
+    with _CHECKED_LOCK:
+        if len(_CHECKED) >= _CHECKED_MAX:
+            _CHECKED.clear()
+        _CHECKED[url] = (now + (_ALIVE_TTL if points else _DEAD_TTL), points)
+    return points
+
+
+def _check(url: str, referer: str) -> int:
+    """0 si no se puede ofrecer; más puntos cuanto menos moleste."""
     family = _family(url)
     code = _code(url, family) if family else None
     if not code:
@@ -108,7 +155,9 @@ def _check(url: str, referer: str) -> bool:
         return False
     # Una ficha de VidFast pasa de 200 KB y el token del reproductor viaja al
     # final del RSC: recortar a 20 KB daba el vídeo por muerto.
-    return is_alive(url, response.status_code, (response.text or "")[:200_000])
+    if not is_alive(url, response.status_code, (response.text or "")[:200_000]):
+        return 0
+    return _byse_points(host, code, headers) if family == "byse" else 1
 
 
 def enabled() -> bool:
@@ -119,7 +168,9 @@ def enabled() -> bool:
     return (os.environ.get("STREAM_IFRAME_FALLBACK") or "").strip().lower() in ("1", "true", "yes")
 
 
-def iframe_fallbacks(embeds: Iterable[str], *, referer: str = "", limit: int = 3) -> List[str]:
+def iframe_fallbacks(
+    embeds: Iterable[str], *, referer: str = "", limit: int = 3, seconds: float = _TIMEOUT + 2,
+) -> List[str]:
     """Reproductores embebibles con el vídeo vivo, del de menos anuncios al de más."""
     if not enabled():
         return []
@@ -133,13 +184,13 @@ def iframe_fallbacks(embeds: Iterable[str], *, referer: str = "", limit: int = 3
     seen = seen[: limit * 2]
     if not seen:
         return []
-    checks = [_pool.submit(cancel.carry(_check), url, referer) for url in seen]
-    alive = []
-    for url, future in zip(seen, checks):
-        try:
-            ok = future.result(timeout=_TIMEOUT + 2)
-        except Exception:  # noqa: BLE001
-            ok = False
-        if ok:
-            alive.append(url)
+    checks = {url: _pool.submit(cancel.carry(_checked), url, referer) for url in seen}
+    done, _ = wait(checks.values(), timeout=seconds)
+    points = {
+        url: future.result() for url, future in checks.items()
+        if future in done and not future.cancelled() and future.exception() is None
+    }
+    alive = [url for url in seen if points.get(url)]
+    # Dentro de cada familia, primero el que no tiene anuncios.
+    alive.sort(key=lambda url: (_RANK.index(_family(url)), -points[url]))
     return alive[:limit]

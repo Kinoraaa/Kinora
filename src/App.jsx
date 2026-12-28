@@ -20,6 +20,7 @@ import { resolveLocale, useT, useI18n } from './i18n';
 import { embeddedTitle } from './lib/pageTitle';
 import { useRouteSeo } from './lib/seo';
 import { normalizeAudioLang, streamLangFor } from './lib/audioLangs';
+import { shelvesWithout } from './lib/catalogCache';
 import { api, audioFilter, mediaKey, metadataLocale, primePlaybackVerification } from './lib/media';
 import { listHistory, listContinueWatching, saveProgress, clearHistory, getProgress } from './lib/history';
 import { clearWatched, syncWatched, waitForWatchedSync } from './lib/profile';
@@ -356,21 +357,26 @@ export default function App() {
 
   useEffect(() => {
     if (!activeItem) return undefined;
-    const key = cacheKey(activeItem);
+    // Las filas son las mismas en todas las fichas de películas (o de series): se
+    // piden una vez y aquí solo se quita el título abierto.
+    const media = activeItem.media || 'movie';
+    const audio = audioFilter(activeItem);
+    const key = `${media}|${audio}|${metadataLocale()}|${parentalOn}`;
+    const show = shelves => setTitleShelves(shelvesWithout(shelves, activeItem.id));
     const token = ++shelvesToken.current;
     const cached = shelvesCache.current.get(key);
     if (cached) {
-      setTitleShelves(cached);
+      show(cached);
       setShelvesLoading(false);
       return undefined;
     }
     setShelvesLoading(true);
-    api('/api/title_shelves', { id: activeItem.id, media: activeItem.media || 'movie', audio: audioFilter(activeItem) })
+    api('/api/title_shelves', { media, audio })
       .then(data => {
         if (token !== shelvesToken.current) return;
         const shelves = data?.shelves || [];
         shelvesCache.current.set(key, shelves);
-        setTitleShelves(shelves);
+        show(shelves);
       })
       .catch(() => {
         if (token === shelvesToken.current) setTitleShelves([]);
@@ -379,7 +385,7 @@ export default function App() {
         if (token === shelvesToken.current) setShelvesLoading(false);
       });
     return undefined;
-  }, [activeItem, dubLang]);
+  }, [activeItem, dubLang, parentalOn]);
 
   const writeUrl = useCallback((next, options = {}) => {
     if (typeof window === 'undefined') return;

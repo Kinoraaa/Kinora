@@ -7,20 +7,28 @@ import { tmdbSize } from '../lib/tmdbImage';
 import AdFrame from './AdFrame';
 import './Showcase.css';
 
-/** Foto que aparece con un fundido; mientras tanto se ve lo que haya debajo. */
+// Fotos ya vistas en esta visita: el navegador las tiene, así que salen de una vez.
+const seen = new Set();
+
+/** Foto que aparece con un fundido la primera vez; mientras tanto se ve lo que haya debajo. */
 export function Art({ src, eager = false, className = '' }) {
-  const [ready, setReady] = useState(false);
+  const known = seen.has(src);
+  const [ready, setReady] = useState(known);
   if (!src) return null;
+  const show = () => {
+    seen.add(src);
+    setReady(true);
+  };
   return (
     <img
-      ref={node => { if (node?.complete && node.naturalWidth) setReady(true); }}
+      ref={node => { if (node?.complete && node.naturalWidth) show(); }}
       className={`mv-art${className ? ` ${className}` : ''}${ready ? ' is-ready' : ''}`}
       src={src}
       alt=""
-      loading={eager ? 'eager' : 'lazy'}
-      decoding="async"
+      loading={eager || known ? 'eager' : 'lazy'}
+      decoding={known ? 'auto' : 'async'}
       draggable={false}
-      onLoad={() => setReady(true)}
+      onLoad={show}
     />
   );
 }

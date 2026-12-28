@@ -45,6 +45,10 @@ def _fetch(kind: str, cid: str, key: str) -> dict:
     result = {field: data[field] for field in fields if field in data}
     if kind == "tv":
         result["imdb_id"] = (data.get("external_ids") or {}).get("imdb_id") or result.get("imdb_id")
+        # [temporada, estreno]: distingue series que se llaman igual (Batman 1966 y 2004).
+        result["season_dates"] = [
+            [row.get("season_number"), row.get("air_date") or ""] for row in data.get("seasons") or []
+        ]
     result["translations"] = [
         (
             f"{row.get('iso_639_1', '')}-{row.get('iso_3166_1', '')}",

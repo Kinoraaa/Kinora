@@ -29,10 +29,14 @@ class ChainCancelled(BaseException):
 
 
 class Token:
-    __slots__ = ("_ev", "deadline", "_parent")
+    __slots__ = ("_ev", "deadline", "_parent", "embeds")
 
-    def __init__(self, deadline: Optional[float] = None, *, parent: Optional[Token] = None) -> None:
+    def __init__(
+        self, deadline: Optional[float] = None, *, parent: Optional[Token] = None, embeds: Optional[list] = None,
+    ) -> None:
         self._ev = threading.Event()
+        # Dónde dejar los reproductores embebibles de esta búsqueda (`offer_embeds`).
+        self.embeds = embeds
         self.deadline = deadline
         self._parent = parent
 
@@ -81,12 +85,14 @@ def request_timeout(seconds: float) -> float:
 # algo y si alguien contestó, para no confundir un sitio caído con un título
 # que falta.
 class Contact:
-    __slots__ = ("sent", "answered", "refused", "verified")
+    __slots__ = ("sent", "answered", "refused", "verified", "embeds")
 
     def __init__(self) -> None:
         self.sent = self.answered = self.refused = False
         # Enlaces ya comprobados en este intento (los usa `validate_stream`).
         self.verified: dict = {}
+        # Hosters que el proveedor abrió para el audio pedido (ver `note_embed`).
+        self.embeds: list = []
 
 
 _contact: contextvars.ContextVar[Optional[Contact]] = contextvars.ContextVar("kinora_contact", default=None)
@@ -118,6 +124,22 @@ def verified_links() -> Optional[dict]:
     """Enlaces comprobados en el intento en curso; None fuera de una cadena."""
     contact = _contact.get()
     return contact.verified if contact is not None else None
+
+
+def note_embed(url: Any) -> None:
+    """Anota un hoster que se intentó resolver, por si solo sirve su propio reproductor."""
+    contact = _contact.get()
+    if contact is not None and isinstance(url, str) and url not in contact.embeds and len(contact.embeds) < 24:
+        contact.embeds.append(url)
+
+
+def offer_embeds(urls: Any) -> None:
+    """Pasa lo anotado a la búsqueda. Queda aunque la cadena se corte después."""
+    token = _current.get()
+    while token is not None and token.embeds is None:
+        token = token._parent
+    if token is not None:
+        token.embeds.extend(url for url in list(urls) if url not in token.embeds)
 
 
 def _is_metadata(url: Any) -> bool:

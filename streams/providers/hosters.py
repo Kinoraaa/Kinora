@@ -30,6 +30,7 @@ from typing import Dict, List, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 
 from streams import host_headers, hoster_gate, http_client
+from streams import cancel
 from streams.concurrent_lookup import discovery
 
 _TIMEOUT = 7
@@ -240,16 +241,17 @@ BYSE_HOSTS = (
     "moonmov.pro",
     "96ar.com",
     "f16px.com",
+    "pomfy-cdn.shop",
 )
 _BYSE_TIMEOUT = 14
 _BYSE_POW_SECONDS = 30.0
 
 
 def byse_enabled() -> bool:
-    """Byse está apagado (dic-2026): su cálculo ocupa la CPU de la VM y no se puede cancelar.
+    """Resolver Byse en el servidor está apagado (dic-2026): ocupa la CPU de la VM.
 
-    El código se conserva para pruebas: `STREAM_BYSE=1` lo enciende. Apagado, sus
-    dominios se tratan como antes de añadirlo.
+    El código se conserva para pruebas: `STREAM_BYSE=1` lo enciende. Apagado no se
+    pide nada a sus dominios; el título se ofrece con su reproductor (`streams.iframes`).
     """
     return os.environ.get("STREAM_BYSE", "").strip().lower() in ("1", "true", "yes")
 
@@ -1058,11 +1060,13 @@ def _filemoon_page_stream(url: str, code: str) -> List[str]:
     return []
 
 
-def _is_byse_host(url: str) -> bool:
-    if not byse_enabled():
-        return False
+def on_byse_network(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return host.startswith("byse") or _on(host, BYSE_HOSTS)
+
+
+def _is_byse_host(url: str) -> bool:
+    return byse_enabled() and on_byse_network(url)
 
 
 def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[str]:
@@ -2058,6 +2062,11 @@ def resolve_hoster_url(
 
     if not url or not url.startswith("http"):
         return []
+    cancel.note_embed(url)
+    if on_byse_network(url) and not byse_enabled():
+        # Su vídeo solo sale tras una verificación en el navegador: aquí no hay nada
+        # que pedir. Lo ofrece `streams.iframes` con el reproductor del propio Byse.
+        return []
     from streams.providers.hosters_scrape_extra import PELISSER_HOST, https_url, resolve_oafsuwb, resolve_pelisser_proxy
 
     parsed = https_url(url)
@@ -2092,6 +2101,7 @@ def resolve_hoster_url(
 
 def resolve_hoster_source(url: str, referer: str = "https://embed69.org/") -> tuple[List[str], Dict[str, str]]:
     """Como resolve_hoster_url, pero conserva las cabeceras que exige el CDN."""
+    cancel.note_embed(url)
     if _host_family(url) == "vimeos":
         return resolve_vimeos_source(url, referer)
     if _is_byse_host(url):

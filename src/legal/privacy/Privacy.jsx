@@ -225,6 +225,7 @@ const COOKIES = [
   ['Necesaria', 'kinora:consent (localStorage)', 'Kinora', 'Recordar tu elección de cookies', 'Hasta que la borres', 'No'],
   ['Funcional', 'kinora:auth-session, kinora:profile (localStorage)', 'Kinora', 'Mostrar tu cuenta y perfil sin recargar', 'Hasta cerrar sesión', 'No'],
   ['Funcional', 'kinora:mi-lista, kinora:history:*, kinora:settings (localStorage)', 'Kinora', 'Listas, historial y preferencias en tu dispositivo', 'Hasta que los borres', 'No'],
+  ['Funcional', 'kinora-catalogo-*, kinora-tv-* (Cache Storage), kinora:catalogo-seguro (localStorage)', 'Kinora', 'Mostrar el catálogo y los canales sin volver a descargarlos', 'Hasta 30 días o hasta que los borres', 'No'],
   ['Funcional', 'kinora:sub:v1:* (localStorage / IndexedDB)', 'Kinora', 'Reutilizar subtítulos descargados', 'Hasta que se purguen', 'No'],
   ['Funcional', 'kinora:friends-panel (sessionStorage), kinora:friends-dock-x, kinora:guest-notices-read (localStorage)', 'Kinora', 'Estado y posición del panel de amigos y anuncios leídos sin cuenta', 'Hasta cerrar la pestaña o borrarlos', 'No'],
   ['Funcional', 'kinora:e2e:*, kinora:chat-* (localStorage)', 'Kinora', 'Claves de salas cifradas y ajustes del chat y micrófono', 'Hasta que los borres', 'No'],

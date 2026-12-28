@@ -98,3 +98,25 @@
 .embed-player__next:focus-visible {
   background: rgba(255, 255, 255, 0.14);
 }
+
+/* Bajo el reproductor de Kinora: cambia al externo cuando es el único con el doblaje. */
+.embed-player__switch {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  margin-top: 10px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #f4f4f5;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.embed-player__switch:hover,
+.embed-player__switch:focus-visible {
+  background: rgba(255, 255, 255, 0.16);
+}

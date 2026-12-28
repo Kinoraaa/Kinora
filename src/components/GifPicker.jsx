@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
+import { useAuth } from '../lib/auth';
 import './GifPicker.css';
 
 const ID_RE = /^[A-Za-z0-9]{5,40}$/;
@@ -24,10 +25,16 @@ export function GifImage({ id, className = '', alt = 'GIF' }) {
 }
 
 let probe = null;
-/** Pregunta una vez si el servidor tiene GIFs configurados. */
+/** Pregunta una vez si el servidor tiene GIFs configurados. Sin sesión siempre diría que no. */
 export function useGifsEnabled() {
+  const { user } = useAuth();
+  const signedIn = Boolean(user?.id);
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
+    if (!signedIn) {
+      setEnabled(false);
+      return undefined;
+    }
     probe ||= fetch('/api/gifs?q=', { credentials: 'same-origin' })
       .then(res => res.ok)
       .catch(() => false)
@@ -40,7 +47,7 @@ export function useGifsEnabled() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [signedIn]);
   return enabled;
 }
 

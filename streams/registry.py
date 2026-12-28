@@ -30,6 +30,7 @@ from streams import provider_metrics
 from streams.audio import ORIGINAL, family, original_language, serves
 from streams.base import BaseProvider, empty_result
 from streams.concurrent_lookup import probes
+from streams.iframes import embed_url
 from streams.stream_type import stream_type_for
 from streams.validate import is_bad_stream_url
 
@@ -80,7 +81,7 @@ def _es_chain() -> List[str]:
         # Bettix Full FHD (catálogo propio de Cinebetix, ~42.000 títulos por TMDB).
         # Sigue detrás de KINORA_BETTIXFULLHD_VOD_ENABLED hasta validarlo en vivo.
         "bettixfullhd",
-        # Fase 4: KingRed (Firebase anónimo) y HDFull (catálogo TMDB + hosters).
+        # Fase 4: BRFlix (portugués), KingRed (Firebase anónimo) y HDFull.
         "kingred",
         "hdfull",
         "videoapi",
@@ -233,9 +234,11 @@ def _fr_chain() -> List[str]:
 
 
 def _pt_chain() -> List[str]:
-    # Vacía a propósito: ningún proveedor activo tiene audio en portugués (dic-2026).
-    # Quien lo pide recibe el audio original con subtítulos (`audio.fallback_for`).
-    chain = ["yapgrid", "vidlink", "vidapi"]
+    # BRFlix (brflix.lat) y Pobreflix (pobreflixz.live → watchplay.shop): doblaje
+    # portugués (PT-BR) por TMDB, con CDN directos. Si no hay doblaje, la cadena
+    # sigue y `audio.fallback_for` deja el audio original con subtítulos en portugués.
+    # Pomfy va detrás: solo sirve los títulos que tiene en Flyfile (~1 de cada 5).
+    chain = ["brflix", "pobreflix", "pomfy", "yapgrid", "vidlink", "vidapi"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
@@ -399,6 +402,9 @@ def _load_builtin() -> Dict[str, type]:
         # Bettix Full FHD: catálogo propio de Cinebetix por TMDB (MP4 firmado).
         "bettixfullhd": "streams.providers.bettixfullhd:BettixFullHDProvider",
         # Fase 4: VOD nuevo por TMDB.
+        "brflix": "streams.providers.brflix:BrflixProvider",
+        "pobreflix": "streams.providers.pobreflix:PobreflixProvider",
+        "pomfy": "streams.providers.pomfy:PomfyProvider",
         "kingred": "streams.providers.kingred:KingRedProvider",
         "hdfull": "streams.providers.hdfull:HDFullProvider",
         "retrotve": "streams.providers.retrotve:RetroTVEProvider",
@@ -518,6 +524,10 @@ def normalize_source(source: str) -> str:
         "vidmoly": "vidmoly",
         "okru": "okru", "ok.ru": "okru", "ok": "okru",
         "retrotve": "retrotve", "retro": "retrotve", "retrotve.com": "retrotve",
+        "brflix": "brflix", "brflix.lat": "brflix",
+        "pobreflix": "pobreflix", "pobreflixz": "pobreflix", "pobreflixz.live": "pobreflix",
+        "watchplay": "pobreflix", "watchplay.shop": "pobreflix",
+        "pomfy": "pomfy", "pomfy.my": "pomfy", "pomfy.stream": "pomfy",
     }
     if s in aliases:
         return aliases[s]
@@ -614,6 +624,9 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "vidnest",
         "meowtv",
         "megaplay",
+        "brflix",
+        "pobreflix",
+        "pomfy",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
         # y pisa un resultado bueno del id anterior.
@@ -934,6 +947,12 @@ _ID_BASED_PROVIDERS = frozenset(
         "wiflix",
         # Mapeo manual por TMDB id: el embed no lleva el título en la URL.
         "manual",
+        # BRFlix resuelve por TMDB id contra su propio resolvedor (zeus).
+        "brflix",
+        # Pobreflix resuelve por TMDB id en su reproductor directo (watchplay).
+        "pobreflix",
+        # Pomfy resuelve por TMDB id en su propia API.
+        "pomfy",
     }
 )
 
@@ -1031,6 +1050,9 @@ def _try_one_provider(
         data["resolved_id"] = ident
         _note_silent_site(pname, data, contact)
         err = data.get("error")
+        embeds = [url for url in map(embed_url, contact.embeds) if url]
+        if embeds and not str(err).endswith("title_mismatch") and _title_guard_ok(pname, content_id, is_tv, data):
+            _cancel.offer_embeds(embeds)
 
         # No pisar un validation_failed / hoster_empty con needs_title del siguiente id
         if err and last.get("error") in ("validation_failed", "hoster_empty", "no_embeds") and err in (
@@ -1182,6 +1204,9 @@ def _unverified_hold_seconds(lang: str) -> float:
     """Espera máxima por un proveedor con idioma verificado (0 = desactivada)."""
     if str(lang or "").lower() in ("sub", "en", ORIGINAL):
         return 0.0  # ahí el subtitulado no es un error
+    if str(lang or "").lower().startswith("pt"):
+        # BRFlix tarda 12-20 s en dar un doblaje: el «legendado» de Pobreflix, 2 s.
+        return max(0.0, float(os.environ.get("STREAM_SUBTITLED_GRACE_SEC", "8")))
     try:
         return max(0.0, float(os.environ.get("STREAM_UNVERIFIED_HOLD_SEC") or "3"))
     except ValueError:
@@ -1374,6 +1399,11 @@ def resolve_with_chain(
     # Recalcular prioridad DESPUÉS del ranking/prefer (antes quedaba obsoleta).
     order = {name: i for i, name in enumerate(chain)}
 
+    def standing(name, res):
+        """Puesto en la cadena; el original subtitulado va detrás de todo doblaje."""
+        return order.get(name, 10**9) + (len(order) if subtitled_track(res) else 0)
+
+
     pool = _PREFETCH_PROVIDER_POOL if prefetch else _PROVIDER_POOL
     workers = _PREFETCH_PROVIDER_WORKERS if prefetch else _PROVIDER_WORKERS
     parent_token = _cancel.current()
@@ -1535,7 +1565,7 @@ def resolve_with_chain(
                 best_i = 10**9
                 for name, res in results.items():
                     if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res.get("stream_url") or "", res.get("stream_type") or ""):
-                        i = order.get(name, 10**9)
+                        i = standing(name, res)
                         if i < best_i:
                             best = res
                             best_i = i
@@ -1547,7 +1577,7 @@ def resolve_with_chain(
                     first_success_ts = time.monotonic()
                 # Un ganador sin idioma verificado espera algo más a los de mayor prioridad.
                 best_grace = GRACE_SEC
-                if hold_sec and chain[best_i] in _UNVERIFIED_AUDIO_PROVIDERS:
+                if hold_sec and (best_i >= len(chain) or chain[best_i] in _UNVERIFIED_AUDIO_PROVIDERS):
                     best_grace = max(GRACE_SEC, hold_sec)
 
                 # Si ya ganó el de mayor prioridad absoluta de la cadena, salida inmediata
@@ -1580,7 +1610,7 @@ def resolve_with_chain(
             # Con su tipo: sin él, un MPEG-TS por http (TeleLatino) se daba por malo
             # después de haber parado a los demás, y la búsqueda acababa sin nada.
             if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res["stream_url"], res.get("stream_type") or ""):
-                i = order.get(name, 10**9)
+                i = standing(name, res)
                 if i < best_i:
                     best = res
                     best_i = i
@@ -1607,7 +1637,7 @@ def resolve_with_chain(
                 )
             best["tried"] = tried
             best["lang"] = lang
-            provider_metrics.record_win(chain[best_i])
+            provider_metrics.record_win(chain[best_i % len(chain)])
             best["lang_mismatch"] = _lang_mismatch(best.get("provider"), lang)
             print(
                 f"[providers] OK lang={lang} provider={best.get('provider')} "

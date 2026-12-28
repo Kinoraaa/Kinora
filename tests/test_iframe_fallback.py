@@ -1,7 +1,10 @@
+import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from streams import iframes, registry
+from streams import cancel, iframes, registry
+from streams.base import BaseProvider, empty_result
 from streams.providers import cinecalidad
 
 
@@ -47,6 +50,83 @@ class EmbedUrlTests(unittest.TestCase):
                 patch.dict("os.environ", {"STREAM_IFRAME_FALLBACK": ""}):
             self.assertEqual(iframes.iframe_fallbacks(["https://vimeos.net/embed-z0gg359cig75.html"]), [])
         check.assert_not_called()
+
+
+class ByseEmbedTests(unittest.TestCase):
+    URL = "https://bysesukior.com/e/pi1rpfpx8d4y"
+
+    def setUp(self):
+        iframes._CHECKED.clear()
+        self.addCleanup(iframes._CHECKED.clear)
+        # Sin esto, los enlaces «ya comprobados» pasan a las pruebas siguientes.
+        self.addCleanup(cancel._contact.set, None)
+        self.rules = {}
+        self.asked = []
+
+    def _get(self, url, **_):
+        self.asked.append(url)
+        code = url.split("/videos/")[1].split("/")[0]
+        body = self.rules.get(code, {}) if url.endswith("/settings") else {"code": code}
+        return SimpleNamespace(status_code=200, text=json.dumps(body))
+
+    def _fallbacks(self, *urls):
+        with patch.object(iframes.http_client, "get", side_effect=self._get), \
+                patch.dict("os.environ", {"STREAM_IFRAME_FALLBACK": "1"}):
+            return iframes.iframe_fallbacks(urls)
+
+    def test_the_owner_rules_decide_what_is_offered(self):
+        self.rules = {
+            "conanuncios1": {"ads_mode": "2"},
+            "sinanuncios1": {"ads_mode": "0", "embed_domain_allowed": ""},
+            "otrodominio1": {"ads_mode": "0", "embed_domain_allowed": "otro.example"},
+            "solopremium1": {"premium_only": True},
+        }
+        urls = [f"https://bysesukior.com/e/{code}" for code in self.rules]
+        self.assertEqual(self._fallbacks(*urls), [urls[1], urls[0]])
+
+    def test_the_same_video_is_asked_once(self):
+        self.assertEqual(self._fallbacks(self.URL), [self.URL])
+        asked = len(self.asked)
+        self.assertEqual(self._fallbacks(self.URL), [self.URL])
+        self.assertEqual((asked, len(self.asked)), (2, 2))
+
+    def test_no_verification_route_is_ever_called(self):
+        self._fallbacks(self.URL)
+        self.assertTrue(all(url.endswith(("/embed/details", "/embed/settings")) for url in self.asked))
+
+    def test_hosters_note_the_player_without_network(self):
+        from streams.providers import hosters
+
+        chain = cancel.Token(embeds=[])
+        contact = cancel.watch_contact()
+        with patch.dict("os.environ", {"STREAM_BYSE": ""}), \
+                patch.object(hosters.http_client, "get") as get, patch.object(hosters.http_client, "post") as post:
+            self.assertEqual(hosters.resolve_embeds([self.URL], referer="https://x.example/"), [])
+        get.assert_not_called()
+        post.assert_not_called()
+        self.assertEqual(contact.embeds, [self.URL])
+        cancel.set_current(cancel.Token(parent=chain))
+        self.addCleanup(cancel.set_current, None)
+        cancel.offer_embeds(contact.embeds)
+        self.assertEqual(chain.embeds, [self.URL])
+
+    def test_a_page_of_another_title_offers_nothing(self):
+        class Provider(BaseProvider):
+            name, langs = "x", ("es-MX",)
+
+            def resolve_movie(self, content_id):
+                cancel.note_embed(ByseEmbedTests.URL)
+                return empty_result("x", error="hoster_empty", ref_url="https://x.example/otra")
+
+        for right, expected in ((True, [self.URL]), (False, [])):
+            chain = cancel.Token(embeds=[])
+            cancel.set_current(chain)
+            self.addCleanup(cancel.set_current, None)
+            with patch.object(registry, "get_provider", return_value=Provider()), \
+                    patch.object(registry, "_circuit_open", return_value=False), \
+                    patch.object(registry, "_title_guard_ok", return_value=right):
+                registry._try_one_provider("x", "550", None, False, 1, 1)
+            self.assertEqual(chain.embeds, expected)
 
 
 class ChainTests(unittest.TestCase):
@@ -113,6 +193,17 @@ class PublicPayloadTests(unittest.TestCase):
             "embeds": ["https://vimeos.net/embed-z0gg359cig75.html", "https://evil.example/e/abcdef"],
         }, "")
         self.assertEqual(payload["embeds"], ["https://vimeos.net/embed-z0gg359cig75.html"])
+
+    def test_a_playing_video_keeps_them_only_when_its_audio_is_not_the_wanted_one(self):
+        import server
+
+        url = "https://vimeos.net/embed-z0gg359cig75.html"
+        for fallback, expected in ((True, [url]), (False, [])):
+            payload = server._public_stream_payload({
+                "ok": True, "lang_fallback": fallback, "embeds": [url],
+                "streams": [{"url": "https://cdn.example.com/a.m3u8", "type": "hls"}],
+            }, "")
+            self.assertEqual(payload["embeds"], expected)
 
 
 if __name__ == "__main__":

@@ -111,6 +111,7 @@ export default function WatchView({
     ? t('watch.episodesError')
     : t(activeSeasonData?.upcoming ? 'watch.episodeUpcoming' : 'watch.episodesEmpty');
   const [startedKey, setStartedKey] = useState('');
+  const [dubKey, setDubKey] = useState('');
   const [streamData, setStreamData] = useState(null);
   const [retryLookup, setRetryLookup] = useState(0);
   // Los enlaces hallados al entrar caducan: si se pulsa «Reproducir» mucho después, se renuevan.
@@ -681,18 +682,16 @@ export default function WatchView({
   const genres = detail?.genres ?? [];
   const audios = detail?.audio ?? item?.audio ?? [];
   const overview = isSeries && episode ? episode.overview || detail?.overview : detail?.overview || item?.overview || '';
-  const kindText = item?.kind === 'tv' ? t('home.series') : item?.kind === 'anime' ? 'Anime' : t('home.movies');
   const long = overview.length > 300;
   const about = expanded || !long ? overview : `${overview.slice(0, 300).trimEnd()}…`;
 
   const year = detail?.year || item?.year;
   const currentSeason = seasons.find(entry => entry.number === listSeason) ?? null;
-  const seasonsText = seasons.length
-    ? seasons.length === 1
-      ? t('title.seasonCountOne')
-      : t('title.seasonCount', { n: seasons.length })
-    : '';
-  const runtimeText = detail?.runtime ? `${detail.runtime} min` : seasonsText;
+  // Cuántas temporadas hay ya lo dice la lista de episodios.
+  const runtime = episode?.runtime || detail?.runtime;
+  // Sin nombre propio, TMDB repite «Episodio 4»: el número ya va delante.
+  const episodeName = /^(episod[ei]o?|épisode|episódio|folge)\s+\d+$/i.test(episode?.name || '')
+    || episode?.name === t('watch.seasonEpisode', { s: season, e: episode?.number }).split(' · ')[1] ? '' : episode?.name;
 
   // Un título sin estrenar no tiene qué reproducir: se abre su ficha.
   const pickSagaTitle = entry => (isUpcoming(entry.release) ? onOpenTitle : onSwapTitle)?.(entry);
@@ -802,7 +801,10 @@ export default function WatchView({
 
   // Último recurso: ningún proveedor dio stream directo, pero hay reproductor embebible.
   const embedFallback = playbackRequested && !waitingForStream && !streamLoading && (!isSeries || episode)
-    && streamData && !streamData.ok && streamData.embeds?.length ? streamData.embeds : null;
+    && streamData?.embeds?.length && (!streamData.ok || dubKey === lookupKey) ? streamData.embeds : null;
+  // Suena otro audio, pero hay un reproductor externo con el pedido: se ofrece, no se impone.
+  const dubOffer = playbackRequested && !waitingForStream && !streamLoading
+    && streamData?.ok && streamData.embeds?.length > 0;
 
   return (
     <main className="watch view">
@@ -872,24 +874,32 @@ export default function WatchView({
               onReResolve={!isSeries || episode || activeSeasonData?.error ? retrySource : null}
             />
             )}
+            {dubOffer && (
+              <button
+                type="button"
+                className="embed-player__switch"
+                onClick={() => setDubKey(value => (value === lookupKey ? '' : lookupKey))}
+              >
+                {t(embedFallback ? 'player.embedBack' : 'player.embedDub', { lang: labelForLang(streamData.requested_lang || audioLang, t) })}
+              </button>
+            )}
           </div>
 
           <section className="watch__main">
             <header className="watch__head">
               <div className="watch__headtext">
-                {isSeries && episode ? (
-                  <span className="eyebrow">
-                    {t('watch.seasonEpisode', { s: season, e: episode.number })}
-                    {episode.air_date ? ` · ${episode.air_date}` : ''}
-                  </span>
-                ) : (
-                  // El año ya vive en la fila de metadatos: repetirlo aquí
-                  // justo debajo del reproductor se leía como un duplicado.
-                  <span className="eyebrow">{kindText}</span>
-                )}
-
                 <h1 className="watch__title">{detail?.title || item?.title}</h1>
-                {isSeries && episode ? <p className="watch__epname">{episode.name}</p> : null}
+                {isSeries && episode ? (
+                  <p className="watch__epname">
+                    <abbr
+                      className="watch__epnum"
+                      title={t('watch.seasonEpisode', { s: season, e: episode.number })}
+                    >
+                      {`T${season} · E${episode.number}`}
+                    </abbr>
+                    {episodeName}
+                  </p>
+                ) : null}
 
                 <div className="watch__meta">
                   {rating > 0 ? (
@@ -912,16 +922,15 @@ export default function WatchView({
                       {t('watch.noRating')}
                     </span>
                   )}
-                  {year ? <span>{year}</span> : null}
-                  {runtimeText ? <span>{runtimeText}</span> : null}
-                  {episode?.runtime ? <span>{episode.runtime} min</span> : null}
+                  {isSeries && episode?.air_date ? <span>{episode.air_date}</span> : year ? <span>{year}</span> : null}
+                  {runtime ? <span>{runtime} min</span> : null}
                 </div>
               </div>
 
               <div className="watch__actions">
                 <button
                   type="button"
-                  className="watch__action watch__action--download"
+                  className={`watch__action watch__action--download${downloadNote ? ' has-note' : ''}`}
                   aria-label={t('watch.download')}
                   title={downloadNote || t('watch.download')}
                   onClick={downloadContent}
@@ -940,20 +949,21 @@ export default function WatchView({
                   title={t('room.withFriends') || 'Ver con amigos'}
                 >
                   <Users size={16} />
-                  {t('room.withFriends') || 'Ver con amigos'}
+                  <span className="watch__action-label">{t('room.withFriends') || 'Ver con amigos'}</span>
                 </button>
                 <button
                   type="button"
                   className={`watch__action${saved ? ' is-on' : ''}`}
                   onClick={() => onToggleSaved?.(item)}
                   aria-pressed={saved}
+                  title={saved ? t('watch.inList') : t('watch.myList')}
                 >
                   {saved ? <Check size={16} /> : <Plus size={16} />}
-                  {saved ? t('watch.inList') : t('watch.myList')}
+                  <span className="watch__action-label">{saved ? t('watch.inList') : t('watch.myList')}</span>
                 </button>
-                <button type="button" className="watch__action" onClick={() => onOpenTitle?.(item)}>
+                <button type="button" className="watch__action" title={t('watch.details')} onClick={() => onOpenTitle?.(item)}>
                   <Info size={16} />
-                  {t('watch.details')}
+                  <span className="watch__action-label">{t('watch.details')}</span>
                 </button>
                 <ShareMenu variant="icon" url={shareUrl} title={shareTitle} />
               </div>

@@ -3,7 +3,7 @@ import { ArrowRight, Check, Info, Play, Plus, Star } from 'lucide-react';
 import BrowseView from './BrowseView';
 import { Art, MosaicRail, Rail, Ticket, factsOf, genreNames } from './Showcase';
 import { useI18n } from '../i18n';
-import { api, mediaKey } from '../lib/media';
+import { api, loadGenres, mediaKey } from '../lib/media';
 import { GENRE_SHAPES, TV_GENRE_SHAPES, dailyPicks, genreTiles, heroPicks, readable, resumeList, withArt } from '../lib/movieShowcase';
 import { isRestrictedTitle } from '../lib/parental';
 import { isUpcoming } from '../lib/release';
@@ -51,15 +51,13 @@ function useShowcase(media, key, locale) {
     const { signal } = controller;
     setState({ key, data: EMPTY });
     const list = params => api('/api/browse', { media, ...params }, signal).then(data => data.items ?? []);
-    const genres = fetch(`/api/genres?media=${media}&lang=${encodeURIComponent(locale)}`, { signal })
-      .then(res => (res.ok ? res.json() : {})).then(data => data.genres ?? []);
     // Una fila que falla no se lleva a las demás.
     Promise.allSettled([
       list({ category: 'trending' }),
       list({ category: 'now_playing' }),
       // Las más votadas de siempre: fondos que cualquiera reconoce para los géneros.
       list({ sort: 'votes', batch: 1 }),
-      genres,
+      loadGenres(media, locale, signal),
       PAGES[media].rare ? list({ sort: 'votes', genre: PAGES[media].rare, batch: 1 }) : []
     ]).then(results => {
       if (signal.aborted) return;

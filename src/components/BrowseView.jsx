@@ -3,7 +3,7 @@ import { ChevronDown, Loader2, SlidersHorizontal, Sparkles, X } from 'lucide-rea
 import ChromaGrid from './ChromaGrid';
 import SmartAvatar from './SmartAvatar';
 import FilterSelect from './FilterSelect';
-import { toChromaItem } from '../lib/media';
+import { loadGenres, toChromaItem } from '../lib/media';
 import { isRestrictedTitle } from '../lib/parental';
 import { useSettings } from '../lib/settings';
 import { useI18n, useT } from '../i18n';
@@ -111,10 +111,7 @@ export default function BrowseView({
     let cancelled = false;
     setGenres([]);
     const sources = genreMedia === 'all' ? ['movie', 'tv'] : [genreMedia];
-    Promise.all(sources.map(async source => {
-      const res = await fetch(`/api/genres?media=${source}&lang=${encodeURIComponent(locale || 'es-MX')}`);
-      return res.ok ? (await res.json()).genres ?? [] : [];
-    }))
+    Promise.all(sources.map(source => loadGenres(source, locale)))
       .then(lists => {
         const unique = new Map(lists.flat().map(genre => [genre.id, genre]));
         if (!cancelled) setGenres([...unique.values()]);

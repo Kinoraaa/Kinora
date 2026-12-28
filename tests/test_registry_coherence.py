@@ -43,7 +43,7 @@ class RegistryCoherenceTests(unittest.TestCase):
             # Sin proveedores propios, al menos la reserva subtitulada.
             reserve = audio.fallback_for(lang, "en")
             self.assertTrue(registry.CHAINS.get(lang) or registry.CHAINS.get(reserve), lang)
-        self.assertEqual(registry.chain_for_lang("pt-BR"), [])
+        self.assertEqual(registry.chain_for_lang("pt-BR")[0], "brflix")
 
     def test_every_provider_serves_exactly_the_language_of_its_chain(self):
         for lang, chain in registry.CHAINS.items():

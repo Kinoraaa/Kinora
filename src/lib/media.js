@@ -1,3 +1,4 @@
+import { cachedCatalog, isCatalogPath } from './catalogCache.js';
 import { renewVisit } from './visitGuard.js';
 import { engineConfig, engineStream, isEngineToken } from './engine.js';
 
@@ -192,6 +193,17 @@ async function readPlaybackRace(response, onCandidate) {
   }
 }
 
+async function readAnswer(res) {
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const error = new Error(data?.error || `El servidor respondió ${res.status}`);
+    error.status = res.status;
+    error.retryAfter = Number(res.headers.get('Retry-After')) || 0;
+    throw error;
+  }
+  return data;
+}
+
 export async function api(path, params = {}, signal, { onRequest, onVerification, onCandidate, discreet } = {}) {
   if (path === '/api/stream') {
     onRequest?.();
@@ -208,8 +220,15 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
     if (value !== undefined && value !== null && value !== '') query.set(key, value);
   });
   const url = query.toString() ? `${path}?${query}` : path;
-  // El servidor recorta el catálogo según la cuenta (modo cristiano): su
-  // respuesta no puede reutilizarse desde la caché del navegador.
+  if (isCatalogPath(path)) {
+    return cachedCatalog(path, url, signal, async asked => {
+      const res = await fetch(url, {
+        signal: asked, referrerPolicy: 'same-origin', cache: 'no-store', credentials: 'same-origin'
+      });
+      return { data: await readAnswer(res), safe: res.headers.get('X-Kinora-Safe') === '1' };
+    });
+  }
+  // Lo demás cambia en cada petición: nada se reutiliza desde la caché del navegador.
   const headers = protectedPlaybackPaths.has(path) ? await playbackBootstrap(signal, { onVerification, discreet }) : undefined;
   if (signal?.aborted) throw signal.reason;
   onRequest?.();
@@ -227,21 +246,14 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
     onCandidate('started');
     return readPlaybackRace(res, onCandidate);
   }
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-  if (!res.ok) {
-    const error = new Error(data?.error || `El servidor respondió ${res.status}`);
-    error.status = res.status;
-    error.retryAfter = Number(res.headers.get('Retry-After')) || 0;
-    throw error;
-  }
+  const data = await readAnswer(res);
   if (path === '/api/stream' && !data) throw new Error('stream_lookup_interrupted');
   return data;
 }
+
+/** Nombres de género en el idioma de la interfaz. */
+export const loadGenres = (media, locale, signal) =>
+  api('/api/genres', { media, lang: locale || 'es-MX' }, signal).then(data => data?.genres ?? []);
 
 export async function prefetchMovie(params, signal) {
   // Con motor local la búsqueda queda guardada en este equipo y no ocupa la VM.

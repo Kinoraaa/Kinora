@@ -34,10 +34,60 @@ export const markColors = name => {
   return { a, b };
 };
 
-export async function loadTvCatalog(language, signal) {
-  const response = await fetch(`/api/tv/catalog?${new URLSearchParams({ language })}`, { credentials: 'same-origin', cache: 'no-cache', signal });
+// La lista de canales se guarda en el navegador: quien vuelve la ve al instante
+// mientras se comprueba si cambió (partidos, canales caídos).
+const CATALOG_STORE = 'kinora-tv-1';
+const CATALOG_FRESH = 60_000;
+const CATALOG_KEEP = 12 * 3600_000;
+const catalogs = new Map();
+
+/** Listas ya cargadas en esta visita, por idioma. */
+export const knownTvCatalogs = () =>
+  Object.fromEntries([...catalogs].map(([language, entry]) => [language, entry.categories]));
+
+async function storedCatalog(url) {
+  try {
+    const kept = await (await caches.open(CATALOG_STORE)).match(url);
+    if (!kept || Date.now() - Number(kept.headers.get('x-kept-at')) > CATALOG_KEEP) return null;
+    return { etag: kept.headers.get('etag') || '', categories: (await kept.json()).categories ?? [] };
+  } catch {
+    return null; // navegadores de TV viejos o almacenamiento bloqueado
+  }
+}
+
+async function storeCatalog(url, etag, text) {
+  try {
+    await (await caches.open(CATALOG_STORE)).put(url, new Response(text, {
+      headers: { 'content-type': 'application/json', etag, 'x-kept-at': String(Date.now()) }
+    }));
+  } catch {
+    /* sin espacio o sin permiso: se vuelve a pedir la próxima vez */
+  }
+}
+
+/** Canales de un idioma. `onStored` recibe antes la copia guardada, si la hay. */
+export async function loadTvCatalog(language, signal, onStored) {
+  const known = catalogs.get(language);
+  if (known && Date.now() - known.at < CATALOG_FRESH) return known.categories;
+  const url = `/api/tv/catalog?${new URLSearchParams({ language })}`;
+  let answered = false;
+  const stored = known ? Promise.resolve(known) : storedCatalog(url).then(entry => {
+    if (entry?.categories.length && !answered && !signal?.aborted) onStored?.(entry.categories);
+    return entry;
+  });
+  const response = await fetch(url, { credentials: 'same-origin', signal });
   if (!response.ok) throw new Error('tv_catalog_unavailable');
-  return (await response.json()).categories ?? [];
+  const text = await response.text();
+  answered = true;
+  const etag = (response.headers.get('etag') || '').replace(/^W\//, '');
+  const previous = await stored;
+  // Sin cambios se devuelve la misma lista, para no redibujar los canales.
+  const categories = etag && previous?.etag === etag ? previous.categories : JSON.parse(text).categories ?? [];
+  if (categories.length) {
+    catalogs.set(language, { at: Date.now(), etag, categories });
+    void storeCatalog(url, etag, text);
+  }
+  return categories;
 }
 
 export const channelCatalog = slug => {

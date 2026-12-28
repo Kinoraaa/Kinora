@@ -116,7 +116,7 @@ html[data-lite] :is(
   .stage__sub, .stage__bar, .stage__chips, .stage__quick,
   .settings, .settings__dialog, .share__panel, .site-gate, .stream-player__panel,
   .titleview__bg, .titleview__inner, .titleview__poster, .titleview__lines span,
-  .tv__live i, .tvp__sheet, .watch__inner, .watch__pick-menu
+  .tv__live i, .tv__sk, .tvp__sheet, .watch__inner, .watch__pick-menu
 ),
 html[data-lite] .ach-medal::after,
 html[data-lite] .donate__ad-shine::before,

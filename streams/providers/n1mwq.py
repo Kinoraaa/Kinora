@@ -22,9 +22,10 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import quote, urljoin
 
+from streams import cancel
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers, get as http_get
-from streams.providers.hosters import looks_like_stream, unpack_packer
+from streams.providers.hosters import byse_enabled, looks_like_stream, unpack_packer
 from streams.title_match import titles_for, pick_search_result
 
 _BASE = "https://www2.pelisforte.se"
@@ -226,6 +227,11 @@ def _codes_from_urls(urls: List[str]) -> List[str]:
 def _resolve_n1_code(code: str) -> List[str]:
     """Intenta sacar m3u8 fresco del API / página del hoster."""
     found: List[str] = []
+    # n1mwq.org y byseraguci son la misma red (Byse): sin resolverla en el servidor
+    # solo queda su reproductor, y las siete rutas de abajo no traen ningún vídeo.
+    cancel.note_embed(f"https://byseraguci.com/e/{code}")
+    if not byse_enabled():
+        return found
     try:
         from streams.providers.hosters import resolve_byse
 
@@ -327,7 +333,7 @@ def _resolve_from_page(page_url: str) -> List[str]:
             streams.extend(resolve_byse(h, page_url))
             if streams:
                 return streams
-        if "n1mwq" in h or "byseraguci" in h:
+        if byse_enabled() and ("n1mwq" in h or "byseraguci" in h):
             try:
                 st, body = _get(h, ref=page_url)
                 for rx in (_M3U8_RE, _MP4_RE):

@@ -32,20 +32,32 @@
     0 34px 70px -34px rgba(2, 8, 32, 0.95);
 }
 
+/* El título decide: si cabe junto a los botones van en la misma línea; si es
+   largo, los botones bajan enteros en vez de partirlo palabra por palabra. */
 .watch__head {
+  container: watch-head / inline-size;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
+  gap: 14px 20px;
   margin-top: 20px;
 }
 
 .watch__headtext {
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: min(100%, 250px);
+}
+
+/* Solo cuenta el ancho del título: el resto se adapta a él. */
+.watch__epname,
+.watch__meta {
+  width: 0;
+  min-width: 100%;
 }
 
 .watch__title {
-  margin: 8px 0 0;
+  /* Una línea de título queda centrada con los botones de 36 px. */
+  margin: max(0px, (36px - 1.15em) / 2) 0 0;
   color: #fff;
   font-size: clamp(23px, 2.8vw, 32px);
   font-weight: 800;
@@ -53,8 +65,22 @@
   line-height: 1.15;
 }
 
+.watch__epnum {
+  display: inline-block;
+  margin-inline-end: 9px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(120, 175, 255, 0.16);
+  color: #dce8ff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  cursor: inherit;
+}
+
 .watch__epname {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: #bcd2f2;
   font-size: 14.5px;
   font-weight: 600;
@@ -600,15 +626,6 @@
     padding-top: 14px;
   }
 
-  .watch__head {
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .watch__actions {
-    width: 100%;
-  }
-
   .watch__naveps {
     flex-wrap: wrap;
   }
@@ -699,4 +716,59 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   white-space: normal;
+}
+
+/* Celular: solo iconos, a lo ancho y con espacio para el dedo. El nombre
+   sigue ahí para los lectores de pantalla. */
+@container watch-head (max-width: 560px) {
+  .watch__actions {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+  }
+
+  .watch__action,
+  .watch__action--download,
+  .watch__action--icon {
+    flex: 1 1 0;
+    justify-content: center;
+    width: auto;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 12px;
+  }
+
+  .watch__actions > .share {
+    display: flex;
+    flex: 1 1 0;
+  }
+
+  .watch__action svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .watch__action-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  /* El aviso de descarga sí se lee. */
+  .watch__action--download.has-note {
+    flex-grow: 4;
+    padding: 0 10px;
+  }
+
+  .has-note .watch__action-label {
+    position: static;
+    width: auto;
+    max-width: none;
+    height: auto;
+    clip-path: none;
+    font-size: 11px;
+    line-height: 1.25;
+    white-space: normal;
+  }
 }

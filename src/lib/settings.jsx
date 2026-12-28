@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './auth';
 import { useI18n } from '../i18n';
+import { setCatalogSafe } from './catalogCache';
 
 /**
  * Preferencias de la cuenta: apodo público, idioma de la interfaz, idioma de
@@ -38,6 +39,7 @@ export function SettingsProvider({ children }) {
 
   useEffect(() => {
     if (!user?.id) {
+      setCatalogSafe(false);
       setSettings({ ...DEFAULT_SETTINGS, audio_lang: readAudioMirror() });
       return undefined;
     }
@@ -47,6 +49,7 @@ export function SettingsProvider({ children }) {
       .then(response => (response.ok ? response.json() : null))
       .then(data => {
         if (!alive || !data?.ok || !data.settings) return;
+        setCatalogSafe(data.settings.parental);
         setSettings(current => ({ ...current, ...data.settings }));
       })
       .catch(() => {})
@@ -94,6 +97,7 @@ export function SettingsProvider({ children }) {
       error.retryAt = data?.retry_at || 0;
       throw error;
     }
+    setCatalogSafe(data.settings.parental);
     setSettings(current => ({ ...current, ...data.settings }));
     if (patch && ('alias' in patch || 'username' in patch)) {
       window.dispatchEvent(new Event('kinora:identity-changed'));
