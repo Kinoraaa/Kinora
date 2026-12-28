@@ -259,7 +259,8 @@ def _resolve_tv(
 
 class CineBelProvider(BaseProvider):
     name = "cinebel"
-    langs = ("es", "es-MX", "es-ES")
+    # El sitio no dice el audio de cada enlace: solo se usa para latino.
+    langs = ("es-MX",)
 
     def resolve_movie(self, content_id: str, title_hint: str = "") -> Dict[str, Any]:
         try:

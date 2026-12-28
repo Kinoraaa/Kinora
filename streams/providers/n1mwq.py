@@ -10,8 +10,9 @@ Flujo (sale de los scrapes de la ficha real):
   4. En los de okhd el `master.m3u8` (con token fresco) está dentro del packer de
      jwplayer: se desempaqueta y se devuelve.
 
-Los de byseraguci/n1mwq son una SPA: su `/api/videos/<code>/embed/playback`
-responde 405 y pide captcha resuelto en cliente, así que ahí no hay stream.
+Los de byseraguci son Byse: `hosters.resolve_byse` está apagado salvo que se
+ponga `STREAM_BYSE=1`. n1mwq.org sigue pidiendo un captcha
+que no se puede resolver sin navegador.
 
 También acepta content_id = código corto (bno5au9a5765) para debug.
 """
@@ -48,21 +49,6 @@ _N1_CODE_RE = re.compile(
     r"(?:n1mwq\.org|byseraguci\.com)/(?:yhw|s9lix|xa8l|e)/([a-z0-9]{8,16})",
     re.I,
 )
-
-
-def _titles_from_tmdb(content_id: str) -> List[str]:
-    """Best-effort: content_id may be tmdb id; titles come from registry extras if any."""
-    # Provider solo recibe id; el registry a veces pasa imdb. Usamos id como query numérico
-    # y dejamos que search por número falle → el caller debería preferir title match
-    # vía streams/service. Aquí hacemos search por el id si parece slug.
-    cid = (content_id or "").strip()
-    if not cid:
-        return []
-    if cid.isdigit():
-        return [cid]
-    if cid.startswith("tt"):
-        return [cid]
-    return [cid.replace("-", " ")]
 
 
 def _get(url: str, ref: str = _REF) -> Tuple[int, str]:
@@ -240,6 +226,14 @@ def _codes_from_urls(urls: List[str]) -> List[str]:
 def _resolve_n1_code(code: str) -> List[str]:
     """Intenta sacar m3u8 fresco del API / página del hoster."""
     found: List[str] = []
+    try:
+        from streams.providers.hosters import resolve_byse
+
+        found = resolve_byse(f"https://byseraguci.com/e/{code}", _REF)
+        if found:
+            return found
+    except Exception:  # noqa: BLE001 - Byse caído: seguir con las rutas viejas
+        pass
     paths = [
         f"https://n1mwq.org/yhw/{code}",
         f"https://n1mwq.org/s9lix/{code}",
@@ -327,6 +321,12 @@ def _resolve_from_page(page_url: str) -> List[str]:
             streams.extend(_resolve_mp4nu(h))
             if streams:
                 return streams
+        if "byseraguci" in h:
+            from streams.providers.hosters import resolve_byse
+
+            streams.extend(resolve_byse(h, page_url))
+            if streams:
+                return streams
         if "n1mwq" in h or "byseraguci" in h:
             try:
                 st, body = _get(h, ref=page_url)
@@ -395,7 +395,8 @@ def _resolve_by_query(
 
 class N1mwqProvider(BaseProvider):
     name = "n1mwq"
-    langs = ("es", "es-MX", "es-ES")
+    # El sitio no dice el audio de cada enlace: solo se usa para latino.
+    langs = ("es-MX",)
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         cid = (content_id or "").strip()

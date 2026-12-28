@@ -633,6 +633,25 @@
   pointer-events: none;
 }
 
+.stream-player__notice {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 78%);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
 .stream-player__boot-text {
   padding: 5px 10px;
   border-radius: 999px;

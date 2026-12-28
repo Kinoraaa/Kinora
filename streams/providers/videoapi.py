@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
-from streams import guarded_requests as requests
+from streams import guarded_requests as requests, tmdb_metadata
 
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.providers.hosters import resolve_vimeos_source
@@ -25,7 +25,7 @@ _UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/137.0.0.0 Safari/537.36"
 )
-_TIMEOUT = 18
+_TIMEOUT = 12  # por debajo de los 16 s que la cadena da a cada proveedor
 _VIMEOS_RE = re.compile(
     r"https://vimeos\.net/embed-[A-Za-z0-9]+\.html(?:\?cf=[^\"'\s]*)?",
     re.I,
@@ -131,6 +131,18 @@ def _resolve_kind(
     )
 
 
+def _tv_routes(content_id: str) -> tuple:
+    """El sitio guarda casi toda la animación en /e/anime (también la que no es
+    japonesa: Avatar, Castlevania) y el resto solo en /e/tv."""
+    details = tmdb_metadata.details(BaseProvider.tmdb_id(content_id), "tv") or {}
+    genres = [genre.get("id") for genre in details.get("genres") or ()]
+    if genres and 16 not in genres:
+        return ("tv",)
+    if genres and details.get("original_language") in ("ja", "zh", "ko"):
+        return ("anime", "tv")
+    return ("tv", "anime")
+
+
 class VideoApiProvider(BaseProvider):
     name = "videoapi"
     langs = ("es",)
@@ -141,11 +153,12 @@ class VideoApiProvider(BaseProvider):
     def resolve_tv(
         self, content_id: str, season: int = 1, episode: int = 1
     ) -> Dict[str, Any]:
-        # TV primero; si falla, intentar ruta anime (mismo catálogo TMDB)
-        data = _resolve_kind("tv", content_id, season, episode)
-        if data.get("stream_url"):
-            return data
-        anime = _resolve_kind("anime", content_id, season, episode)
-        if anime.get("stream_url"):
-            return anime
-        return data
+        first = None
+        for kind in _tv_routes(content_id):
+            data = _resolve_kind(kind, content_id, season, episode)
+            if data.get("stream_url"):
+                return data
+            first = first or data
+            if data.get("error") == "videoapi_page_error":
+                break  # el sitio no contesta: la otra ruta esperaría lo mismo
+        return first

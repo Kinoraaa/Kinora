@@ -391,6 +391,9 @@ export default {
     langEsEs: 'Español (Castellano)',
     langEn: 'English',
     langFr: 'Français',
+    langPt: 'Português',
+    noticeSubtitled: 'No hay doblaje en {lang}: audio original con subtítulos',
+    noticeOnlySpanish: 'Esta obra solo está en {lang}',
     langPtBr: 'Português (Brasil)',
     langUnavailable: 'Ningún servidor encontró esta película en {lang}. Puedes probar otro idioma.',
     langUnavailableSeries: 'Ningún servidor encontró este episodio en {lang}. Puedes probar otro idioma.'

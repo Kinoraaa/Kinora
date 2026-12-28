@@ -461,6 +461,9 @@ export default {
     langEsEs: 'Spanisch (Spanien)',
     langEn: 'Englisch',
     langFr: 'Französisch',
+    langPt: 'Portugiesisch',
+    noticeSubtitled: 'Keine Synchronfassung ({lang}): Originalton mit Untertiteln',
+    noticeOnlySpanish: 'Dieser Titel ist nur auf {lang} verfügbar',
     langPtBr: 'Portugiesisch (Brasilien)',
     langUnavailable: 'Dieser Inhalt ist nicht auf „{lang}“ verfügbar, bitte wähle eine andere Sprache',
     langUnavailableSeries: 'Dieser Inhalt ist nicht auf „{lang}“ verfügbar, bitte wähle eine andere Sprache'

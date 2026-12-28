@@ -52,9 +52,16 @@ function lookupMessage(t, failure, audioLang, isSeries, timedOut = false) {
   return t('player.lookupInterrupted');
 }
 
+/** Qué se oye cuando no hay doblaje en el idioma pedido. */
+function languageNotice(t, data) {
+  if (!data?.ok) return '';
+  if (data.subs_lang) return t('player.noticeSubtitled', { lang: labelForLang(data.requested_lang, t) });
+  if (data.sibling_es) return t('player.noticeOnlySpanish', { lang: labelForLang(data.lang, t) });
+  return '';
+}
+
 /** Idioma de audio por defecto según ficha + preferencia del usuario. */
 function defaultAudioLang(item, preferred, resumeLang) {
-  if (item?.audio_filter === 'sub') return 'en';
   if (item?.audio_filter !== 'dub' && STREAM_LANG_CODES.includes(resumeLang)) return resumeLang;
   return normalizeAudioLang(preferred);
 }
@@ -391,12 +398,6 @@ export default function WatchView({
           }
           if (!data?.ok) {
             setStreamError(lookupMessage(t, data, audioLang, isSeries));
-          } else if (data?.lang_fallback && data?.sibling_es) {
-            // Solo latino ↔ castellano: avisar en consola, no bloquear
-            const got = labelForLang(data.lang || audioLang, t);
-            const wanted = labelForLang(audioLang, t);
-            setStreamError('');
-            console.info(`[Kinora] Audio ES sibling: pediste ${wanted}, hay ${got}`);
           } else {
             setStreamError('');
           }
@@ -846,6 +847,9 @@ export default function WatchView({
               onAudioLangChange={code => {
                 setAudioLang(normalizeAudioLang(code));
               }}
+              subsLang={(streamData?.ok && streamData.subs_lang) || ''}
+              externalSubs={Boolean(streamData?.ok && streamData.external_subs)}
+              notice={languageNotice(t, streamData)}
               initialTime={resumeTime}
               onProgress={
                 onProgress

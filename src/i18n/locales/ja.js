@@ -461,6 +461,9 @@ export default {
     langEsEs: 'スペイン語（スペイン）',
     langEn: '英語',
     langFr: 'フランス語',
+    langPt: 'ポルトガル語',
+    noticeSubtitled: '{lang}の吹き替えなし：原音・字幕付きで再生',
+    noticeOnlySpanish: 'この作品は{lang}のみです',
     langPtBr: 'ポルトガル語（ブラジル）',
     langUnavailable: 'このコンテンツは「{lang}」では利用できません。別の言語をお試しください',
     langUnavailableSeries: 'このコンテンツは「{lang}」では利用できません。別の言語をお試しください'

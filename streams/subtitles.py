@@ -8,10 +8,12 @@ Env:
 """
 from __future__ import annotations
 
+import datetime
 import os
 import re
 import threading
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import requests
@@ -25,6 +27,12 @@ _token_exp = 0.0
 _SUB_CACHE: Dict[int, Dict[str, Any]] = {}
 _SUB_CACHE_LOCK = threading.Lock()
 _MAX_SUB_CACHE = 500
+
+# La cuenta gratuita da 20 descargas al día para todo el sitio: lo ya bajado se
+# guarda en disco, y con el cupo agotado no se insiste hasta que se renueva.
+_DISK = Path(__file__).resolve().parents[1] / "data" / "subs-cache"
+_MAX_DISK_FILES = 1000
+_quota_until = 0.0
 
 # Caché de búsquedas (10 min): /api/subs se llama al abrir el selector
 _SEARCH_CACHE: Dict[tuple, tuple] = {}
@@ -248,6 +256,37 @@ def search_subs(
     return result
 
 
+def _read_disk(fid: int) -> Optional[str]:
+    try:
+        return (_DISK / f"{fid}.vtt").read_text(encoding="utf-8") or None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_disk(fid: int, vtt: str) -> None:
+    try:
+        _DISK.mkdir(parents=True, exist_ok=True)
+        temp = _DISK / f"{fid}.{threading.get_ident()}.tmp"
+        temp.write_text(vtt, encoding="utf-8")
+        temp.replace(_DISK / f"{fid}.vtt")
+        files = sorted(_DISK.glob("*.vtt"), key=lambda path: path.stat().st_mtime)
+        for old in files[:-_MAX_DISK_FILES]:
+            old.unlink()
+    except OSError as exc:
+        print(f"[subs] no se pudo guardar en disco: {exc}", flush=True)
+
+
+def _quota_reset(response) -> float:
+    """Hasta cuándo esperar cuando OpenSubtitles contesta que no quedan descargas."""
+    try:
+        reset = str(response.json().get("reset_time_utc") or "").replace("Z", "+00:00")
+        until = datetime.datetime.fromisoformat(reset).timestamp()
+    except (AttributeError, ValueError):
+        until = 0.0
+    now = time.time()
+    return until if now < until < now + 86400 else now + 3600
+
+
 def download_sub(file_id: int) -> Dict[str, Any]:
     """Pide link de descarga a OS y devuelve el contenido en VTT (texto). Protegido con caché y rate limit."""
     if not file_id:
@@ -263,9 +302,15 @@ def download_sub(file_id: int) -> Dict[str, Any]:
         hit = _SUB_CACHE.get(fid)
         if hit:
             return dict(hit)
+    saved = _read_disk(fid)
+    if saved:
+        return {"ok": True, "vtt": saved, "remaining": None, "file_name": ""}
 
     if not _cfg()["key"]:
         return {"ok": False, "error": "missing_opensubtitles_api_key"}
+    global _quota_until
+    if time.time() < _quota_until:
+        return {"ok": False, "error": "subs_quota"}
 
     # 2. Rate limit: evitar agotar cuota por llamadas repetidas o bots
     with _DL_LIMIT_LOCK:
@@ -287,8 +332,13 @@ def download_sub(file_id: int) -> Dict[str, Any]:
             json={"file_id": fid},
             timeout=25,
         )
+        if r.status_code == 406:
+            _quota_until = _quota_reset(r)
+            print(f"[subs] cupo diario agotado; se reintenta en {int(_quota_until - time.time())} s", flush=True)
+            return {"ok": False, "error": "subs_quota"}
         if r.status_code >= 400:
-            return {"ok": False, "error": f"os_dl_{r.status_code}", "detail": r.text[:200]}
+            print(f"[subs] descarga: HTTP {r.status_code}", flush=True)
+            return {"ok": False, "error": f"os_dl_{r.status_code}"}
         info = r.json()
         link = info.get("link") or info.get("url")
         if not link:
@@ -314,6 +364,7 @@ def download_sub(file_id: int) -> Dict[str, Any]:
                 for k in to_del:
                     _SUB_CACHE.pop(k, None)
             _SUB_CACHE[fid] = dict(res)
+        _write_disk(fid, vtt)
         return res
     except Exception as exc:
         return {"ok": False, "error": f"download:{exc}"}

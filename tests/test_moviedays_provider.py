@@ -3,10 +3,15 @@ import unittest
 from contextlib import redirect_stdout
 from unittest.mock import Mock, patch
 
+from streams import cancel
 from streams.providers import moviedays
 
 
 class MovieDaysTests(unittest.TestCase):
+    def setUp(self):
+        token = cancel.audio_language.set("es-MX")
+        self.addCleanup(cancel.audio_language.reset, token)
+
     def ask(self, media, answer):
         session = Mock()
         session.get.return_value.json.return_value = answer

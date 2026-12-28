@@ -461,6 +461,9 @@ export default {
     langEsEs: 'Tây Ban Nha (Tây Ban Nha)',
     langEn: 'Tiếng Anh',
     langFr: 'Tiếng Pháp',
+    langPt: 'Tiếng Bồ Đào Nha',
+    noticeSubtitled: 'Không có lồng tiếng {lang}: âm thanh gốc kèm phụ đề',
+    noticeOnlySpanish: 'Tựa này chỉ có {lang}',
     langPtBr: 'Tiếng Bồ Đào Nha (Brazil)',
     langUnavailable: 'Nội dung này không có bằng "{lang}", hãy thử ngôn ngữ khác',
     langUnavailableSeries: 'Nội dung này không có bằng "{lang}", hãy thử ngôn ngữ khác'

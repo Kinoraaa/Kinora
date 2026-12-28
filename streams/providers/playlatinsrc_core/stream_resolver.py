@@ -356,31 +356,17 @@ def _api_resolve(
 
 
 def _pick_sources(sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    def score(s: Dict[str, Any]) -> Tuple[int, int, int]:
-        ver = (s.get("version") or "").lower()
-        # "" (sin version) suele ser el único host de series → tratarlo como latino
-        ver_rank = 0 if ver in ("latino", "") else (1 if ver == "castellano" else 9)
-        url = str(s.get("url") or "")
-        mix = 0 if _is_mixdrop(url) else 1
-        rank = int(s.get("rank") or 99)
-        return (ver_rank, mix, rank)
+    from streams.audio import only_wanted
 
-    filtered = []
-    for s in sources:
-        if not isinstance(s, dict):
-            continue
-        if not str(s.get("url") or "").startswith("http"):
-            continue
-        ver = (s.get("version") or "").lower()
-        # latino/castellano, o sin version (algunas series solo traen un host)
-        if ver in ("latino", "castellano", ""):
-            filtered.append(s)
-    if not filtered:
-        # último recurso: cualquier source http (mejor que nada)
-        filtered = [
-            s for s in sources
-            if isinstance(s, dict) and str(s.get("url") or "").startswith("http")
-        ]
+    def score(s: Dict[str, Any]) -> Tuple[int, int]:
+        mix = 0 if _is_mixdrop(str(s.get("url") or "")) else 1
+        return (mix, int(s.get("rank") or 99))
+
+    # "" (sin versión) suele ser el único host de una serie: se trata como latino.
+    filtered = only_wanted(
+        (s for s in sources if isinstance(s, dict) and str(s.get("url") or "").startswith("http")),
+        lambda s: s.get("version"),
+    )
     filtered.sort(key=score)
     return filtered
 

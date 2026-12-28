@@ -99,7 +99,7 @@ def _search_anime(sess: requests.Session, base: str, queries: List[str]) -> Opti
         )
         seen_slug = set()
         for href, slug in found:
-            if slug in ("", "page", "genero", "categoria") or slug in seen_slug:
+            if slug in ("", "page", "genero", "categoria") or slug in seen_slug or slug.endswith(("-latino", "-castellano")):
                 continue
             seen_slug.add(slug)
             sc = _score_slug(q, slug)
@@ -267,7 +267,8 @@ def _resolve_tv(
 
 class MonosChinosProvider(BaseProvider):
     name = "monoschinos"
-    langs = ("es", "es-MX", "es-ES", "sub")
+    # Su catálogo es audio japonés con subtítulos en español.
+    langs = ("sub",)
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         # Anime movies a veces están como episodio 1

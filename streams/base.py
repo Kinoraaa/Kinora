@@ -20,17 +20,12 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Protocol, runtime_checkable
 
+from streams.stream_type import stream_type_for
+
 
 def guess_stream_type(url: str) -> str:
-    """`hls` salvo que la URL sea un archivo o el MP4 de Streamtape.
-
-    `get_video` sirve MP4 progresivo sin extensión; sin esto se validaba como
-    manifiesto y se descartaba un enlace que sí reproduce.
-    """
-    low = (url or "").lower().split("?")[0]
-    if low.endswith((".mp4", ".mkv")) or low.endswith("/get_video"):
-        return "mp4"
-    return "hls"
+    """`mp4` si el enlace es un archivo de vídeo; si no, `hls` (ver `streams.stream_type`)."""
+    return "mp4" if stream_type_for(url) == "mp4" else "hls"
 
 
 def empty_result(

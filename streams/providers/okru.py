@@ -37,10 +37,12 @@ _HEADERS = {
     "Accept-Encoding": "gzip, deflate",
     "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
 }
-_MOVIE = re.compile(
-    r'"movie":\{"href":"/video/(\d+)","id":"\1","provider":"[^"]*","title":"((?:[^"\\]|\\.)*)".*?"duration":(\d+)',
-    re.S,
-)
+# Cada resultado es un bloque `"movie":{…}`; sus campos se leen por separado para
+# que un cambio de orden en la página no deje la búsqueda vacía.
+_MOVIE = '"movie":{'
+_MOVIE_ID = re.compile(r'"href":"/video/(\d+)"')
+_MOVIE_TITLE = re.compile(r'"title":"((?:[^"\\]|\\.)*)"')
+_MOVIE_DURATION = re.compile(r'"duration":(\d+)')
 _CDN_SUFFIXES = (".okcdn.ru", ".mycdn.me", ".vkuser.net", ".ok.ru")
 
 # Palabras de las subidas que no forman parte del título.
@@ -121,18 +123,23 @@ def _speaks(title: str, lang: str, original_language: str = "") -> bool:
 
 def parse_results(page: str) -> List[Tuple[str, str, int]]:
     """[(id, título, duración en segundos)] del HTML de búsqueda."""
-    text = unescape(page or "")
+    blocks = unescape(page or "").split(_MOVIE)[1:]
     out, seen = [], set()
-    for match in _MOVIE.finditer(text):
-        vid = match.group(1)
+    for block in blocks:
+        found = [pattern.search(block) for pattern in (_MOVIE_ID, _MOVIE_TITLE, _MOVIE_DURATION)]
+        if not all(found):
+            continue
+        vid, raw_title, duration = (match.group(1) for match in found)
         if vid in seen:
             continue
         seen.add(vid)
         try:
-            title = json.loads(f'"{match.group(2)}"')
+            title = json.loads(f'"{raw_title}"')
         except ValueError:
-            title = match.group(2)
-        out.append((vid, title, int(match.group(3)) // 1000))
+            title = raw_title
+        out.append((vid, title, int(duration) // 1000))
+    if blocks and not out:
+        print(f"[OKRU] {len(blocks)} resultados ilegibles: cambió la página de búsqueda", flush=True)
     return out
 
 
@@ -277,7 +284,7 @@ class OkRuProvider(BaseProvider):
         movie = meta.get("movie") or {}
         page = f"{_BASE}/video/{vid}"
         if movie.get("status") not in (None, "OK") or movie.get("isLive"):
-            return empty_result(self.name, error="okru_unavailable", ref_url=page)
+            return empty_result(self.name, error="okru_video_gone", ref_url=page)
         # Las subidas antiguas no traen hlsManifestUrl, solo ondemandHls.
         url = str(meta.get("hlsManifestUrl") or meta.get("ondemandHls") or "")
         host = (urlsplit(url).hostname or "").lower()

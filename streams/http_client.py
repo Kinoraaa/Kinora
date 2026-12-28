@@ -85,7 +85,7 @@ def browser_headers(**extra: str) -> Dict[str, str]:
     return h
 
 
-from streams.cancel import ChainCancelled, check, request_timeout  # noqa: E402
+from streams.cancel import ChainCancelled, check, note_request, note_response, request_timeout  # noqa: E402
 
 
 def connect_timeout() -> float:
@@ -122,6 +122,7 @@ def checked_response(response):
     except ChainCancelled:
         response.close()
         raise
+    note_response(response)
     return response
 
 
@@ -153,10 +154,14 @@ def _close_response(response: Any) -> None:
         pass
 
 
+_MAX_BUFFERED_BYTES = 32 * 1024 * 1024
+
+
 def _curl_request(client, method, url, proxies: Optional[Dict[str, str]] = None, plain: bool = False, **kwargs):
     # `plain` = sin impersonate (TLS/headers básicos). Algunos WAF (embed69)
     # cierran con 444 el fingerprint de Chrome desde IP residencial y dejan pasar
     # al cliente básico; se usa solo en el reintento de egress.
+    note_request(url)
     if proxies:
         kwargs["proxies"] = proxies
     if kwargs.get("stream"):
@@ -170,7 +175,11 @@ def _curl_request(client, method, url, proxies: Optional[Dict[str, str]] = None,
     def new_session():
         options = {
             "use_thread_local_curl": False,
-            "curl_options": {CurlOpt.MAXCONNECTS: 2, CurlOpt.MAXAGE_CONN: 20},
+            "curl_options": {
+                CurlOpt.MAXCONNECTS: 2, CurlOpt.MAXAGE_CONN: 20,
+                # Aquí el cuerpo entero va a memoria: un vídeo por error no debe llenarla.
+                CurlOpt.MAXFILESIZE_LARGE: _MAX_BUFFERED_BYTES,
+            },
         }
         if not plain:
             options["impersonate"] = "chrome131"
@@ -214,6 +223,7 @@ def _get_once(
     if session is not None:
         from requests import Session as RequestsSession
 
+        note_request(url)
         budget = requests_timeout(timeout) if isinstance(session, RequestsSession) or _curl() is None else curl_timeout(timeout)
         return checked_response(session.get(
             url, headers=hdrs, timeout=budget, cookies=cookies, stream=stream, **tls, **proxy_kwargs,

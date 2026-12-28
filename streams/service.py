@@ -19,8 +19,12 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlparse
 
-from streams import cancel, provider_metrics, tmdb_metadata
+from streams import cancel, host_headers, provider_metrics, tmdb_metadata
+from streams.audio import ORIGINAL, SPANISH, SUBTITLE_LANGS, fallback_for, family, original_language
+from streams.referers import referer_for
 from streams.signing import proxy_url
+from streams.stream_type import stream_type_for
+from streams.subtitles import search_subs
 from streams.validate import validate_candidates, is_bad_stream_url
 
 try:
@@ -68,8 +72,19 @@ _REFERER_REQUIRED = (
     "mixdrop",
     "mxcontent.net",
     "mxdrop",
+    "mixdrp",
+    "mixdroop",
+    "m1xdrop",
+    "miixdrop",
+    "savefiles",
+    "streamhls",
+    "hexload",
+    "hexupload",
     "filemoon",
     "luluvdo",
+    "lulustream",
+    "luplaylu",
+    "lplaygo",
     "netu",
     "hqq",
     "mp4upload",
@@ -81,7 +96,6 @@ _SIGN_TTL = int(os.environ.get("STREAM_SIGN_TTL", "21600"))
 _CACHE_TTL = int(os.environ.get("STREAM_CACHE_TTL", "1200"))  # 15–30 min para links (caducan)
 _TIMEOUT_MESSAGE = "La búsqueda de fuentes tardó demasiado. Inténtalo de nuevo."
 _TRACE_ID = re.compile(r"[0-9a-f]{16}")
-_ES_SIBLING = {"es-MX": "es-ES", "es": "es-ES", "es-ES": "es-MX"}
 
 _cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _cache_lock = threading.Lock()
@@ -89,6 +103,10 @@ _cache_lock = threading.Lock()
 # Coalesce: si play y prefetch piden el mismo key, solo 1 resolve real
 _inflight: Dict[str, threading.Event] = {}
 _inflight_lock = threading.Lock()
+# Búsquedas reales en marcha (sin las que salen de la caché). Va en el registro
+# como `active` para saber si hace falta un tope global.
+_active = 0
+_active_lock = threading.Lock()
 _PREFETCH_WORKERS = max(1, int(os.environ.get("STREAM_PREFETCH_WORKERS", "1")))
 _PREFETCH_POOL = ThreadPoolExecutor(max_workers=_PREFETCH_WORKERS)
 _SPANISH_RACE_WORKERS = 4
@@ -107,6 +125,18 @@ _PROVIDER_MAP_TTL = 86400  # 24 horas
 _MAX_PROVIDER_MAP_SIZE = 2000
 
 
+def _touch(cache: Dict, key) -> None:
+    """Lo recién usado pasa al final: al llenarse sale lo que nadie pide."""
+    cache[key] = cache.pop(key)
+
+
+def _store(cache: Dict, key, value, limit: int) -> None:
+    cache.pop(key, None)
+    while len(cache) >= limit:
+        del cache[next(iter(cache))]
+    cache[key] = value
+
+
 def _get_mapped_provider(media: str, cid: str) -> Optional[str]:
     with _PROVIDER_MAP_LOCK:
         hit = _PROVIDER_MAP.get((media, cid))
@@ -116,6 +146,7 @@ def _get_mapped_provider(media: str, cid: str) -> Optional[str]:
         if time.time() > exp:
             _PROVIDER_MAP.pop((media, cid), None)
             return None
+        _touch(_PROVIDER_MAP, (media, cid))
         return prov
 
 
@@ -123,11 +154,7 @@ def _set_mapped_provider(media: str, cid: str, prov: str) -> None:
     if not prov:
         return
     with _PROVIDER_MAP_LOCK:
-        if len(_PROVIDER_MAP) >= _MAX_PROVIDER_MAP_SIZE:
-            to_del = list(_PROVIDER_MAP.keys())[: max(1, _MAX_PROVIDER_MAP_SIZE // 5)]
-            for k in to_del:
-                _PROVIDER_MAP.pop(k, None)
-        _PROVIDER_MAP[(media, cid)] = (time.time() + _PROVIDER_MAP_TTL, prov)
+        _store(_PROVIDER_MAP, (media, cid), (time.time() + _PROVIDER_MAP_TTL, prov), _MAX_PROVIDER_MAP_SIZE)
 
 
 def _direct_suffixes() -> tuple:
@@ -214,32 +241,6 @@ def direct_delivery_allowed(url: str) -> bool:
     return not _needs_referer_proxy(url)
 
 
-def _auto_ref(url: str, ref: str = "") -> str:
-    """Referer correcto para CDNs que lo exigen (mp4upload, streamwish…)."""
-    if ref and "monoschinos" not in ref and "animeav1" not in ref and "pelisplus" not in ref:
-        # Si el ref ya es del hoster, respetarlo; si es del portal, recalcular
-        h = _host(ref)
-        if h and any(x in h for x in ("mp4upload", "streamwish", "filemoon", "mixdrop", "voe", "dood")):
-            return ref
-    host = _host(url)
-    if "mp4upload" in host:
-        return "https://www.mp4upload.com/"
-    if any(x in host for x in ("streamwish", "swishsrv", "streamhg")):
-        return "https://streamwish.to/"
-    if any(x in host for x in ("filemoon", "bysekoze")):
-        return "https://filemoon.sx/"
-    if "mixdrop" in host or "mxdcontent" in host:
-        return "https://mixdrop.ag/"
-    if "voe" in host:
-        return "https://voe.sx/"
-    # Uqload (FR): con el Referer del sitio que lo embebe el CDN devuelve un
-    # cortinilla/publicidad en vez de la película (5 segmentos de 6 s). El
-    # embed exige su propio origen.
-    if "uqload" in host:
-        return "https://uqload.vc/"
-    return ref or ""
-
-
 def _annotate(
     url: str,
     stream_type: Optional[str],
@@ -248,16 +249,8 @@ def _annotate(
     force_proxy: bool = False,
     headers: Optional[Dict[str, str]] = None,
 ) -> Optional[Dict[str, Any]]:
-    low = (url or "").lower()
-    st = stream_type or ("mp4" if low.split("?")[0].endswith(".mp4") else "hls")
-    # Streamtape/tapecontent: MP4 progresivo en /get_video, sin extensión.
-    if st == "hls" and low.split("?")[0].endswith("/get_video"):
-        st = "mp4"
-    # Archivo MPEG-TS progresivo (no playlist): hls.js no lo abre. El tipo "ts"
-    # hace que el player lo entregue a mpegts.js.
-    if st == "hls" and low.split("?")[0].endswith(".ts"):
-        st = "ts"
-    ref = _auto_ref(url, ref)
+    st = stream_type_for(url, stream_type)
+    ref = referer_for(url, ref)
     # Una fuente con cabeceras propias (p. ej. X-XVS-Playback de Vimeos) debe
     # salir por el proxy: el navegador no puede añadir esa cabecera al CDN.
     source_headers = {k: v for k, v in (headers or {}).items() if isinstance(k, str) and isinstance(v, str) and v} if isinstance(headers, dict) else {}
@@ -323,7 +316,16 @@ def _cache_get(key: str) -> Optional[Dict[str, Any]]:
         if time.time() > exp:
             _cache.pop(key, None)
             return None
+        _touch(_cache, key)
         return dict(payload)
+
+
+def _cache_drop_failed(key: str, failed: List[str]) -> None:
+    """Quita el enlace guardado si es de un proveedor que acaba de fallar al reproducir."""
+    with _cache_lock:
+        hit = _cache.get(key)
+        if hit and hit[1].get("provider") in failed:
+            del _cache[key]
 
 
 _MAX_CACHE_SIZE = 1000
@@ -338,11 +340,8 @@ def _inflight_done(key: str) -> None:
 
 def _cache_set(key: str, payload: Dict[str, Any], ttl: Optional[float] = None) -> None:
     with _cache_lock:
-        if len(_cache) >= _MAX_CACHE_SIZE:
-            to_del = list(_cache.keys())[: max(1, _MAX_CACHE_SIZE // 5)]
-            for k in to_del:
-                _cache.pop(k, None)
-        _cache[key] = (time.time() + (ttl if ttl is not None else _CACHE_TTL), dict(payload))
+        expires = time.time() + (ttl if ttl is not None else _CACHE_TTL)
+        _store(_cache, key, (expires, dict(payload)), _MAX_CACHE_SIZE)
 
 
 def resolve_stream(
@@ -438,9 +437,16 @@ def _chain_found(result: dict) -> bool:
 
 
 def _spanish_race(run, primary: str, sibling: str, prefer: Optional[str], deadline: float, race=None) -> tuple:
-    """Da ventaja al audio solicitado, con una alternativa de capacidad acotada."""
+    """Da ventaja al audio solicitado, con una alternativa de capacidad acotada.
+
+    `sibling` es la cadena de reserva que permite `audio.fallback_for`.
+    """
     delay = float(os.environ.get("STREAM_ES_HEDGE_SEC", "2.5"))
-    grace = max(0.0, float(os.environ.get("STREAM_ES_PREFERRED_GRACE_SEC", "3")))
+    # Con subtítulos en vez de doblaje se espera más: el doblaje, si existe, manda.
+    grace = max(0.0, float(
+        os.environ.get("STREAM_ES_PREFERRED_GRACE_SEC", "3") if sibling in SPANISH
+        else os.environ.get("STREAM_SUBTITLED_GRACE_SEC", "8")
+    ))
 
     def sibling_preference(raw):
         if sibling == "es-ES" and any(
@@ -513,6 +519,22 @@ def _spanish_race(run, primary: str, sibling: str, prefer: Optional[str], deadli
             _SPANISH_RACE_SLOTS.release()
 
 
+def _with_subtitles(raw, lang, original, *, tmdb_id, imdb_id, media, season, episode):
+    """El audio original solo vale si es el pedido o si hay subtítulos en ese idioma."""
+    want = family(lang)
+    if family(original) == want or want in (raw.get("audio_langs") or ()):
+        return dict(raw, lang=lang)
+    if want in (raw.get("sub_langs") or ()):
+        return dict(raw, subs_lang=lang)
+    found = search_subs(
+        tmdb_id=tmdb_id, imdb_id=imdb_id, media=media, season=season, episode=episode,
+        languages=SUBTITLE_LANGS[lang],
+    )
+    if found.get("subs"):
+        return dict(raw, subs_lang=lang, external_subs=True)
+    return {"error": "no_stream", "error_class": "no_stream", "tried": raw.get("tried")}
+
+
 def _stream_items(urls, raw, *, force_proxy):
     streams = []
     seen = set()
@@ -527,7 +549,10 @@ def _stream_items(urls, raw, *, force_proxy):
         seen.add(key)
         if is_bad_stream_url(url, stype or ""):
             continue
-        item = _annotate(url, stype, ref, force_proxy=force_proxy, headers=headers)
+        item = _annotate(
+            url, stype, ref, force_proxy=force_proxy,
+            headers=headers or host_headers.headers_for(url) or None,
+        )
         if item is None:
             continue
         if audio_by_url.get(url):
@@ -563,6 +588,7 @@ def _resolve_stream(
     race=None,
     accept_url=None,
 ) -> Dict[str, Any]:
+    global _active
 
     def _detect_anime(tmdb: str, kind: str) -> bool:
         if is_anime_hint:
@@ -643,6 +669,10 @@ def _resolve_stream(
     effective_prefer = valid_prefer or (_get_mapped_provider(media, cid) if race is None else None)
 
     ck = _cache_key(media, cid, lang, season, episode, direct=accept_url is not None)
+    if excluded and log["origin"] == "retry":
+        # No se pudo reproducir: que el siguiente visitante no reciba el mismo
+        # enlace. «Cambiar de proveedor» (switch) no borra nada: ahí funcionaba.
+        _cache_drop_failed(ck, excluded)
     # Un solo líder por clave. Los seguidores esperan dentro de su propio
     # plazo y comprueban la caché antes de ocupar otra plaza de proveedores.
     leader = False
@@ -682,15 +712,19 @@ def _resolve_stream(
                 return _timeout_result(lang)
             wait_ev.wait(timeout=min(wait_budget, 0.25))
 
+    with _active_lock:
+        _active += 1
+        log["active"] = _active
     try:
         if deadline <= time.monotonic():
             return _timeout_result(lang)
         is_anime = _detect_anime(cid, media)
+        prefetch = log["origin"] == "prefetch"
+        original = "" if prefetch else original_language(cid, media == "tv")
+        sibling = fallback_for(chain_lang, original)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             return _timeout_result(lang)
-        sibling = _ES_SIBLING.get(chain_lang)
-        prefetch = log["origin"] == "prefetch"
 
         def on_candidate(raw):
             urls = raw.get("candidates") or [raw["stream_url"]]
@@ -727,8 +761,17 @@ def _resolve_stream(
         sibling_cut = False
         if sibling and not prefetch:
             raw, alternate = _spanish_race(_run_chain, chain_lang, sibling, effective_prefer, deadline, race=race)
+            if _chain_found(alternate) and not _chain_found(raw) and sibling == ORIGINAL:
+                alternate = _with_subtitles(
+                    alternate, chain_lang, original, tmdb_id=cid, imdb_id=imdb_id, media=media,
+                    season=season, episode=episode,
+                )
             if not _chain_found(raw) and _chain_found(alternate):
-                raw = dict(alternate, lang=sibling, lang_fallback=True, requested_lang=lang, sibling_es=True)
+                raw = dict(
+                    alternate, lang=alternate.get("lang") if sibling == ORIGINAL else sibling,
+                    lang_fallback=True, requested_lang=lang, sibling_es=sibling in SPANISH,
+                    subs_lang=alternate.get("subs_lang") or (chain_lang if sibling == "sub" else ""),
+                )
             elif not _chain_found(raw):
                 priority = (
                     "provider_timeout", "no_direct_source", "sources_unplayable",
@@ -824,7 +867,7 @@ def _resolve_stream(
             "requested_lang": lang,
             "available_langs": list(AUDIO_LANGS),
             "provider": raw.get("provider") if streams else None,
-            "stream_type": stype or (streams[0]["type"] if streams else None),
+            "stream_type": streams[0]["type"] if streams else stype,
             "streams": streams,
             "expires_in": _SIGN_TTL,
             "ref_url": ref if streams else "",
@@ -834,6 +877,9 @@ def _resolve_stream(
             "message": user_msg,
             "lang_fallback": bool(raw.get("lang_fallback")) if streams else False,
             "sibling_es": bool(raw.get("sibling_es")) if streams else False,
+            # Audio original con subtítulos en `subs_lang`; `external_subs`: los pone el player.
+            "subs_lang": (raw.get("subs_lang") or "") if streams else "",
+            "external_subs": bool(raw.get("external_subs")) if streams else False,
             "lang_mismatch": bool(raw.get("lang_mismatch")) if streams else False,
             "volatile": volatile,
             "tried": tried,
@@ -846,11 +892,12 @@ def _resolve_stream(
         }
 
         if streams:
-            if raw.get("provider"):
+            # El último recurso por http no se recuerda: la próxima vez iría el primero.
+            if raw.get("provider") and streams[0]["url"].startswith("https://"):
                 _set_mapped_provider(media, cid, raw["provider"])
             if not prefer and not excluded:
                 # Token volátil (?t=/?expires=) caduca: no cachear 20 min.
-                short_ttl = volatile or raw.get("sibling_es")
+                short_ttl = volatile or raw.get("lang_fallback")
                 _cache_set(ck, payload, ttl=min(_CACHE_TTL, 90) if short_ttl else None)
         elif (
             not prefetch and not prefer and not excluded and raw.get("error") == "no_stream" and not sibling_cut
@@ -861,6 +908,8 @@ def _resolve_stream(
 
         return payload
     finally:
+        with _active_lock:
+            _active -= 1
         if leader:
             _inflight_done(ck)
 

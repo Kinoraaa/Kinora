@@ -461,6 +461,9 @@ export default {
     langEsEs: 'الإسبانية (إسبانيا)',
     langEn: 'الإنجليزية',
     langFr: 'الفرنسية',
+    langPt: 'البرتغالية',
+    noticeSubtitled: 'لا توجد دبلجة {lang}: الصوت الأصلي مع ترجمة',
+    noticeOnlySpanish: 'هذا العمل متاح فقط بـ{lang}',
     langPtBr: 'البرتغالية (البرازيل)',
     langUnavailable: 'هذا المحتوى غير متوفر باللغة "{lang}"، جرّب لغة أخرى',
     langUnavailableSeries: 'هذا المحتوى غير متوفر باللغة "{lang}"، جرّب لغة أخرى'

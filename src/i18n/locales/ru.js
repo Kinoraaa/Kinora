@@ -461,6 +461,9 @@ export default {
     langEsEs: 'Испанский (Испания)',
     langEn: 'Английский',
     langFr: 'Французский',
+    langPt: 'Португальский',
+    noticeSubtitled: 'Нет озвучки ({lang}): оригинальный звук с субтитрами',
+    noticeOnlySpanish: 'Доступно только: {lang}',
     langPtBr: 'Португальский (Бразилия)',
     langUnavailable: 'Этот контент недоступен на «{lang}», попробуйте другой язык',
     langUnavailableSeries: 'Этот контент недоступен на «{lang}», попробуйте другой язык'

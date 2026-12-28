@@ -461,6 +461,9 @@ export default {
     langEsEs: '스페인어(스페인)',
     langEn: '영어',
     langFr: '프랑스어',
+    langPt: '포르투갈어',
+    noticeSubtitled: '{lang} 더빙 없음: 원어 음성과 자막으로 재생',
+    noticeOnlySpanish: '이 작품은 {lang}만 제공됩니다',
     langPtBr: '포르투갈어(브라질)',
     langUnavailable: '이 콘텐츠는 "{lang}" 언어로 제공되지 않습니다. 다른 언어를 시도해 주세요',
     langUnavailableSeries: '이 콘텐츠는 "{lang}" 언어로 제공되지 않습니다. 다른 언어를 시도해 주세요'

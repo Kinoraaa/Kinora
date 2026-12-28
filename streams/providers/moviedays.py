@@ -63,26 +63,17 @@ def _embed_tokens(sess: requests.Session) -> Tuple[Optional[str], Optional[str]]
 
 
 def _resolve_servers(servers: List[Dict[str, Any]]):
-    from itertools import groupby
     from streams.providers.hosters import resolve_embeds_ex
-
-    def audio_rank(server):
-        lang = (server.get("lang") or server.get("audio") or "").lower()
-        return 0 if "lat" in lang else 1
 
     def priority(server):
         source = (server.get("source") or server.get("name") or "").lower()
-        return audio_rank(server), 0 if "vimeo" in source else 1
+        return 0 if "vimeo" in source else 1
 
     def playable(url):
         return not any(marker in url.lower() for marker in ("test-streams.mux.dev", "example.com", "placeholder"))
 
-    for _, group in groupby(sorted(servers or [], key=priority), key=audio_rank):
-        urls = [(server.get("url") or server.get("embed") or "").strip() for server in group]
-        streams, headers = resolve_embeds_ex((url for url in urls if url.startswith("http")), referer=_BASE + "/", accept=playable)
-        if streams:
-            return streams, headers
-    return [], {}
+    urls = [(server.get("url") or server.get("embed") or "").strip() for server in sorted(servers, key=priority)]
+    return resolve_embeds_ex((url for url in urls if url.startswith("http")), referer=_BASE + "/", accept=playable)
 
 
 def _resolve(
@@ -142,6 +133,12 @@ def _resolve(
     if not servers:
         return empty_result("moviedays", error="moviedays_no_servers", ref_url=_BASE + "/")
 
+    from streams.audio import only_wanted
+
+    servers = only_wanted(servers, lambda server: server.get("lang") or server.get("audio"))
+    if not servers:
+        return empty_result("moviedays", error="moviedays_no_lang", ref_url=_BASE + "/")
+
     streams, source_headers = _resolve_servers(servers)
     if not streams:
         # devolver al menos el embed crudo no sirve al player; reportar fallo limpio
@@ -162,7 +159,7 @@ def _resolve(
 
 class MovieDaysProvider(BaseProvider):
     name = "moviedays"
-    langs = ("es",)
+    langs = ("es-MX", "es-ES", "sub")
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         return _resolve(content_id, "movie")

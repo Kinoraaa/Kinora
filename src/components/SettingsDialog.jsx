@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Loader2, X } from 'lucide-react';
 import { LOCALE_CODES, useT } from '../i18n';
-import { AUDIO_LANGS } from '../lib/audioLangs';
+import { AUDIO_LANGS, streamLangFor } from '../lib/audioLangs';
 import FilterSelect from './FilterSelect';
 import TvAppStatus from './TvAppStatus';
 import { useSettings } from '../lib/settings';
@@ -206,7 +206,7 @@ export default function SettingsDialog({ open, onClose }) {
         <div className="settings__field">
           <FilterSelect
             label={t('settings.audioLang')}
-            value={draft.audio_lang}
+            value={streamLangFor(draft.audio_lang)}
             options={AUDIO_LANGS.map(lang => ({ value: lang.code, label: t(lang.labelKey) }))}
             onChange={value => setDraft(current => ({ ...current, audio_lang: value }))}
             anyLabel={t('settings.auto')}

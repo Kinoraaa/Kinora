@@ -728,6 +728,7 @@ class StreamEfficiencyTests(TestCase):
         with patch.object(service, '_cache', {}), patch.object(service, '_inflight', {}), \
              patch.object(service, '_PROVIDER_MAP', {}), patch.object(service, 'provider_budget_seconds', return_value=40), \
              patch.object(service.time, 'monotonic', return_value=100), \
+             patch.object(service, 'original_language', return_value='es'), \
              patch.object(service, 'resolve_with_chain', side_effect=[
                  {'error': 'provider_timeout'},
                  {'provider': 'test', 'stream_url': url, 'stream_type': 'hls', 'validated': True},
@@ -759,7 +760,7 @@ class StreamEfficiencyTests(TestCase):
 
     def test_spanish_series_reuses_the_provider_that_found_the_episode(self):
         with patch.object(service, '_get_mapped_provider', return_value=None), \
-             patch.dict('os.environ', {'TMDB_API_KEY': '', 'TMDB_KEY': ''}), \
+             patch.object(service, 'original_language', return_value='es'), \
              patch.object(service, 'provider_budget_seconds', return_value=40), \
              patch.object(service.time, 'monotonic', return_value=100), \
              patch.object(service, 'resolve_with_chain', side_effect=[

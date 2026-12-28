@@ -17,6 +17,7 @@ data/*.db-shm
 data/stream-provider-stats.json
 data/stream-provider-stats.json.tmp
 data/pluto-channels.json
+data/subs-cache/
 
 # Archivos del sistema operativo o editores
 .DS_Store

@@ -16,9 +16,9 @@ class Embed69MirrorTests(TestCase):
     def test_episode_paths_for_each_mirror(self):
         self.assertEqual(embed69._page_path("tt1305826", 3, 1),
                          "https://embed69.org/f/tt1305826-3x01")
-        self.assertEqual(embed69._page_path("tt1305826", 3, 1, embed69._MIRRORS[1]),
+        self.assertEqual(embed69._page_path("tt1305826", 3, 1, embed69._MIRRORS[0]),
                          "https://pelismart.mov/vidurl/tt1305826-3x01/")
-        self.assertEqual(embed69._page_path("tt0111161", None, None, embed69._MIRRORS[1]),
+        self.assertEqual(embed69._page_path("tt0111161", None, None, embed69._MIRRORS[0]),
                          "https://pelismart.mov/vidurl/tt0111161/")
 
     def test_blocked_origin_falls_back_to_the_mirror_and_its_referer(self):

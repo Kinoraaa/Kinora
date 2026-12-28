@@ -26,7 +26,7 @@ from streams.providers.hosters import resolve_hoster_url, resolve_voe
 from streams.title_match import pick_search_result, titles_for
 
 _ORIGIN = "https://voiranime.rip"
-_LANG_PREF = ("vostfr", "vf")
+_LANG_PREF = ("vf", "vostfr")
 _EMBED_MIRRORS = ("https://ansembed.net", "https://voembed.net")
 _EMBED_HOSTS = ("ansembed", "asnembed", "voembed", "vidmoly", "uqload")
 _MAX_OPTIONS = 6

@@ -90,7 +90,7 @@ def public_result(result: dict, base: str, exclude) -> dict:
     """Respuesta con la misma forma que `/api/stream`, con los enlaces de este equipo."""
     from streams.playback_access import CAST_PATH, MAX_SOURCES
 
-    out = {key: result.get(key) for key in ("ok", "error", "error_class", "lang", "lang_fallback", "sibling_es", "embeds")
+    out = {key: result.get(key) for key in ("ok", "error", "error_class", "lang", "lang_fallback", "sibling_es", "subs_lang", "external_subs", "embeds")
            if result.get(key) is not None}
     streams = [s for s in result.get("streams") or [] if str(s.get("url") or "").startswith("https://")][:MAX_SOURCES]
     out.update(ok=bool(result.get("ok") and streams), streams=[], engine=VERSION)

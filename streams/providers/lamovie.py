@@ -187,8 +187,10 @@ def _player_embeds(sess: requests.Session, post_id: str) -> List[str]:
         print(f"[LAMOVIE] player fail: {exc}")
         return []
     embeds = (data.get("data") or {}).get("embeds") or []
+    from streams.audio import only_wanted
+
     urls = []
-    for e in embeds:
+    for e in only_wanted(embeds, lambda e: e.get("language") or e.get("lang")):
         u = (e.get("url") or "").strip()
         if u.startswith("http") and not u.startswith("magnet:"):
             urls.append(u)
@@ -250,7 +252,7 @@ def _resolve(
 
 class LaMovieProvider(BaseProvider):
     name = "lamovie"
-    langs = ("es",)
+    langs = ("es-MX", "es-ES", "sub")
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         return _resolve(content_id, "movie")

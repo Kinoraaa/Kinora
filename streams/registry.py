@@ -22,12 +22,15 @@ from contextlib import closing
 from streams import cancel as _cancel
 
 import os
+import re
 import threading
 from typing import Any, Dict, Iterable, List, Optional
 
 from streams import provider_metrics
+from streams.audio import ORIGINAL, family, original_language, serves
 from streams.base import BaseProvider, empty_result
 from streams.concurrent_lookup import probes
+from streams.stream_type import stream_type_for
 from streams.validate import is_bad_stream_url
 
 # Shared across requests: a burst of distinct titles must not create 16 threads each.
@@ -57,7 +60,9 @@ _EXPERIMENTAL_PROVIDERS = {"cinejoy", "yapgrid", "vidfast", "vidlink", "aether",
 _LEGACY_BACKUPS = {"unlimplay", "playlatinsrc", "vidsrc", "ythd", "hnembed", "twoembed"}
 # Responden desde una IP residencial pero no desde la VM (dic-2026): siempre al
 # final de la cadena, aunque el ranking los vea sanos en otra red.
-_LAST_RESORT = ("playlatinsrc", "vixsrc")
+# TeleLatino: MPEG-TS con H.265 que solo sale por nuestro proxy y que algunos
+# navegadores no abren. Contesta muy rápido y, si fuera delante, cortaría a los demás.
+_LAST_RESORT = ("telelatino", "playlatinsrc", "vixsrc")
 _VIDSRC_FAMILY = frozenset({"vidsrc", "ythd", "hnembed", "twoembed"})
 
 
@@ -122,12 +127,11 @@ def _es_chain() -> List[str]:
 
 
 def _en_chain() -> List[str]:
-    # videoapi + vidrift (Orion HLS) + vidzee + vixsrc (playlist firmada con
-    # token/expires/asn).
+    # vidrift (Orion HLS) + vidzee + vixsrc (playlist firmada con token/expires/asn).
+    # videoapi NO va aquí: solo tiene audio latino.
     # vidsrc/ythd/hnembed/twoembed = familia vs_src (a veces 403 desde DC).
     chain = [
         "manual",
-        "videoapi",
         "cinejoy",
         "yapgrid",
         "vidrift",
@@ -155,13 +159,9 @@ def _en_chain() -> List[str]:
         "hnembed",
         "twoembed",
         "vidfast",
-        "cuevana2",
-        "cuevana3",
-        # Dramas asiáticos (asiaflix → vidmoly). Sólo aporta en títulos asiáticos,
-        # así que va al final para no gastar peticiones en el resto.
-        "asiaflix",
-        # MegaPlay (megaplay.buzz): anime EN sub/dub, por MyAnimeList; al final
-        # porque solo aporta en anime.
+        # asiaflix no va aquí: es audio coreano, chino o japonés con subtítulos.
+        # MegaPlay (megaplay.buzz): anime doblado al inglés, por MyAnimeList; al
+        # final porque solo aporta en anime.
         "megaplay",
         # Responde desde una IP residencial pero no desde la VM (403): en
         # ejecución `_LAST_RESORT` lo deja detrás de todos.
@@ -178,30 +178,26 @@ def _en_chain() -> List[str]:
 
 
 def _es_es_chain() -> List[str]:
-    """Castellano (España)."""
+    """Castellano (España): solo sitios que rotulan el audio de cada enlace.
+
+    videoapi, cinecalidad, pelisplus, cinebel, n1mwq, unlimplay y sololatino no lo
+    dicen y son latinos: en dic-2026 daban dos de cada tres «castellanos».
+    """
     chain = [
-        "manual",
         "kingred",
         "hdfull",
         "tioplus",
         "seriesmetro",
         "seriesgod",
-        "pelisplus",
-        "cinecalidad",
-        "cinebel",
         "cuevana4",
-        "sololatino",
         "pelisserieshoy",
         "cuevana",
         "embed69",
         "cuevana2",
         "cuevana3",
-        "videoapi",
         "moviedays",
         "lamovie",
-        "n1mwq",
         "playlatinsrc",
-        "unlimplay",
         "videovoe",
         "fastream",
         "yapgrid",
@@ -210,18 +206,15 @@ def _es_es_chain() -> List[str]:
         # Solo series de origen español (lo filtra el propio provider).
         "smartpelis",
     ]
-    ulp = (os.environ.get("ENABLE_UNLIMPLAY") or "1").lower()
-    if ulp in ("0", "false", "no", "off"):
-        chain = [p for p in chain if p != "unlimplay"]
-    if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
-        chain.append("cinepro")
     return _enabled_chain(chain)
 
 
 def _sub_chain() -> List[str]:
-    """Subtitulado / multi: cuevana / tioplus / vidsrc / twoembed."""
-    # embed69 trae su propio grupo SUB (audio original + subtítulos en español).
-    return ["seriesmetro", "embed69", "pelisplus", "cinecalidad", "cuevana", "tioplus", "vidsrc", "twoembed", "videoapi", "seriesgod", "cuevana2", "cuevana3", "doramasyt", "kingred", "hdfull"]
+    """Audio original con subtítulos en español: reserva de latino y castellano."""
+    return [
+        "kingred", "hdfull", "embed69", "seriesmetro", "cuevana", "cuevana2", "cuevana3", "seriesgod",
+        "tioplus", "moviedays", "lamovie", "videovoe", "doramasyt",
+    ]
 
 
 def _de_chain() -> List[str]:
@@ -230,22 +223,19 @@ def _de_chain() -> List[str]:
 
 
 def _fr_chain() -> List[str]:
-    # Fase 3: cobertura internacional vía family EN (links limpios).
-    # Providers FR dedicados (Nuvio FR) se irán sumando después.
+    # Solo los que declaran francés. Los de inglés y videoapi (latino) nunca podían
+    # dar este audio: la web los rechazaba y la app los ponía en otro idioma.
     # voiranime = anime VOSTFR/VF (audio japonés + subtítulos FR) en HLS.
-    chain = ["wiflix", "frenchstream", "frembed", "voiranime", "yapgrid", "videoapi", "vidrift", "vidlink", "vidzee", "vidnest", "vidapi", "vidsrc", "twoembed"]
+    chain = ["wiflix", "frenchstream", "frembed", "voiranime", "yapgrid", "vidlink", "vidapi"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
 
 
 def _pt_chain() -> List[str]:
-    # Português (BR/PT) — misma base internacional + latinos que a veces traen PT
-    chain = [
-        "videoapi", "yapgrid", "vidrift", "vidlink", "vidzee", "vidapi",
-        "cuevana", "moviedays", "playlatinsrc",
-        "vidsrc", "twoembed",
-    ]
+    # Vacía a propósito: ningún proveedor activo tiene audio en portugués (dic-2026).
+    # Quien lo pide recibe el audio original con subtítulos (`audio.fallback_for`).
+    chain = ["yapgrid", "vidlink", "vidapi"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
@@ -262,6 +252,8 @@ CHAINS: Dict[str, List[str]] = {
     "de": _de_chain(),
     "pt": _pt_chain(),
     "pt-BR": _pt_chain(),
+    # Audio original, para ponerle subtítulos externos. No se ofrece como idioma.
+    ORIGINAL: ["asiaflix", *_en_chain()],
 }
 
 
@@ -272,7 +264,7 @@ AUDIO_LANGS: List[Dict[str, str]] = [
     {"code": "en", "label_es": "English", "label_en": "English"},
     {"code": "fr", "label_es": "Français", "label_en": "French"},
     {"code": "de", "label_es": "Alemán", "label_en": "German"},
-    {"code": "pt-BR", "label_es": "Português (Brasil)", "label_en": "Portuguese (Brazil)"},
+    {"code": "pt-BR", "label_es": "Português", "label_en": "Portuguese"},
 ]
 
 
@@ -301,17 +293,20 @@ def normalize_audio_lang(lang: Optional[str]) -> str:
 def chain_for_lang(lang: str, *, is_anime: bool = False) -> List[str]:
     """Cadena por idioma. No mezclar audio entre familias.
 
-    - es-MX / es-ES: solo providers LAT/ES (+ animeav1/animeflv si is_anime)
+    - es-MX / es-ES: solo los que dan ese español exacto (+ anime si is_anime)
     - en: solo providers EN (+ hianime si is_anime). Nunca animeflv/animeav1.
     - sub / fr / pt: solo su cadena; sin cruzar a EN ni ES.
     """
     key = normalize_audio_lang(lang)
-    chain = list(CHAINS.get(key) or CHAINS.get("es-MX") or [])
+    # Una cadena vacía es a propósito: no se cambia por la latina.
+    chain = list(CHAINS.get(key, CHAINS["es-MX"]))
     chain = [p for p in chain if p not in ("animeflv", "hianime", "animeav1")]
     if is_anime:
-        if key.startswith("es") or key in ("es-MX", "es-ES", "es"):
-            chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:] + ["monoschinos"]
-        elif key == "en":
+        if key in ("es", "es-MX"):
+            chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:]
+        elif key == "es-ES":
+            chain = ["latanime"] + chain[:3] + ["animeflv"] + chain[3:]
+        elif key in ("en", ORIGINAL):
             chain = ["hianime"] + chain
         elif key == "sub":
             chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:] + ["monoschinos"]
@@ -611,6 +606,14 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "kingred",
         "hdfull",
         "retrotve",
+        "cuevana",
+        "tioplus",
+        "latanime",
+        "n1mwq",
+        "poseidonhd",
+        "vidnest",
+        "meowtv",
+        "megaplay",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
         # y pisa un resultado bueno del id anterior.
@@ -632,8 +635,11 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
 # Taxonomía canónica de errores
 PROVIDER_DOWN = "ProviderDown"
 PROVIDER_BLOCKED = "ProviderBlocked"
+# Descanso propio o cupo lleno: no cuenta contra el proveedor ni dice que falte el título.
+PROVIDER_BUSY = "ProviderBusy"
 TOKEN_EXPIRED = "TokenExpired"
 NO_SOURCE = "NoSource"
+WRONG_LANGUAGE = "WrongLanguage"
 
 # Circuit breaker por provider: 3 fallos seguidos → fuera 10 min (configurable).
 _CIRCUIT: Dict[str, float] = {}
@@ -706,6 +712,12 @@ def network_down(*, probe: bool = True) -> bool:
     if down:
         print("[providers] sin red/DNS en el servidor: los fallos no cuentan contra los proveedores", flush=True)
     return down
+
+
+def _circuit_answered(name: str) -> None:
+    """El sitio contestó (aunque no tenga el título): los fallos dejan de ser seguidos."""
+    with _CIRCUIT_LOCK:
+        _CIRCUIT_FAILS.pop(name, None)
 
 
 def _circuit_ok(name: str) -> None:
@@ -820,29 +832,61 @@ def _ranked_chain(chain: List[str]) -> List[str]:
 
 
 def _lang_mismatch(pname: Optional[str], lang: str) -> bool:
-    """El provider declaró idiomas y ninguno corresponde al pedido.
-
-    La cadena sigue igual (hay providers multilingües), pero el flag permite
-    que la UI avise que el audio no está garantizado.
-    """
+    """El provider declaró idiomas y ninguno es justo el pedido (latino ≠ castellano)."""
     prov = get_provider(pname or "")
     declared = tuple(getattr(prov, "langs", ()) or ())
     if not declared:
         return False
-    fam = "es" if lang.startswith("es") else lang[:2]
-    return not any(str(d).lower().startswith(fam) for d in declared)
+    return not serves(declared, lang)
+
+
+# Comprueban ellos mismos que el audio es inglés. A los demás, que dan el audio
+# original, se les pide que el master lo declare si la obra no se rodó en inglés.
+_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "okru"})
+
+
+def _wrong_audio(pname: str, probe, content_id: str, is_tv: bool) -> bool:
+    """¿El vídeo suena en otro idioma? Por las pistas del master y el idioma original."""
+    lang = _cancel.audio_language.get()
+    if lang == "sub" or _cancel.any_audio.get():
+        return False
+    spoken = probe.audio_langs if probe is not None else ()
+    if spoken:
+        return family(lang) not in spoken
+    if lang != "en" or pname in _ENGLISH_VERIFIED:
+        return False
+    return original_language(content_id, is_tv) not in ("", "en")
+
+
+_ERROR_URL = re.compile(r"https?://\S+|\burl: \S+")
+# Terminaciones de los errores con nombre propio (`seriesgod_blocked`, `hdfull_busy`…).
+_OWN_ERRORS = (
+    (("_blocked",), PROVIDER_BLOCKED),
+    (("_unavailable", "_page_error", "_request_failed", "_request_error", "_transport"), PROVIDER_DOWN),
+    (("_busy", "_rate_limited"), PROVIDER_BUSY),
+)
+
+
+def _has_status(blob: str, *codes: str) -> bool:
+    """¿Aparece alguno de esos códigos HTTP suelto? («14031» no contiene un 403)."""
+    return re.search(rf"(?<![0-9a-z])(?:{'|'.join(codes)})(?![0-9a-z])", blob) is not None
 
 
 def _classify_error(err: Optional[str], detail: str = "") -> str:
-    """Taxonomía estable de errores para UI y logs: ProviderDown, ProviderBlocked, TokenExpired, NoSource."""
+    """Taxonomía estable de errores para UI y logs: ProviderDown, ProviderBlocked, ProviderBusy, TokenExpired, NoSource."""
     e = (err or "").lower()
-    d = (detail or "").lower()
-    blob = e + " " + d
+    # Sin direcciones: un id, un dominio o una ruta no dicen qué falló.
+    blob = _ERROR_URL.sub(" ", e + " " + (detail or "").lower())
+    for endings, error_class in _OWN_ERRORS:
+        if e.endswith(endings):
+            return error_class
     if any(x in blob for x in ("expired", "caducado", "token_expired")):
         return TOKEN_EXPIRED
-    if any(x in blob for x in ("challenge", "cloudflare", "cf-", "just a moment", "blocked_cf", "verificando", "http 401", "http 429", "403", "forbidden", "providerblocked")):
+    if any(x in blob for x in ("challenge", "cloudflare", "cf-", "just a moment", "blocked_cf", "verificando", "forbidden", "providerblocked")) or _has_status(blob, "401", "403", "429"):
         return PROVIDER_BLOCKED
-    if any(x in blob for x in ("timeout", "timed out", "deadline", "502", "503", "504", "connection", "refused", "dns", "name resolution", "could not resolve", "resolve_exception", "provider_missing", "providerdown")):
+    if e == "resolve_exception" and _has_status(blob, "404", "410"):
+        return NO_SOURCE
+    if _has_status(blob, "50[234]", "52[0-9]", "530") or any(x in blob for x in ("timeout", "timed out", "deadline", "connection", "refused", "dns", "name resolution", "could not resolve", "resolve_exception", "provider_missing", "providerdown")):
         return PROVIDER_DOWN
     if any(x in blob for x in ("needs_imdb", "needs_tmdb", "needs_id", "not_found", "no_sources", "404", "not_in_catalog", "source_not_found", "dead", "decoy", "not_m3u", "empty", "no_stream", "nosource")):
         return NO_SOURCE
@@ -922,6 +966,27 @@ def _title_guard_ok(
     return True
 
 
+# Usa sus propias sesiones de red, que no pasan por el contador de respuestas.
+_UNWATCHED_PROVIDERS = frozenset({"unlimplay"})
+
+
+def _note_silent_site(pname: str, data: Dict[str, Any], contact) -> None:
+    """Un «no lo tengo» sin que el sitio contestara es un sitio caído o bloqueado."""
+    if contact.answered:
+        data["_contact"] = "answered"
+    if (
+        contact.answered or not contact.sent or pname in _UNWATCHED_PROVIDERS
+        or not data.get("error") or data.get("stream_url")
+        or data["error_class"] in (PROVIDER_DOWN, PROVIDER_BLOCKED, PROVIDER_BUSY, TOKEN_EXPIRED)
+    ):
+        return
+    data["_contact"] = "silent"
+    data["error_detail"] = f"sin respuesta del sitio ({data['error']})"
+    data["error"] = f"{pname}_blocked" if contact.refused else f"{pname}_unavailable"
+    data["error_class"] = PROVIDER_BLOCKED if contact.refused else PROVIDER_DOWN
+
+
+@_cancel.contact_scope
 def _try_one_provider(
     pname: str,
     content_id: str,
@@ -942,6 +1007,7 @@ def _try_one_provider(
     last = empty_result(pname, error="no_stream")
     iframes = None  # reproductores embebibles de cualquier id probado (último recurso)
     for ident in _ids_for_provider(pname, content_id, alt_id):
+        contact = _cancel.watch_contact()
         try:
             if isinstance(prov, BaseProvider):
                 data = prov.resolve(ident, is_tv=is_tv, season=season, episode=episode)
@@ -963,6 +1029,8 @@ def _try_one_provider(
         err = data.get("error")
         data["error_class"] = _classify_error(err, data.get("error_detail") or "")
         data["resolved_id"] = ident
+        _note_silent_site(pname, data, contact)
+        err = data.get("error")
 
         # No pisar un validation_failed / hoster_empty con needs_title del siguiente id
         if err and last.get("error") in ("validation_failed", "hoster_empty", "no_embeds") and err in (
@@ -1006,9 +1074,9 @@ def _try_one_provider(
                 audio_groups.setdefault(audio, []).append(url)
 
             def probe_candidate(url):
-                probe = None if is_tv else MediaProbe()
+                probe = MediaProbe()
                 ok, error = validate_stream(
-                    url, stream_type=stype, ref=ref, probe=probe,
+                    url, stream_type=stream_type_for(url, stype), ref=ref, probe=probe,
                     headers=data.get("stream_headers") if isinstance(data.get("stream_headers"), dict) else None,
                 )
                 if not ok:
@@ -1017,26 +1085,42 @@ def _try_one_provider(
                     # Subida propia: el dueño ya fijó el TMDB id; estrenos o copias
                     # con otro metraje no deben descartarse por duración.
                     return url, True, True, None
+                if not subtitled_track(data, url) and _wrong_audio(pname, probe, content_id, is_tv):
+                    print(f"[providers] {pname} descartado: audio {probe.audio_langs or 'original'}", flush=True)
+                    return url, True, False, WRONG_LANGUAGE
                 matches, _, _ = _content_check(
-                    url, stream_type=stype, ref=ref, tmdb_id=content_id, is_tv=is_tv,
-                    validated_duration=probe.duration if probe is not None else None,
-                    hls_checked=bool(probe is not None and probe.hls_checked),
+                    url, stream_type=stream_type_for(url, stype), ref=ref, tmdb_id=content_id, is_tv=is_tv,
+                    validated_duration=None if is_tv else probe.duration,
+                    hls_checked=not is_tv and probe.hls_checked,
                 )
+                if matches:
+                    tracks[url] = probe
                 return url, True, matches, None
 
             checked: List[str] = []
             had_live = False
+            tracks: Dict[str, Any] = {}
+            wrong_language = False
             transient_probe_error = None
             try:
                 for candidates in audio_groups.values():
-                    with closing(probes.results(probe_candidate, candidates)) as results:
-                        for url, live, matches, error in results:
-                            had_live |= live
-                            if error in (PROVIDER_DOWN, PROVIDER_BLOCKED):
-                                transient_probe_error = error
-                            if matches:
-                                checked.append(url)
-                                break
+                    # El tipo del primer enlace manda; los del otro tipo son su reserva.
+                    first = stream_type_for(candidates[0], stype)
+                    same = [url for url in candidates if stream_type_for(url, stype) == first]
+                    for batch in (same, [url for url in candidates if url not in same]):
+                        found = False
+                        with closing(probes.results(probe_candidate, batch)) as results:
+                            for url, live, matches, error in results:
+                                had_live |= live
+                                wrong_language |= error == WRONG_LANGUAGE
+                                if error in (PROVIDER_DOWN, PROVIDER_BLOCKED):
+                                    transient_probe_error = error
+                                if matches:
+                                    checked.append(url)
+                                    found = True
+                                    break
+                        if found:
+                            break
             except _cancel.ChainCancelled:
                 if not checked:
                     raise
@@ -1045,14 +1129,18 @@ def _try_one_provider(
                 if not checked:
                     data["stream_url"] = None
                     data["candidates"] = []
-                    data["error"] = "wrong_file"
-                    data["error_class"] = "wrong_file"
+                    # Otro idioma es «no lo tengo», no un archivo equivocado.
+                    data["error"] = "wrong_language" if wrong_language else "wrong_file"
+                    data["error_class"] = NO_SOURCE if wrong_language else "wrong_file"
                     last = data
                     continue
                 valid_cands = checked
 
                 data["stream_url"] = valid_cands[0]
                 data["candidates"] = valid_cands
+                data["stream_type"] = stream_type_for(valid_cands[0], stype)
+                data["audio_langs"] = tracks[valid_cands[0]].audio_langs if valid_cands[0] in tracks else ()
+                data["sub_langs"] = tracks[valid_cands[0]].sub_langs if valid_cands[0] in tracks else ()
                 # Marca que el probe ya se hizo: service no debe repetirlo en serie.
                 data["validated"] = True
                 _circuit_ok(pname)
@@ -1070,8 +1158,8 @@ def _try_one_provider(
 
         if last.get("error") != "no_direct_source":
             last = data
-        # needs_id → probar otro ident; not_in_catalog → salir del provider
-        if data["error_class"] in ("not_in_catalog", "blocked_cf"):
+        # needs_id → probar otro ident; no lo tiene o está bloqueado → salir del provider
+        if data.get("error") == "not_in_catalog" or data["error_class"] == PROVIDER_BLOCKED:
             break
         # timeout / resolve_exception → reintentar con otro id
         continue
@@ -1092,7 +1180,7 @@ _UNVERIFIED_AUDIO_PROVIDERS = frozenset({"pelisplus"})
 
 def _unverified_hold_seconds(lang: str) -> float:
     """Espera máxima por un proveedor con idioma verificado (0 = desactivada)."""
-    if str(lang or "").lower() in ("sub", "en", "original"):
+    if str(lang or "").lower() in ("sub", "en", ORIGINAL):
         return 0.0  # ahí el subtitulado no es un error
     try:
         return max(0.0, float(os.environ.get("STREAM_UNVERIFIED_HOLD_SEC") or "3"))
@@ -1100,7 +1188,13 @@ def _unverified_hold_seconds(lang: str) -> float:
         return 3.0
 
 
-def _hold_unverified(ready, held, pending, futs, hold_sec, offered_verified, now=None):
+def subtitled_track(data, url="") -> bool:
+    """Enlace que el proveedor rotula como versión original subtitulada (francés)."""
+    label = (data.get("audio_by_url") or {}).get(url or data.get("stream_url")) or data.get("audio") or ""
+    return str(label).lower() in ("vostfr", "vo")
+
+
+def _hold_unverified(ready, held, pending, futs, hold_sec, offered_verified, now=None, subtitled=()):
     """Ordena los candidatos que se ofrecen al reproductor (el primero es el principal).
 
     Un proveedor sin idioma verificado que termina primero queda retenido mientras
@@ -1109,8 +1203,10 @@ def _hold_unverified(ready, held, pending, futs, hold_sec, offered_verified, now
     Devuelve (a_ofrecer, retenidos, ya_hubo_verificado).
     """
     now = time.monotonic() if now is None else now
-    held = held + [(now, f) for f in ready if futs[f] in _UNVERIFIED_AUDIO_PROVIDERS]
-    verified = [f for f in ready if futs[f] not in _UNVERIFIED_AUDIO_PROVIDERS]
+    # El subtitulado espera igual: el doblaje, si lo hay, va delante.
+    weak = {f for f in ready if futs[f] in _UNVERIFIED_AUDIO_PROVIDERS or f in subtitled}
+    held = held + [(now, f) for f in ready if f in weak]
+    verified = [f for f in ready if f not in weak]
     offered_verified = offered_verified or bool(verified)
     verified_running = any(futs[f] not in _UNVERIFIED_AUDIO_PROVIDERS for f in pending)
     release = [
@@ -1134,7 +1230,9 @@ def _run_provider(token, pname, content_id, alt_id, is_tv, season, episode, lang
             deadline = min(deadline, token.deadline)
         provider_token = _cancel.Token(deadline, parent=token)
     _cancel.set_current(provider_token)
-    audio_token = _cancel.audio_language.set(lang)
+    original = lang == ORIGINAL
+    audio_token = _cancel.audio_language.set("en" if original else lang)
+    any_token = _cancel.any_audio.set(original)
     result = None
     try:
         _cancel.check()
@@ -1147,13 +1245,17 @@ def _run_provider(token, pname, content_id, alt_id, is_tv, season, episode, lang
     finally:
         _cancel.set_current(None)
         _cancel.audio_language.reset(audio_token)
+        _cancel.any_audio.reset(any_token)
         error = result.get("error") if result else "resolve_exception"
         provider_metrics.record_attempt(pname, round((time.monotonic() - started) * 1000), error)
+    contact = result.pop("_contact", None)
     if result.get("error"):
         error_class = result.get("error_class") or _classify_error(result["error"])
         result["error_class"] = error_class
+        if contact == "answered" and error_class not in (PROVIDER_DOWN, PROVIDER_BLOCKED):
+            _circuit_answered(pname)
         # Sin red en el servidor el fallo no es culpa del proveedor.
-        if not network_down(probe=_looks_like_dns(result)):
+        elif not network_down(probe=contact == "silent" or _looks_like_dns(result)):
             _circuit_trip(pname, error_class)
     return result
 
@@ -1232,6 +1334,8 @@ def resolve_with_chain(
     if ct in ("anime",):
         is_anime = True
     chain = chain_for_lang(lang, is_anime=is_anime)
+    # Nadie entra en una cadena cuyo idioma no sirve, aunque se cuele al editarla.
+    chain = [name for name in chain if not _lang_mismatch(name, lang)]
     # "Cambiar de proveedor": la cadena puede pedir que se salten los que ya
     # sirvieron el título (el cliente manda la lista en un token firmado).
     if exclude:
@@ -1398,6 +1502,7 @@ def resolve_with_chain(
                 if hold_sec:
                     ready, held, offered_verified = _hold_unverified(
                         ready, held, pending, futs, hold_sec, offered_verified,
+                        subtitled={f for f in ready if subtitled_track(results[futs[f]])},
                     )
                 for future in ready:
                     data = results[futs[future]]
@@ -1472,7 +1577,9 @@ def resolve_with_chain(
         best = None
         best_i = 10**9
         for name, res in results.items():
-            if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res.get("stream_url") or ""):
+            # Con su tipo: sin él, un MPEG-TS por http (TeleLatino) se daba por malo
+            # después de haber parado a los demás, y la búsqueda acababa sin nada.
+            if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res["stream_url"], res.get("stream_type") or ""):
                 i = order.get(name, 10**9)
                 if i < best_i:
                     best = res
@@ -1538,7 +1645,7 @@ def resolve_with_chain(
         )
     errors = {trial["error"] for trial in tried}
     classes = {trial["error_class"] for trial in tried}
-    unreachable = {PROVIDER_DOWN, PROVIDER_BLOCKED, "resolve_exception", "cancelled", "not_started"}
+    unreachable = {PROVIDER_DOWN, PROVIDER_BLOCKED, PROVIDER_BUSY, TOKEN_EXPIRED, "resolve_exception", "cancelled", "not_started"}
     answered = [
         trial for trial in tried
         if trial["error_class"] not in unreachable
@@ -1555,7 +1662,7 @@ def resolve_with_chain(
         reason = "no_direct_source"
     elif errors & {"wrong_file", "validation_failed"}:
         reason = "sources_unplayable"
-    elif (classes & {PROVIDER_DOWN, PROVIDER_BLOCKED, "resolve_exception"}
+    elif (classes & {PROVIDER_DOWN, PROVIDER_BLOCKED, PROVIDER_BUSY, "resolve_exception"}
           or errors & {"circuit_open", "resolve_exception", "provider_missing"}):
         # Un proveedor bloqueado (o con el circuito abierto) no debe tapar lo
         # que sí contestaron los demás: si dos o más respondieron "no está en

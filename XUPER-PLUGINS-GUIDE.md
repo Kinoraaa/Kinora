@@ -201,6 +201,48 @@ Revisado `kino-plugin-moviebox` (Apache-2.0). El camino web actual ya **no usa
   YourUpload devuelve `/embed/novideo.mp4` en Daria 1x3–1x6. RetroTVE descarta
   ambos y, si no hay copia real, Kinora cae a otro provider (p. ej. `videoapi`).
 
+### Fase 4c — MoonGetter (revisado, dic-2026)
+
+Revisado https://github.com/darkryh/MoonGetter (Kotlin KMP, MIT). Sus ~30
+extractores son casi todos hosters que Kinora ya resuelve (VOE, StreamWish,
+Streamtape, Doodstream, Mixdrop, Vidhide, LuluStream, Uqload, FileMoon,
+Sendvid, YourUpload, Vimeos). Lo aprovechable:
+
+- [x] **Byse** (**apagado por defecto**; se enciende con `STREAM_BYSE=1` solo para
+  pruebas, porque su cálculo ocupa la CPU) (byseraguci, byse*.com, filemoon): ni Kinora ni `n1mwq` lo
+  resolvían (su API pide captcha en cliente). Flujo implementado en
+  `hosters.resolve_byse` (details → settings → challenge/attest con firma
+  ECDSA P-256 → captcha PoW → verify → playback AES-256-GCM) y en
+  `streams/hoster_gate.py` (`byse_pow`, `byse_fingerprint`, `byse_attest`).
+  Obligatorias: `Accept: */*` y cabeceras `Sec-Fetch-*`/`X-Requested-With`.
+  El CDN exige el UA móvil del player (SamsungBrowser) y devuelve 404 con el
+  UA Chrome; `streams/host_headers.py` guarda las cabeceras por host para que
+  validación y proxy (`service._stream_items`, `validate_stream`) las apliquen
+  aunque el provider solo devuelva URLs. `n1mwq` ahora prueba Byse para
+  `byseraguci`.
+- [x] **Listas de mirrors** actualizadas con los dominios del registro de
+  MoonGetter: StreamWish, Vidhide, Doodstream, LuluStream, Streamtape,
+  Mixdrop y hosts Byse.
+- [x] **Hexload y Savefiles**: sí aparecen en Latanime (y DoramasYT saltaba
+  Savefiles). `resolve_hexload` hace POST al formulario `/download`
+  (`op=download3`) y lee el JSON `result.url`; `resolve_savefiles` hace POST
+  a `/dl` (`op=embed`, `file_code`) y lee `sources[].src`; `streamhls.to`
+  ahora se enruta a Savefiles. Verificado en vivo: Hexload devolvió un MP4
+  validado; Savefiles devolvió el HLS del player, pero su CDN
+  (`s4.savefiles.com`) contestó 404 desde esta red en dos enlaces de Latanime.
+- [x] **Mixdrop**: el CDN (`mxcontent.net`) exige el Origin/Referer del mirror y
+  no el del portal; `resolve_mixdrop` usa el origen de la URL y guarda esas
+  cabeceras en `host_headers` (validado en vivo con `mixdrop.top` y `mxdrop.to`).
+- [x] **Dood/Streamtape sin extensión**: `is_extensionless_mp4` (en
+  `validate.py`) reconoce sus CDN MP4 y evita validarlos como HLS.
+- [ ] **Hosteres solo de descarga** (MEGA, Google Drive, MediaFire, Pixeldrain,
+  Fireload, RPMStream, 1CloudFile, 1fichier, GoFile): MoonGetter los soporta,
+  pero no aparecen en los agregadores revisados de Kinora; sin uso por ahora.
+- [x] Verificación en vivo (dic-2026): `byseraguci` (embed `56aq1w0g5c4m`) y
+  `bysekoze` devolvieron HLS; `validate_stream` dio OK con el UA móvil de
+  `host_headers` y falla con el UA Chrome. La descarga de segmentos por el
+  proxy no se probó desde la app.
+
 ### Fase 5 — Referencias y extras
 
 - **Kino Resolver**: revisar resolutores de hosters que falten en Kinora.

@@ -24,7 +24,9 @@ from urllib.parse import urljoin
 
 from streams import tmdb_metadata
 from streams.cancel import check as _cancel_check
-from streams.http_client import browser_headers, get
+from streams.http_client import get
+from streams.stream_type import stream_type_for
+from streams.validate import MAX_PLAYLIST_BYTES, read_playlist_body, stream_request_headers
 
 # Diferencia tolerada entre duracion real y metraje de TMDB: creditos, montajes
 # distintos y remasterizaciones mueven minutos, no medias horas.
@@ -53,26 +55,13 @@ def tmdb_runtime(tmdb_id: str, is_tv: bool = False) -> Optional[float]:
     return float(minutes) * 60.0 if isinstance(minutes, (int, float)) and minutes > 0 else None
 
 
-def _headers(ref: str) -> dict:
-    h = browser_headers(Accept="*/*")
-    if ref:
-        h["Referer"] = ref
-        try:
-            p = re.match(r"^(https?://[^/]+)", ref)
-            if p:
-                h["Origin"] = p.group(1)
-        except Exception:
-            pass
-    return h
-
-
 def _read_range(url: str, ref: str, start: int, end: int, timeout: float) -> bytes:
     """Bytes [start, end] del archivo, leyendo como mucho lo pedido.
 
     Con stream=True, curl_cffi deja `.content` vacio: hay que iterar el cuerpo.
     Por eso el guardia veia todos los mp4 como ILEGIBLE y los dejaba pasar.
     """
-    h = _headers(ref)
+    h = stream_request_headers(url, ref)
     h["Range"] = f"bytes={start}-{end}"
     want = end - start + 1
     r = get(url, headers=h, timeout=timeout, stream=True)
@@ -150,12 +139,25 @@ def _mp4_duration(url: str, ref: str, timeout: float) -> Optional[float]:
     return None
 
 
+def _read_playlist(url: str, headers: dict, timeout: float) -> str:
+    """Texto de la playlist; "" si no lo es o pasa del tope, sin leer el resto."""
+    r = get(url, headers=headers, timeout=timeout, stream=True)
+    try:
+        text = read_playlist_body(r)
+        return "" if len(text) >= MAX_PLAYLIST_BYTES else text
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
+
+
 def _hls_duration(url: str, ref: str, timeout: float) -> Optional[float]:
-    h = _headers(ref)
+    h = stream_request_headers(url, ref)
 
     def _fetch(target: str) -> str:
         try:
-            return get(target, headers=h, timeout=timeout).text or ""
+            return _read_playlist(target, h, timeout)
         except Exception:
             return ""
 
@@ -183,8 +185,8 @@ def tmdb_imdb(cid: str) -> str:
 def probe_duration(
     url: str, stream_type: str = "hls", ref: str = "", timeout: float = 8
 ) -> Optional[float]:
-    st = (stream_type or "").lower()
-    if st == "mp4" or url.lower().split("?")[0].endswith(".mp4"):
+    st = stream_type_for(url, stream_type)
+    if st == "mp4":
         return _mp4_duration(url, ref, timeout)
     if st in ("hls", "m3u8") or ".m3u8" in url.lower():
         return _hls_duration(url, ref, timeout)

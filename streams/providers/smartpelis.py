@@ -80,7 +80,7 @@ def _fastream(url):
 
 class SmartPelisProvider(BaseProvider):
     name = "smartpelis"
-    langs = ("es-MX",)
+    langs = ("es-MX", "es-ES")
 
     def _fetch(self, url, ref=""):
         try:

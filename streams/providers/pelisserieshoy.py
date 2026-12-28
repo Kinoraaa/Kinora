@@ -15,7 +15,7 @@ _IMDB_ID = re.compile(r"tt[0-9]+")
 
 class PelisSeriesHoyProvider(BaseProvider):
     name = "pelisserieshoy"
-    langs = ("es",)
+    langs = ("es-MX", "es-ES", "sub")
 
     def _resolve(self, content_id, *, kind, season=1, episode=1):
         content_id = str(content_id or "").strip()

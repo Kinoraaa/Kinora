@@ -21,6 +21,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 from streams.title_match import pick_search_result, search_queries, titles_for
 
+from streams.audio import only_wanted
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers, get
 from streams.providers.hosters import resolve_hoster_url
@@ -126,6 +127,20 @@ def _trembed_urls(episode_html: str, base: str) -> List[str]:
     return list(dict.fromkeys(found))
 
 
+def _wanted_trembeds(episode_html: str, trembeds: List[str]) -> List[str]:
+    """Las opciones del audio pedido; la pestaña N rotula el reproductor `trembed=N`."""
+    labels = {
+        number: re.sub(r"<[^>]+>|Opci[oó]n|\d", " ", body)
+        for number, body in re.findall(r'href="#options-(\d+)"[^>]*>(.*?)</a>', episode_html or "", re.S)
+    }
+
+    def label(url):
+        number = re.search(r"trembed=(\d+)", url)
+        return labels.get(number.group(1), "") if number else ""
+
+    return only_wanted(trembeds, label)
+
+
 def _embed_from_trembed(trembed_url: str, ref: str) -> Optional[str]:
     html = _fetch(trembed_url, ref=ref)
     if not html:
@@ -170,6 +185,9 @@ def _resolve_tv(content_id: str, season: int, episode: int, title_hint: str = ""
     trembeds = _trembed_urls(ep_html, base)
     if not trembeds:
         return empty_result("seriesmetro", error="no_trembed", ref_url=ep_url)
+    trembeds = _wanted_trembeds(ep_html, trembeds)
+    if not trembeds:
+        return empty_result("seriesmetro", error="seriesmetro_no_lang", ref_url=ep_url)
     ref = base + "/"
 
     def try_embed(tb):
@@ -193,7 +211,7 @@ def _resolve_tv(content_id: str, season: int, episode: int, title_hint: str = ""
 
 class SeriesMetroProvider(BaseProvider):
     name = "seriesmetro"
-    langs = ("es", "es-MX", "es-ES", "sub")
+    langs = ("es-MX", "es-ES", "sub")
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         # SeriesMetro es principalmente series; movies suelen no estar.

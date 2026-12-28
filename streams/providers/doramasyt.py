@@ -26,9 +26,12 @@ _BASE = "https://www.doramasyt.com"
 _HEADERS = {"Accept-Language": "es-ES,es;q=0.9", "Referer": _BASE + "/"}
 _TIMEOUT = 15
 # Servidores que no dan un vídeo reproducible (mega cifra en el cliente;
-# streamtape y savefiles necesitan JS del propio hoster).
-_SKIP = ("mega", "streamtape", "savefiles", "gofile")
-_RANK = ("mxdrop", "mixdrop", "mp4upload", "voe", "lulu", "filemoon", "doodstream", "dood")
+# gofile es un hosting de archivos, no un reproductor).
+_SKIP = ("mega", "gofile")
+_RANK = (
+    "mxdrop", "mixdrop", "mp4upload", "savefiles", "hexload", "voe", "lulu",
+    "filemoon", "doodstream", "dood", "streamtape",
+)
 
 
 def lang_of(slug: str):

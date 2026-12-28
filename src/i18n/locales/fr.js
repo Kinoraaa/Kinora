@@ -461,6 +461,9 @@ export default {
     langEsEs: 'Espagnol (Espagne)',
     langEn: 'Anglais',
     langFr: 'Français',
+    langPt: 'Portugais',
+    noticeSubtitled: 'Pas de doublage en {lang} : version originale sous-titrée',
+    noticeOnlySpanish: 'Ce titre existe seulement en {lang}',
     langPtBr: 'Portugais (Brésil)',
     langUnavailable: 'Ce contenu n’est pas disponible en « {lang} », essayez une autre langue',
     langUnavailableSeries: 'Ce contenu n’est pas disponible en « {lang} », essayez une autre langue'

@@ -461,6 +461,9 @@ export default {
     langEsEs: 'Spanyol (Spanyol)',
     langEn: 'Inggris',
     langFr: 'Prancis',
+    langPt: 'Portugis',
+    noticeSubtitled: 'Tidak ada sulih suara {lang}: audio asli dengan subtitle',
+    noticeOnlySpanish: 'Judul ini hanya tersedia dalam {lang}',
     langPtBr: 'Portugis (Brasil)',
     langUnavailable: 'Konten ini tidak tersedia dalam "{lang}", coba bahasa lain',
     langUnavailableSeries: 'Konten ini tidak tersedia dalam "{lang}", coba bahasa lain'

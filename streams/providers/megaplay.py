@@ -29,8 +29,8 @@ from streams.title_match import pick_search_result, titles_for
 _API = "https://enc-dec.app/api"
 _BASE = "https://megaplay.buzz"
 _DB = "https://enc-dec.app/db/kai/search"
-# La cadena EN pide audio inglés: dub primero, subtitulado después.
-_VOICES = ("dub", "sub")
+# La cadena EN pide audio inglés: el subtitulado (audio japonés) no vale.
+_VOICES = ("dub",)
 _TIMEOUT = 20.0
 _CACHE_TTL = 1800.0
 
@@ -182,7 +182,7 @@ def _resolve(
             stream_type="hls",
             candidates=[url],
             ref_url=_BASE + "/",
-            audio="en" if voice == "dub" else "en-sub",
+            audio="en",
         )
 
     return empty_result("megaplay", error="megaplay_no_stream", ref_url=_BASE + "/")

@@ -45,7 +45,7 @@ def _entries(record: Dict[str, Any], lang: str) -> List[Dict[str, str]]:
 
 class ManualUploadsProvider(BaseProvider):
     name = "manual"
-    langs = ("es", "es-MX", "es-ES", "en")
+    langs = ("es-MX", "en")
 
     def _resolve(self, content_id: str) -> Dict[str, Any]:
         want = str(cancel.audio_language.get() or "es-MX").strip().lower()

@@ -390,6 +390,9 @@ export default {
     langEsEs: 'Spanish (Spain)',
     langEn: 'English',
     langFr: 'French',
+    langPt: 'Portuguese',
+    noticeSubtitled: 'No {lang} dub: original audio with subtitles',
+    noticeOnlySpanish: 'This title is only available in {lang}',
     langPtBr: 'Portuguese (Brazil)',
     langUnavailable: 'No server found this movie in {lang}. You can try another language.',
     langUnavailableSeries: 'No server found this episode in {lang}. You can try another language.'

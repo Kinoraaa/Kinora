@@ -17,6 +17,7 @@ from urllib.parse import quote
 
 from streams import guarded_requests as requests
 
+from streams.audio import wanted
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.validate import validate_stream
 
@@ -61,21 +62,16 @@ def _get(sess: requests.Session, url: str, ref: str = "") -> Optional[str]:
 
 
 def _find_anime_url(sess: requests.Session, queries: List[str]) -> Optional[str]:
-    """Prueba slugs directos priorizando *-latino (doblaje real)."""
+    """Ficha del audio pedido: `-latino`, `-castellano` o sin sufijo (subtitulado)."""
+    want = wanted()
+    suffixes = {"es-MX": ("-latino", "-audio-latino"), "es-ES": ("-castellano", "-audio-castellano")}.get(want, ("",))
     tried = set()
     for q in queries:
         base_slug = LatanimeProvider.slug(q)
         if not base_slug or base_slug in tried:
             continue
         tried.add(base_slug)
-        # Preferir doblaje latino / castellano explícito
-        candidates = [
-            f"{base_slug}-latino",
-            f"{base_slug}-castellano",
-            f"{base_slug}-esp",
-            base_slug,
-        ]
-        for slug in candidates:
+        for slug in (base_slug + suffix for suffix in suffixes):
             url = f"{_BASE}/anime/{slug}"
             html = _get(sess, url)
             if not html:
@@ -98,14 +94,13 @@ def _find_anime_url(sess: requests.Session, queries: List[str]) -> Optional[str]
             low = slug.lower()
             if any(x in low for x in ("genero", "page", "categoria")):
                 continue
+            dub = "es-MX" if low.endswith("-latino") else "es-ES" if low.endswith("-castellano") else "sub"
+            if dub != want:
+                continue
             sc = 0
             for t in tokens:
                 if t in low:
                     sc += 2
-            if "latino" in low:
-                sc += 5
-            if "castellano" in low:
-                sc += 3
             if sc > best_sc:
                 best_sc = sc
                 best = full
@@ -143,17 +138,19 @@ def _rank_embed(url: str) -> int:
         return 0
     if "uqload" in low:
         return 1
-    if "savefiles" in low:
+    if "hexload" in low or "hexupload" in low:
         return 2
-    if "mp4upload" in low:
+    if "savefiles" in low or "streamhls" in low:
         return 3
-    if "mixdrop" in low or "mxdrop" in low:
+    if "mp4upload" in low:
         return 4
-    if "lulu" in low:
+    if "mixdrop" in low or "mxdrop" in low:
         return 5
+    if "lulu" in low:
+        return 6
     if any(host in low for host in ("filemoon", "bysekoze", "dood", "ok.ru")):
         return 9
-    return 6
+    return 7
 
 
 def _resolve_tv(
@@ -247,7 +244,7 @@ def _resolve_tv(
 
 class LatanimeProvider(BaseProvider):
     name = "latanime"
-    langs = ("es", "es-MX", "es-ES")
+    langs = ("es-MX", "es-ES", "sub")
 
     def resolve_movie(self, content_id: str, **kwargs: Any) -> Dict[str, Any]:
         try:

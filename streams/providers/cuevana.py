@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urljoin, urlparse
 
 from streams import cancel
-from streams.base import BaseProvider, empty_result, guess_stream_type, ok_result
+from streams.base import BaseProvider, empty_result, ok_result
 from streams.concurrent_lookup import discovery
 from streams.http_client import browser_headers, get as http_get
 from streams.providers.hosters import resolve_hoster_url
@@ -168,10 +168,9 @@ def _resolve_page(page: str, html: Optional[str] = None) -> Dict[str, Any]:
     ordered = [s for url in embeds for s in resolved.get(url, []) if s.startswith("http")]
     if not ordered:
         return empty_result("cuevana", error="no_stream", ref_url=page)
-    kind = guess_stream_type(ordered[0])
-    streams = list(dict.fromkeys(s for s in ordered if guess_stream_type(s) == kind))[:_MAX_CANDIDATES]
+    streams = list(dict.fromkeys(ordered))[:_MAX_CANDIDATES]
     print(f"[CUEVANA] OK lang={lang} {len(streams)} streams de {len(resolved)} servidores", flush=True)
-    return ok_result("cuevana", streams[0], stream_type=kind, candidates=streams, ref_url=page)
+    return ok_result("cuevana", streams[0], candidates=streams, ref_url=page)
 
 
 def _resolve(content_id: str, is_tv: bool = False, season: int = 1, episode: int = 1) -> Dict[str, Any]:

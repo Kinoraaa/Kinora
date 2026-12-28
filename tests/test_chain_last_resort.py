@@ -18,6 +18,6 @@ class LastResortChainTests(TestCase):
 
     def test_chains_include_the_vm_blocked_providers_and_embed69_sub(self):
         self.assertIn("vixsrc", registry.CHAINS["en"])
-        for lang in ("es-MX", "es-ES", "pt-BR"):
+        for lang in ("es-MX", "es-ES"):
             self.assertIn("playlatinsrc", registry.CHAINS[lang], lang)
         self.assertIn("embed69", registry.CHAINS["sub"])

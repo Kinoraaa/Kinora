@@ -16,6 +16,7 @@ from urllib.parse import quote, urljoin
 
 from streams import guarded_requests as requests
 
+from streams.audio import wanted
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.providers.hosters import resolve_hoster_url
 from streams.title_match import (
@@ -166,6 +167,9 @@ def _resolve(content_id: str, is_tv: bool = False, season: int = 1, episode: int
 
             embeds = _dooplay_embeds(base, r.text, post_url) + _extract_tapecontent(r.text, post_url)
             for emb in embeds:
+                # Solo embed69 separa los idiomas; lo demás del sitio es latino.
+                if "embed69.org" not in emb and wanted() != "es-MX":
+                    continue
                 # El único server de tioplus.cc suele ser embed69: se resuelve ahí.
                 if "embed69.org" in emb:
                     from streams.providers.embed69 import resolve_embed_url
@@ -193,7 +197,7 @@ def _resolve(content_id: str, is_tv: bool = False, season: int = 1, episode: int
 
 class TioPlusProvider(BaseProvider):
     name = "tioplus"
-    langs = ("es", "es-ES", "sub")
+    langs = ("es-MX", "es-ES", "sub")
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         return _resolve(content_id, is_tv=False)

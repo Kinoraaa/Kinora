@@ -461,6 +461,9 @@ export default {
     langEsEs: 'İspanyolca (İspanya)',
     langEn: 'İngilizce',
     langFr: 'Fransızca',
+    langPt: 'Portekizce',
+    noticeSubtitled: '{lang} dublaj yok: orijinal ses, altyazılı',
+    noticeOnlySpanish: 'Bu yapım yalnızca {lang} olarak var',
     langPtBr: 'Portekizce (Brezilya)',
     langUnavailable: 'Bu içerik "{lang}" dilinde mevcut değil, lütfen başka bir dil deneyin',
     langUnavailableSeries: 'Bu içerik "{lang}" dilinde mevcut değil, lütfen başka bir dil deneyin'

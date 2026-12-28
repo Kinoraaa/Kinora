@@ -16,7 +16,7 @@ from html import unescape
 from urllib.parse import quote, urlparse
 
 from streams import cancel
-from streams.base import BaseProvider, empty_result, guess_stream_type, ok_result
+from streams.base import BaseProvider, empty_result, ok_result
 from streams.concurrent_lookup import discovery
 from streams.providers.hosters import resolve_hoster_url
 from streams.title_match import search_queries
@@ -34,7 +34,7 @@ _GROUPS = {
     "es-MX": ("latino",),
     "es": ("latino",),
     "es-ES": ("spanish",),
-    "en": ("english",),
+    # «english» es la versión subtitulada en español, no una para quien pide inglés.
     "sub": ("english", "japanese"),
 }
 _HOSTER_ORDER = ("streamwish", "vidhide", "voesx", "vidara", "doodstream")
@@ -79,7 +79,7 @@ def _players(entry, lang):
 
 class Cuevana2Provider(BaseProvider):
     name = "cuevana2"
-    langs = ("es-MX", "es-ES", "en", "ja")
+    langs = ("es-MX", "es-ES", "sub")
     base = _BASE
     player_host = _PLAYER_HOST
 
@@ -144,11 +144,9 @@ class Cuevana2Provider(BaseProvider):
         ordered = [url for player in players[:5] for url in resolved.get(id(player), [])]
         if not ordered:
             return empty_result(self.name, error=f"{self.name}_no_stream", ref_url=page)
-        # El registro valida todos los candidatos con un solo tipo (el del primero).
-        kind = guess_stream_type(ordered[0])
-        streams = list(dict.fromkeys(url for url in ordered if guess_stream_type(url) == kind))
+        streams = list(dict.fromkeys(ordered))
         print(f"[{self.name.upper()}] OK lang={lang} {len(streams)} streams de {len(resolved)} servidores", flush=True)
-        return ok_result(self.name, streams[0], stream_type=kind, candidates=streams, ref_url=page)
+        return ok_result(self.name, streams[0], candidates=streams, ref_url=page)
 
     def resolve_movie(self, content_id):
         slug = self._find(content_id, is_tv=False)

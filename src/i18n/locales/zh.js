@@ -461,6 +461,9 @@ export default {
     langEsEs: '西班牙语（西班牙）',
     langEn: '英语',
     langFr: '法语',
+    langPt: '葡萄牙语',
+    noticeSubtitled: '没有{lang}配音：原声配字幕',
+    noticeOnlySpanish: '此作品仅提供{lang}',
     langPtBr: '葡萄牙语（巴西）',
     langUnavailable: '此内容不提供“{lang}”版本，请尝试其他语言',
     langUnavailableSeries: '此内容不提供“{lang}”版本，请尝试其他语言'

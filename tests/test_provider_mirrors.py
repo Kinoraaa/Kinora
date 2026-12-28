@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from urllib.parse import urlencode
 
-from streams import hls_local, registry, tmdb_metadata
+from streams import cancel, hls_local, registry, tmdb_metadata
 from streams.providers import hosters, hosters_scrape_extra, pelisserieshoy, smartpelis, sololatino
 
 
@@ -84,6 +84,7 @@ class ProviderMirrorTests(TestCase):
         self.assertEqual(result["stream_url"], signed)
 
     def test_smartpelis_keeps_the_requested_episode_and_is_listed_for_latino_series(self):
+        self.addCleanup(cancel.audio_language.reset, cancel.audio_language.set("es-MX"))
         provider = smartpelis.SmartPelisProvider()
         series = "https://smartpelis.tv/series/example/"
         episode = "https://smartpelis.tv/capitulo/example-temporada-1-capitulo-2/"

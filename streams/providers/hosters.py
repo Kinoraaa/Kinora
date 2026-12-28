@@ -19,15 +19,23 @@ from __future__ import annotations
 import base64
 import codecs
 import json
+import random
+import os
 import re
+import string
+import time
+from contextlib import closing
 from html import unescape
 from typing import Dict, List, Optional, Sequence
 from urllib.parse import urljoin, urlparse
 
-from streams import hoster_gate, http_client
+from streams import host_headers, hoster_gate, http_client
 from streams.concurrent_lookup import discovery
 
 _TIMEOUT = 7
+# Tope para probar los demás espejos de un archivo: con el límite de 16 s por
+# proveedor, una lista larga de dominios caídos no puede gastar todo el tiempo.
+_MIRROR_SECONDS = 8.0
 # La comprobación del MP4 de FileMoon es opcional: no debe retrasar el HLS.
 _MP4_TIMEOUT = 4
 
@@ -46,6 +54,20 @@ STREAMWISH_MIRRORS = (
     "hlswish.com",
     "swhoi.com",
     "streamwish.site",
+    "streamwish.com",
+    "streamwish.fun",
+    "embedwish.com",
+    "dwish.pro",
+    "asnwish.com",
+    "jodwish.com",
+    "obeywish.com",
+    "playerwish.com",
+    "wishembed.pro",
+    "swdyu.com",
+    "iplayerhls.com",
+    "ghbrisk.com",
+    "nekowish.my.id",
+    "wishonly.site",
 )
 
 VIDHIDE_MIRRORS = (
@@ -56,6 +78,20 @@ VIDHIDE_MIRRORS = (
     "filelions.com",
     "callistanise.com",
     "vidhideplus.com",
+    "vidhidefast.com",
+    "vidhidehub.com",
+    "vidhidepre.com",
+    "vidhidevip.com",
+    "filelions.online",
+    "dhtpre.com",
+    "earnvids.xyz",
+    "javplaya.com",
+    "moflix-stream.click",
+    "peytonepre.com",
+    "ryderjet.com",
+    "smoothpre.com",
+    "niikaplayerr.com",
+    "kinoger.be",
 )
 
 VOE_MIRRORS = (
@@ -110,7 +146,62 @@ DOOD_MIRRORS = (
     "dood.li",
     "dooodster.com",
     "playmogo.com",
+    "dood.sh",
+    "dood.stream",
+    "doodstream.co",
+    "doods.pro",
+    "dooood.com",
+    "doply.net",
+    "myvidplay.com",
+    "all3do.com",
+    "do7go.com",
+    "dsvplay.com",
+    "d-s.io",
 )
+
+# Mixdrop rota de dominio y su CDN (mxcontent.net) exige el Origin/Referer del
+# mirror que sirvió el embed, no el del portal.
+MIXDROP_MIRRORS = (
+    "m1xdrop.click",
+    "m1xdrop.com",
+    "m1xdrop.net",
+    "md3b0j6hj.com",
+    "mdbekjwqa.pw",
+    "mdfx9dc8n.net",
+    "mdy48tn97.com",
+    "mdzsmutpcvykb.net",
+    "miiiixdrop.net",
+    "miiixdrop.net",
+    "miixdrop.net",
+    "mixdroop.co",
+    "mixdrop.ag",
+    "mixdrop.bz",
+    "mixdrop.ch",
+    "mixdrop.club",
+    "mixdrop.co",
+    "mixdrop.is",
+    "mixdrop.my",
+    "mixdrop.ps",
+    "mixdrop.sb",
+    "mixdrop.si",
+    "mixdrop.sx",
+    "mixdrop.to",
+    "mixdrop.top",
+    "mixdrop21.net",
+    "mixdrop23.net",
+    "mixdropjmk.pw",
+    "mixdrp.click",
+    "mixdrp.co",
+    "mixdrp.to",
+    "mxdrop.sx",
+    "mxdrop.to",
+    "mxdrop.top",
+)
+
+# Savefiles / StreamHLS: el embed no trae player; el player se pide por POST /dl.
+SAVEFILES_MIRRORS = ("savefiles.com", "streamhls.to")
+# Hexload / Hexupload: embed con POST /download que devuelve JSON `result.url`.
+HEXLOAD_MIRRORS = ("hexload.com", "hexupload.net")
 
 FILEMOON_MIRRORS = (
     "filemoon.sx",
@@ -121,6 +212,47 @@ FILEMOON_MIRRORS = (
 )
 # Dominio del player nuevo (rutas /es|en/<code>/embed y endpoint /stream).
 FILEMOON_NEW_HOSTS = ("filemoon.org",)
+
+# Red Byse (sucesora de Filemoon): byseraguci y los byse*.com. Su API exige
+# atestación + proof of work antes de devolver el playback cifrado.
+BYSE_HOSTS = (
+    "byse.sx",
+    "bysebuho.com",
+    "bysedikamoum.com",
+    "bysefujedu.com",
+    "bysejikuar.com",
+    "bysekoze.com",
+    "byselapuix.com",
+    "byseqekaho.com",
+    "byseraguci.com",
+    "bysesayeveum.com",
+    "bysesukior.com",
+    "bysetayico.com",
+    "bysevepoin.com",
+    "bysewihe.com",
+    "bysezejataos.com",
+    "bysezoxexe.com",
+    "embedplaybyse.top",
+    "streamlyplayero.online",
+    "streamlyplayer.online",
+    "boosteradx.online",
+    "cinegrab.com",
+    "moonmov.pro",
+    "96ar.com",
+    "f16px.com",
+)
+_BYSE_TIMEOUT = 14
+_BYSE_POW_SECONDS = 30.0
+
+
+def byse_enabled() -> bool:
+    """Byse está apagado (dic-2026): su cálculo ocupa la CPU de la VM y no se puede cancelar.
+
+    El código se conserva para pruebas: `STREAM_BYSE=1` lo enciende. Apagado, sus
+    dominios se tratan como antes de añadirlo.
+    """
+    return os.environ.get("STREAM_BYSE", "").strip().lower() in ("1", "true", "yes")
+
 
 FEMBED_MIRRORS = (
     "fembed.com",
@@ -133,7 +265,62 @@ FEMBED_MIRRORS = (
 
 # Familias portadas del resolver de Kino (kino-plugin-kino-resolver).
 VIDOZA_MIRRORS = ("vidoza.net", "vidoza.co", "vidoza.org", "videzz.net")
-STREAMTAPE_MIRRORS = ("streamtape.com", "streamtape.to", "streamtape.net", "tapecontent.net")
+STREAMTAPE_MIRRORS = (
+    "streamtape.com",
+    "streamtape.to",
+    "streamtape.net",
+    "streamtape.cc",
+    "streamtape.site",
+    "streamtape.xyz",
+    "streamta.pe",
+    "streamta.site",
+    "tapecontent.net",
+    "tapewithadblock.org",
+    "tapeadsenjoyer.com",
+    "tapeadvertisement.com",
+    "tapeblocker.com",
+    "tpead.net",
+    "watchadsontape.com",
+    "strtape.cloud",
+    "strtape.site",
+    "strtape.tech",
+    "strtapeadblock.me",
+    "strtpe.link",
+    "strcloud.club",
+    "strcloud.link",
+    "scloud.online",
+    "shavetape.cash",
+    "stape.fun",
+    "adblocktape.wiki",
+    "advertape.net",
+    "advtpe.com",
+    "antiadtape.com",
+    "gettapeads.com",
+    "streamadblocker.xyz",
+    "streamadblockplus.com",
+    "streamnoads.com",
+    "streamtapeadblock.art",
+    "streamtapeadblockuser.xyz",
+)
+
+# LuluStream rota de dominio: lulustream.com → lplaygo.com → luplaylu.com.
+# luluvdo.com y luluvid.com ya no resuelven DNS. streamhihi.com y cdn1.site
+# son mirrors de Lulu (no de Vidhide).
+LULU_MIRRORS = (
+    "lulustream.com",
+    "luplaylu.com",
+    "lplaygo.com",
+    "luluvido.com",
+    "cdn1.site",
+    "streamhihi.com",
+    "lulust.com",
+    "luluvdo.com",
+    "luluvid.com",
+    "luluvdoo.com",
+    "lulu.st",
+    "d00ds.site",
+    "732eg54de642sa.sbs",
+)
 
 STREAMVID_MIRRORS = ("streamvid.net", "streamvid.cc", "streamvid.co", "vidstreamz.online")
 
@@ -289,51 +476,79 @@ def _file_code_from_url(url: str) -> Optional[str]:
     return m.group(1) if m else None
 
 
+def _on(host: str, domains: Sequence[str]) -> bool:
+    """¿El host es uno de esos dominios o un subdominio? (`notdood.to` no es `dood.to`)."""
+    return any(host == domain or host.endswith("." + domain) for domain in domains)
+
+
+def is_lulu_host(host: str) -> bool:
+    h = (host or "").lower().strip().rstrip(".")
+    if h.startswith("www."):
+        h = h[4:]
+    if not h:
+        return False
+    return _on(h, LULU_MIRRORS) or any(
+        token in h for token in ("luluvdo", "luluvid", "lulustream", "luplaylu", "lplaygo")
+    )
+
+
 def _host_family(url: str) -> str:
     h = (urlparse(url).hostname or "").lower()
-    if any(h.endswith(m) or h == m for m in STREAMWISH_MIRRORS):
+    if _on(h, SAVEFILES_MIRRORS):
+        return "savefiles"
+    if _on(h, HEXLOAD_MIRRORS) or "hexload" in h or "hexupload" in h:
+        return "hexload"
+    if _on(h, STREAMWISH_MIRRORS):
         return "streamwish"
-    if any(h.endswith(m) or h == m for m in VIDHIDE_MIRRORS):
+    if _on(h, VIDHIDE_MIRRORS):
         return "vidhide"
     if h == "sendvid.com" or h.endswith(".sendvid.com"):
         return "sendvid"
     if h == "yourupload.com" or h.endswith(".yourupload.com"):
         return "yourupload"
-    if any(h == domain or h.endswith("." + domain) for domain in VOE_ALIASES) or "voe" in h:
+    if _on(h, VOE_ALIASES) or "voe" in h:
         return "voe"
-    if any(h.endswith(m) or h == m for m in FILEMOON_MIRRORS) or any(
-        h == m or h.endswith("." + m) for m in FILEMOON_NEW_HOSTS
+    if (
+        _on(h, FILEMOON_MIRRORS)
+        or _on(h, FILEMOON_NEW_HOSTS)
+        or _is_byse_host(url)
     ):
         return "filemoon"
-    if any(h.endswith(m) or h == m for m in HYDRAX_MIRRORS) or "hydrax" in h or "abyss" in h:
+    if _on(h, HYDRAX_MIRRORS) or "hydrax" in h or "abyss" in h:
         return "hydrax"
-    if any(h.endswith(m) or h == m for m in FEMBED_MIRRORS) or "fembed" in h or "feurl" in h:
+    if _on(h, FEMBED_MIRRORS) or "fembed" in h or "feurl" in h:
         return "fembed"
-    if any(h.endswith(m) or h == m for m in FASTREAM_MIRRORS) or "fastream" in h:
+    if _on(h, FASTREAM_MIRRORS) or "fastream" in h:
         return "fastream"
-    if any(h.endswith(m) or h == m for m in UQLOAD_MIRRORS) or "uqload" in h:
+    if _on(h, UQLOAD_MIRRORS) or "uqload" in h:
         return "uqload"
-    if any(h.endswith(m) or h == m for m in DOOD_MIRRORS) or h.startswith("dood") or "doodstream" in h:
+    if _on(h, DOOD_MIRRORS) or h.startswith("dood") or "doodstream" in h:
         return "dood"
     if "mp4upload" in h:
         return "mp4upload"
-    if "mixdrop" in h or "mxdrop" in h or "mxdcontent" in h:
+    if _on(h, MIXDROP_MIRRORS) or any(
+        token in h
+        for token in (
+            "mixdrop", "mxdrop", "mxdcontent", "mixdrp", "mixdroop",
+            "m1xdrop", "miixdrop", "miiixdrop", "miiiixdrop",
+        )
+    ):
         return "mixdrop"
-    if any(x in h for x in ("luluvdo", "luluvid", "lulustream")):
+    if is_lulu_host(h):
         return "lulu"
-    if "streamtape" in h or any(h == m or h.endswith("." + m) for m in STREAMTAPE_MIRRORS):
+    if "streamtape" in h or _on(h, STREAMTAPE_MIRRORS):
         return "streamtape"
-    if any(h == m or h.endswith("." + m) for m in VIDOZA_MIRRORS) or "vidoza" in h or "videzz" in h:
+    if _on(h, VIDOZA_MIRRORS) or "vidoza" in h or "videzz" in h:
         return "vidoza"
-    if any(h == m or h.endswith("." + m) for m in STREAMVID_MIRRORS) or "streamvid" in h or "vidstreamz" in h:
+    if _on(h, STREAMVID_MIRRORS) or "streamvid" in h or "vidstreamz" in h:
         return "streamvid"
-    if any(h == m or h.endswith("." + m) for m in STREAMHIDE_MIRRORS) or any(
+    if _on(h, STREAMHIDE_MIRRORS) or any(
         x in h for x in ("streamhide", "playhide", "guccihide", "moviesm4u", "louishide", "ahvsh", "movhide")
     ):
         return "streamhide"
     if "goodstream" in h:
         return "goodstream"
-    if any(h == m or h.endswith("." + m) for m in NUPLOAD_MIRRORS) or h.startswith("nupload."):
+    if _on(h, NUPLOAD_MIRRORS) or h.startswith("nupload."):
         return "nupload"
     if "wolfstream" in h or "aparat.cam" in h:
         return "wolfstream"
@@ -346,11 +561,23 @@ def _host_family(url: str) -> str:
 
 # ── StreamWish: carrera de mirrors + packer ───────────────────────
 
+# Sin DNS (dic-2026, PC y VM). Siguen en las listas para reconocer un enlace suyo y
+# buscar el mismo código en los espejos vivos, pero no se les pide nada.
+_GONE_MIRRORS = frozenset({
+    "wishembed.pro", "vidhidefast.com", "earnvids.xyz", "kinoger.be", "dsvplay.com", "d-s.io",
+})
+
+
+def _alive(mirrors: Sequence[str]) -> List[str]:
+    return [host for host in mirrors if host not in _GONE_MIRRORS]
+
+
 def resolve_streamwish(url: str, referer: str = "https://embed69.org/") -> List[str]:
     code = _file_code_from_url(url)
     if not code:
         return []
-    candidates = [f"https://{m}/e/{code}" for m in STREAMWISH_MIRRORS]
+    candidates = [f"https://{m}/e/{code}" for m in _alive(STREAMWISH_MIRRORS)]
+    visited = set()  # muchos espejos redirigen a la misma página: se baja una vez
 
     def try_one(u: str) -> List[str]:
         try:
@@ -365,6 +592,9 @@ def resolve_streamwish(url: str, referer: str = "https://embed69.org/") -> List[
             if location:
                 from streams.providers.vsembed import is_vsembed, resolve_vsembed
 
+                if location in visited:
+                    return []
+                visited.add(location)
                 if is_vsembed(location):
                     return resolve_vsembed(location, referer=u)
                 html = _get(location, referer)
@@ -385,6 +615,13 @@ def resolve_streamwish(url: str, referer: str = "https://embed69.org/") -> List[
 
 # ── VidHide / Morencius: packer → /stream/ ────────────────────────
 
+def _original_then_mirrors(try_one, targets: Sequence[str]) -> List[str]:
+    """La página original y, si no da nada, los espejos de 3 en 3 con un tope de tiempo."""
+    return try_one(targets[0]) or discovery.first(
+        try_one, targets[1:], deadline=time.monotonic() + _MIRROR_SECONDS
+    ) or []
+
+
 def resolve_vidhide(url: str, referer: str = "https://embed69.org/") -> List[str]:
     """VidHide / Morencius / Filelions: packer → master.m3u8.
 
@@ -396,18 +633,19 @@ def resolve_vidhide(url: str, referer: str = "https://embed69.org/") -> List[str
     code = _file_code_from_url(page)
     targets = [page]
     if code:
-        for host in VIDHIDE_MIRRORS:
+        for host in _alive(VIDHIDE_MIRRORS):
             alt = f"https://{host}/embed/{code}"
             if alt not in targets:
                 targets.append(alt)
     ref = inline or referer
-    for target in targets:
+
+    def try_one(target: str) -> List[str]:
         try:
             html = _get(target, ref)
         except Exception:
-            continue
+            return []
         if not html or len(html) < 500:
-            continue
+            return []
         streams = extract_stream_urls(html, target)
         unpacked = unpack_packer(html)
         blob = html + "\n" + (unpacked or "")
@@ -425,15 +663,14 @@ def resolve_vidhide(url: str, referer: str = "https://embed69.org/") -> List[str
             streams.extend(extract_stream_urls(unpacked, target))
             # mirrors del mismo path /stream/...
             for m in re.finditer(r'["\'](/stream/[^"\']+?\.m3u8[^"\']*)["\']', unpacked, re.I):
-                path = m.group(1)
-                for host in VIDHIDE_MIRRORS:
-                    candidate = f"https://{host}{path}"
+                # El dominio que respondió y unos pocos más: cada candidato se valida.
+                for host in (urlparse(target).netloc, *VIDHIDE_MIRRORS[:7]):
+                    candidate = f"https://{host}{m.group(1)}"
                     if candidate not in streams:
                         streams.append(candidate)
-        streams = list(dict.fromkeys(streams))
-        if streams:
-            return streams
-    return []
+        return list(dict.fromkeys(streams))
+
+    return _original_then_mirrors(try_one, targets)
 
 
 # ── VOE LUT deobfuscation ─────────────────────────────────────────
@@ -668,6 +905,10 @@ def _filemoon_html(url: str, referer: str) -> List[str]:
         html = _get(url, referer)
     except Exception:
         return []
+    if byse_enabled() and "byse frontend" in (html or "").lower():
+        byse = resolve_byse(url, referer)
+        if byse:
+            return byse
     streams = extract_stream_urls(html, url)
     if streams:
         return streams
@@ -817,6 +1058,13 @@ def _filemoon_page_stream(url: str, code: str) -> List[str]:
     return []
 
 
+def _is_byse_host(url: str) -> bool:
+    if not byse_enabled():
+        return False
+    host = (urlparse(url).hostname or "").lower()
+    return host.startswith("byse") or _on(host, BYSE_HOSTS)
+
+
 def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[str]:
     """Filemoon: SPA + /api/videos/{code} con las fuentes cifradas (AES-256-GCM).
 
@@ -824,12 +1072,16 @@ def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[st
     el JSON y descifra `playback` en el navegador. El HTML viejo (packer) queda
     como respaldo para los mirrors que todavía lo usan. En filemoon.org las
     rutas nuevas (/es|en/<code>/embed) publican `data-hls-url` y /stream?hls=1.
+    La red Byse (byseraguci, byse*) usa otro flujo con atestación y proof of
+    work: ver `resolve_byse`.
     """
+    if _is_byse_host(url):
+        return resolve_byse(url, referer)
     code = _filemoon_code_from_url(url)
     if code:
         host = (urlparse(url).hostname or "").lower()
         path = (urlparse(url).path or "").lower()
-        new_embed = any(host == m or host.endswith("." + m) for m in FILEMOON_NEW_HOSTS) or path.endswith(
+        new_embed = _on(host, FILEMOON_NEW_HOSTS) or path.endswith(
             ("/embed", "/watch")
         )
         if new_embed:
@@ -844,6 +1096,180 @@ def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[st
             if streams:
                 return _with_filemoon_mp4(streams)
     return _filemoon_html(url, referer)
+
+
+def _byse_code(url: str) -> Optional[str]:
+    path = urlparse(url).path or ""
+    match = re.search(r"/(?:e|d|embed)/([A-Za-z0-9]{6,32})(?:/|$)", path)
+    if not match:
+        match = re.search(r"/embed-([A-Za-z0-9]{6,32})\.html$", path)
+    return match.group(1) if match else None
+
+
+def _byse_headers(origin: str, referer: str) -> Dict[str, str]:
+    return {
+        "User-Agent": hoster_gate.BYSE_UA,
+        "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Origin": origin,
+        "Referer": referer,
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
+        "X-Requested-With": "XMLHttpRequest",
+    }
+
+
+def resolve_byse(url: str, referer: str = "https://embed69.org/") -> List[str]:
+    """Red Byse (byseraguci, byse*, filemoon): sources del playback cifrado."""
+    return resolve_byse_source(url, referer)[0]
+
+
+def resolve_byse_source(url: str, referer: str = "https://embed69.org/") -> tuple[List[str], Dict[str, str]]:
+    """Red Byse: details → settings → captcha → playback (atestación + PoW).
+
+    El player exige una atestación con firma ECDSA P-256 y resolver un proof of
+    work antes de entregar `playback` (AES-256-GCM, igual que Filemoon). El
+    flujo vive aquí sin navegador; los retos están en `streams.hoster_gate`.
+    El CDN exige el mismo UA móvil del player: se devuelve en las cabeceras y
+    se guarda por host para que el proxy lo use aunque el provider no las pase.
+    """
+    if not byse_enabled():
+        return [], {}
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    code = _byse_code(url) if host else None
+    if not code:
+        return [], {}
+    origin = f"https://{host}"
+    headers = _byse_headers(origin, url)
+    api_origin = origin
+
+    def get_json(target: str) -> Dict[str, Any]:
+        try:
+            response = http_client.get(target, headers=headers, timeout=_BYSE_TIMEOUT)
+        except Exception:
+            return {}
+        if response.status_code != 200:
+            return {}
+        try:
+            data = response.json()
+        except (ValueError, AttributeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def post_json(target: str, payload: Any = None, extra: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        if not target.startswith("https://"):
+            return {}
+        headers_now = dict(headers)
+        if extra:
+            headers_now.update(extra)
+        headers_now["Content-Type"] = "application/json"
+        try:
+            response = http_client.post(
+                target,
+                data=json.dumps(payload if payload is not None else {}).encode("utf-8"),
+                headers=headers_now,
+                timeout=_BYSE_TIMEOUT,
+            )
+        except Exception:
+            return {}
+        if response.status_code != 200:
+            return {}
+        try:
+            data = response.json()
+        except (ValueError, AttributeError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    details = get_json(f"{api_origin}/api/videos/{code}/details")
+    if not details:
+        details = get_json(f"{api_origin}/api/videos/{code}/embed/details")
+    frame = str(details.get("embed_frame_url") or "")
+    frame_parsed = urlparse(frame)
+    if frame_parsed.scheme == "https" and frame_parsed.hostname:
+        api_origin = f"https://{frame_parsed.hostname}"
+        headers["Origin"] = api_origin
+        headers["Referer"] = api_origin + "/"
+        headers["X-Embed-Parent"] = url
+    base = f"{api_origin}/api/videos/{code}"
+    settings = get_json(f"{base}/embed/settings")
+    if not settings:
+        settings = get_json(f"{base}/settings")
+    captcha_required = bool(settings.get("captcha_required"))
+
+    def attested_fingerprint() -> Optional[Dict[str, Any]]:
+        challenge = post_json(f"{api_origin}/api/videos/access/challenge", {})
+        if not (challenge.get("challenge_id") and challenge.get("nonce")):
+            return None
+        attest = post_json(
+            f"{api_origin}/api/videos/access/attest",
+            hoster_gate.byse_attest(challenge, headers["User-Agent"]),
+        )
+        token = str(attest.get("token") or "")
+        if not token:
+            return None
+        return {
+            "token": token,
+            "viewer_id": attest.get("viewer_id") or "",
+            "device_id": attest.get("device_id") or "",
+            "confidence": attest.get("confidence"),
+        }
+
+    def solve_playback(fingerprint: Dict[str, Any]) -> Dict[str, Any]:
+        captcha = post_json(f"{base}/embed/captcha", {"fingerprint": fingerprint})
+        if not captcha:
+            captcha = post_json(f"{base}/captcha", {"fingerprint": fingerprint})
+        nonce = captcha.get("pow_nonce")
+        pow_token = captcha.get("pow_token")
+        if not nonce or not pow_token:
+            return {}
+        solution = hoster_gate.byse_pow(
+            str(nonce), int(captcha.get("pow_difficulty") or 0), seconds=_BYSE_POW_SECONDS
+        )
+        if solution is None:
+            return {}
+        verify_body = {"pow_token": pow_token, "solution": solution, "fingerprint": fingerprint}
+        verify = post_json(f"{base}/embed/captcha/verify", verify_body)
+        if not verify:
+            verify = post_json(f"{base}/captcha/verify", verify_body)
+        if str(verify.get("status") or "") != "ok" or not verify.get("token"):
+            return {}
+        extra = {"X-Captcha-Token": str(verify["token"])}
+        playback_body = {"fingerprint": fingerprint}
+        data = post_json(f"{base}/embed/playback", playback_body, extra)
+        if not data:
+            data = post_json(f"{base}/playback", playback_body, extra)
+        return data
+
+    data: Dict[str, Any] = {}
+    if captcha_required:
+        fingerprint = attested_fingerprint()
+        data = solve_playback(fingerprint or hoster_gate.byse_fingerprint())
+    else:
+        data = post_json(f"{base}/embed/playback", {"fingerprint": hoster_gate.byse_fingerprint()})
+        if not data:
+            fingerprint = attested_fingerprint()
+            data = solve_playback(fingerprint or hoster_gate.byse_fingerprint())
+
+    sources = hoster_gate.decrypt_filemoon(data.get("playback") or {}) if isinstance(data.get("playback"), dict) else []
+    if not sources and isinstance(data.get("sources"), list):
+        sources = [source for source in data["sources"] if isinstance(source, dict)]
+    streams: List[str] = []
+    for source in sources:
+        stream = str(source.get("url") or "")
+        if stream.startswith("/"):
+            stream = urljoin(api_origin + "/", stream)
+        if stream.startswith("http") and stream not in streams:
+            streams.append(stream)
+    stream_headers = {
+        "User-Agent": hoster_gate.BYSE_UA,
+        "Referer": api_origin + "/",
+        "Origin": api_origin,
+    }
+    for stream in streams:
+        host_headers.remember(stream, stream_headers)
+    return streams, stream_headers
 
 
 def resolve_fembed(url: str, referer: str = "https://embed69.org/") -> List[str]:
@@ -945,6 +1371,55 @@ def _dood_wall(html: str) -> bool:
     return "turnstile" in low and "/pass_md5" not in low
 
 
+def _dood_page(page: str, referer: str) -> tuple[List[str], bool]:
+    """(enlaces, muro) de un dominio de DoodStream."""
+    body = ""
+    token = ""
+    try:
+        with http_client.session() as session:
+            headers = {
+                "Sec-Fetch-Dest": "iframe",
+                "Sec-Fetch-Mode": "navigate",
+                "Sec-Fetch-Site": "cross-site",
+            }
+            if referer:
+                headers["Referer"] = referer
+            response = http_client.get(page, headers=headers, timeout=_TIMEOUT, session=session)
+            if response.status_code != 200:
+                return [], False
+            landed = str(getattr(response, "url", "") or page)
+            html = response.text or ""
+            if len(html) < 500 or "just a moment" in html.lower():
+                return [], False
+            match = re.search(r"(/pass_md5/[^\s\"']+)", html)
+            if not match:
+                streams = extract_stream_urls(html, landed)
+                return streams, not streams and _dood_wall(html)
+            token_m = re.search(r"[?&]token=([a-zA-Z0-9]+)", html) or re.search(
+                r"token\"?\s*[:=]\s*\"?([a-zA-Z0-9]{8,})", html,
+            )
+            token = token_m.group(1) if token_m else ""
+            parsed = urlparse(landed)
+            base = f"{parsed.scheme}://{parsed.netloc}"
+            prefix = http_client.get(
+                base + match.group(1).replace("&amp;", "&"),
+                headers={"Referer": landed, "Accept": "*/*", "Sec-Fetch-Dest": "empty"},
+                timeout=_TIMEOUT,
+                session=session,
+            )
+            body = (prefix.text or "").strip() if prefix.status_code == 200 else ""
+    except Exception:
+        return [], False
+    if not body.startswith("http") or "<" in body[:20]:
+        return [], False
+    # dood appends 10 random chars al prefijo; el token va en la query.
+    final = body + "".join(random.choice(string.ascii_letters + string.digits) for _ in range(10))
+    if token:
+        separator = "&" if "?" in final else "?"
+        final = f"{final}{separator}token={token}&expiry={int(time.time() * 1000)}"
+    return [final], False
+
+
 def resolve_dood(url: str, referer: str = "https://embed69.org/") -> List[str]:
     """DoodStream: /pass_md5/{hash} + token → mp4.
 
@@ -953,77 +1428,26 @@ def resolve_dood(url: str, referer: str = "https://embed69.org/") -> List[str]:
     no al de la URL original. Pedirlos al host original devolvía la página
     HTML en vez del prefijo y el hoster moría como «last_status=200».
     """
-    import random
-    import string as _string
-    import time as _time
-
+    streams, wall = _dood_page(url, referer)
     code = _file_code_from_url(url)
-    pages = [url]
-    if code:
-        for mirror in DOOD_MIRRORS:
-            alt = f"https://{mirror}/e/{code}"
-            if alt not in pages:
-                pages.append(alt)
-    walls = 0
-    for page in pages:
-        body = ""
-        token = ""
-        try:
-            with http_client.session() as session:
-                headers = {
-                    "Sec-Fetch-Dest": "iframe",
-                    "Sec-Fetch-Mode": "navigate",
-                    "Sec-Fetch-Site": "cross-site",
-                }
-                if referer:
-                    headers["Referer"] = referer
-                response = http_client.get(page, headers=headers, timeout=_TIMEOUT, session=session)
-                if response.status_code != 200:
-                    continue
-                landed = str(getattr(response, "url", "") or page)
-                html = response.text or ""
-                if len(html) < 500 or "just a moment" in html.lower():
-                    continue
-                match = re.search(r"(/pass_md5/[^\s\"']+)", html)
-                if not match:
-                    streams = extract_stream_urls(html, landed)
-                    if streams:
-                        return streams
-                    # IP de datacenter: dood sirve el cascarón del player y pide
-                    # Turnstile antes de soltar /pass_md5. Todos los mirrors
-                    # comparten el muro, así que no se prueban los 18.
-                    if _dood_wall(html):
-                        walls += 1
-                        if walls >= 2:
-                            print("[DOOD] muro Turnstile sin pass_md5 (IP marcada)", flush=True)
-                            return []
-                    continue
-                token_m = re.search(r"[?&]token=([a-zA-Z0-9]+)", html) or re.search(
-                    r"token\"?\s*[:=]\s*\"?([a-zA-Z0-9]{8,})", html,
-                )
-                token = token_m.group(1) if token_m else ""
-                parsed = urlparse(landed)
-                base = f"{parsed.scheme}://{parsed.netloc}"
-                prefix = http_client.get(
-                    base + match.group(1).replace("&amp;", "&"),
-                    headers={"Referer": landed, "Accept": "*/*", "Sec-Fetch-Dest": "empty"},
-                    timeout=_TIMEOUT,
-                    session=session,
-                )
-                body = (prefix.text or "").strip() if prefix.status_code == 200 else ""
-        except Exception:
-            continue
-        if not body.startswith("http") or "<" in body[:20]:
-            continue
-        # dood appends 10 random chars al prefijo; el token va en la query.
-        suffix = "".join(random.choice(_string.ascii_letters + _string.digits) for _ in range(10))
-        final = body + suffix
-        if token:
-            separator = "&" if "?" in final else "?"
-            final = f"{final}{separator}token={token}&expiry={int(_time.time() * 1000)}"
-        return [final]
+    if streams or not code:
+        return streams
+    walls = int(wall)
+    mirrors = [alt for alt in (f"https://{mirror}/e/{code}" for mirror in _alive(DOOD_MIRRORS)) if alt != url]
+    with closing(discovery.results(
+        lambda page: _dood_page(page, referer), mirrors, deadline=time.monotonic() + _MIRROR_SECONDS
+    )) as results:
+        for streams, wall in results:
+            if streams:
+                return streams
+            # IP de datacenter: dood sirve el cascarón del player y pide Turnstile
+            # antes de soltar /pass_md5. Todos los espejos comparten el muro, así
+            # que con dos basta para no probar el resto.
+            walls += wall
+            if walls >= 2:
+                print("[DOOD] muro Turnstile sin pass_md5 (IP marcada)", flush=True)
+                break
     return []
-
 
 
 def resolve_mp4upload(url: str, referer: str = "https://www.mp4upload.com/") -> List[str]:
@@ -1058,9 +1482,12 @@ def resolve_mp4upload(url: str, referer: str = "https://www.mp4upload.com/") -> 
     return clean
 
 
-def resolve_mixdrop(url: str, referer: str = "https://mixdrop.ag/") -> List[str]:
+def resolve_mixdrop(url: str, referer: str = "") -> List[str]:
+    """Mixdrop: packer → `wurl`. El CDN exige el propio mirror como Referer/Origin."""
+    parsed = urlparse(url)
+    origin = f"{parsed.scheme or 'https'}://{parsed.netloc}" if parsed.netloc else "https://mixdrop.ag"
     try:
-        html = _get(url, referer)
+        html = _get(url, origin + "/")
     except Exception:
         return []
     streams = extract_stream_urls(html, url)
@@ -1076,21 +1503,133 @@ def resolve_mixdrop(url: str, referer: str = "https://mixdrop.ag/") -> List[str]
         u = m.group(1)
         if u.startswith("//"):
             u = "https:" + u
-        if any(x in u.lower() for x in (".mp4", ".m3u8", "mxdcontent", "mixdrop")):
+        if any(x in u.lower() for x in (".mp4", ".m3u8", "mxdcontent", "mxcontent", "mixdrop")):
             streams.append(u)
-    return list(dict.fromkeys(streams))
+    # Un mirror aparcado devuelve scripts (.js) que mencionan el dominio en la query.
+    result = [stream for stream in dict.fromkeys(streams) if looks_like_stream(stream)]
+    own_headers = {"Referer": origin + "/", "Origin": origin}
+    for stream in result:
+        host_headers.remember(stream, own_headers)
+    return result
 
 
-# luluvdo.com / luluvid.com ya no resuelven DNS; el mismo código de archivo
-# sigue vivo en lulustream.com.
-_LULU_MIRROR = "lulustream.com"
+def resolve_hexload(url: str, referer: str = "") -> List[str]:
+    """Hexload/Hexupload: el embed publica un POST /download con `data` y devuelve JSON."""
+    code = _file_code_from_url(url)
+    if not code:
+        return []
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    candidates: List[str] = []
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        candidates.append(url)
+    for h in dict.fromkeys(h for h in (host, "hexload.com") if h):
+        for candidate in (f"https://{h}/embed-{code}.html", f"https://{h}/embed-{code}"):
+            if candidate not in candidates:
+                candidates.append(candidate)
+    for embed in candidates:
+        embed_parsed = urlparse(embed)
+        embed_host = (embed_parsed.hostname or "").lower().removeprefix("www.")
+        origin = f"{embed_parsed.scheme or 'https'}://{embed_parsed.netloc}"
+        try:
+            html = _get(embed, referer or origin + "/")
+        except Exception:
+            continue
+        if not html:
+            continue
+        block = re.search(r"data:\s*\{([\s\S]*?)\}", html)
+        if not block:
+            continue
+        data = dict(re.findall(r"(\w+)\s*:\s*['\"]([^'\"]*)['\"]", block.group(1)))
+        if not data:
+            continue
+        target_match = re.search(r"url:\s*['\"](https?://[^'\"]+)['\"]", html)
+        target = target_match.group(1) if target_match else f"{origin}/download"
+        target_host = (urlparse(target).hostname or "").lower().removeprefix("www.")
+        if target_host not in (embed_host, "hexload.com", "hexupload.net"):
+            target = f"{origin}/download"
+        try:
+            response = http_client.post(
+                target,
+                headers={
+                    "Referer": embed,
+                    "Origin": origin,
+                    "Accept": "application/json, text/javascript, */*; q=0.01",
+                    "X-Requested-With": "XMLHttpRequest",
+                },
+                data=data,
+                timeout=_TIMEOUT,
+            )
+        except Exception:
+            continue
+        if response.status_code != 200:
+            continue
+        try:
+            payload = response.json()
+        except Exception:
+            try:
+                payload = json.loads(response.text or "")
+            except Exception:
+                continue
+        result = payload.get("result") if isinstance(payload, dict) else None
+        stream = result.get("url") if isinstance(result, dict) else None
+        if isinstance(stream, str) and stream.startswith("http"):
+            host_headers.remember(stream, {"Referer": embed, "Origin": origin})
+            return [stream]
+    return []
 
 
-def resolve_lulu(url: str, referer: str = "https://luluvdo.com/") -> List[str]:
+def resolve_savefiles(url: str, referer: str = "") -> List[str]:
+    """Savefiles/StreamHLS: POST /dl con `op=embed` y el código → `sources[].src`."""
+    code = _file_code_from_url(url)
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().removeprefix("www.")
+    if not code or not host:
+        return []
+    origin = f"{parsed.scheme or 'https'}://{parsed.netloc}"
+    embed = f"{origin}/e/{code}"
+    try:
+        response = http_client.post(
+            origin + "/dl",
+            headers={
+                "Referer": embed,
+                "Origin": origin,
+                "Accept": "text/html",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            data={"op": "embed", "file_code": code, "auto": "1", "referer": ""},
+            timeout=_TIMEOUT,
+        )
+    except Exception:
+        return []
+    if response.status_code != 200:
+        return []
+    html = response.text or ""
+    blob = html + "\n" + (unpack_packer(html) or "")
+    for pattern in (
+        r'sources\s*:\s*\[\s*\{[^}]*?(?:src|file)\s*:\s*["\']([^"\']+)["\']',
+        r'sources\s*:\s*\[\s*["\']([^"\']+)["\']',
+        r'\b(?:src|file)\s*:\s*["\'](https?://[^"\']+)["\']',
+    ):
+        match = re.search(pattern, blob, re.I)
+        if not match:
+            continue
+        candidate = match.group(1).replace("\\/", "/").replace("&amp;", "&")
+        if candidate.startswith("http") and looks_like_stream(candidate):
+            host_headers.remember(candidate, {"Referer": origin + "/dl", "Origin": origin})
+            return [candidate]
+    return []
+
+
+def resolve_lulu(url: str, referer: str = "https://lulustream.com/") -> List[str]:
     targets = [url]
     host = (urlparse(url).hostname or "").lower()
-    if host != _LULU_MIRROR:
-        targets.append(urlparse(url)._replace(netloc=_LULU_MIRROR).geturl())
+    for mirror in LULU_MIRRORS[:2]:
+        if mirror == host:
+            continue
+        candidate = urlparse(url)._replace(netloc=mirror).geturl()
+        if candidate not in targets:
+            targets.append(candidate)
     for target in targets:
         try:
             html = _get(target, referer)
@@ -1320,6 +1859,7 @@ def resolve_gamovideo(url: str, referer: str = "https://gamovideo.com/") -> List
 
 _NETU_HOSTS = ("hqq.tv", "hqq.to", "hqq.ac", "netu.tv", "netu.ac", "waaw.tv", "waaw.to", "waaw1.tv")
 _VIMEOS_EMBED_RE = re.compile(r"https?://(?:www\.)?vimeos\.net/embed-[A-Za-z0-9]+\.html[^\"'\s<>]*", re.I)
+_VIMEOS_MAX_NESTED = 3  # embeds dentro de embeds; dos páginas que se citan no acababan nunca
 _VIMEOS_M3U8_RE = re.compile(r'https?://[^"\'\s<>\\]+\.m3u8[^"\'\s<>\\]*', re.I)
 
 
@@ -1368,7 +1908,7 @@ def resolve_vimeos_source(
     """
     from streams import guarded_requests as requests_g
 
-    def once(sess, target: str, page_ref: str):
+    def once(sess, target: str, page_ref: str, depth: int = 0):
         try:
             response = sess.get(target, headers={"Referer": page_ref}, timeout=12)
         except Exception:
@@ -1378,8 +1918,8 @@ def resolve_vimeos_source(
         if streams:
             return streams, _vimeos_grant(html)
         embed = _VIMEOS_EMBED_RE.search(html)
-        if embed and embed.group(0) != target:
-            nested, headers = once(sess, embed.group(0), target)
+        if embed and embed.group(0) != target and depth < _VIMEOS_MAX_NESTED:
+            nested, headers = once(sess, embed.group(0), target, depth + 1)
             if nested:
                 return nested, headers
         action, data = _vimeos_form(html)
@@ -1476,6 +2016,39 @@ def resolve_yourupload(url: str, referer: str = "https://www.yourupload.com/") -
     return streams
 
 
+# Familia de `_host_family` → función que la resuelve. Se guarda el nombre para que
+# las pruebas puedan sustituir la función.
+_RESOLVERS = {
+    "vimeos": "resolve_vimeos",
+    "streamwish": "resolve_streamwish",
+    "vidhide": "resolve_vidhide",
+    "sendvid": "resolve_sendvid",
+    "yourupload": "resolve_yourupload",
+    "voe": "resolve_voe",
+    "filemoon": "resolve_filemoon",
+    "hydrax": "resolve_hydrax",
+    "fembed": "resolve_fembed",
+    "fastream": "resolve_fastream",
+    "uqload": "resolve_uqload",
+    "dood": "resolve_dood",
+    "mp4upload": "resolve_mp4upload",
+    "mixdrop": "resolve_mixdrop",
+    "hexload": "resolve_hexload",
+    "savefiles": "resolve_savefiles",
+    "lulu": "resolve_lulu",
+    "streamtape": "resolve_streamtape",
+    "vidoza": "resolve_vidoza",
+    "streamvid": "resolve_streamvid",
+    "streamhide": "resolve_streamhide",
+    "goodstream": "resolve_goodstream",
+    "nupload": "resolve_nupload",
+    "wolfstream": "resolve_wolfstream",
+    "gamovideo": "resolve_gamovideo",
+}
+# Firman su propio embed: el Referer de la página que los incluye no sirve.
+_OWN_REFERER = frozenset({"vidoza", "gamovideo"})
+
+
 def resolve_hoster_url(
     url: str, referer: str = "https://embed69.org/"
 
@@ -1497,54 +2070,9 @@ def resolve_hoster_url(
     if is_vsembed(url):
         return resolve_vsembed(url, referer)
     family = _host_family(url)
-    if family == "vimeos":
-        return resolve_vimeos(url, referer)
-    if family == "streamwish":
-        return resolve_streamwish(url, referer)
-    if family == "vidhide":
-        return resolve_vidhide(url, referer)
-    if family == "sendvid":
-        return resolve_sendvid(url, referer)
-    if family == "yourupload":
-        return resolve_yourupload(url, referer)
-    if family == "voe":
-        return resolve_voe(url, referer)
-    if family == "filemoon":
-        return resolve_filemoon(url, referer)
-    if family == "hydrax":
-        return resolve_hydrax(url, referer)
-    if family == "fembed":
-        return resolve_fembed(url, referer)
-    if family == "fastream":
-        return resolve_fastream(url, referer)
-    if family == "uqload":
-        return resolve_uqload(url, referer)
-    if family == "dood":
-        return resolve_dood(url, referer)
-    if family == "mp4upload":
-        return resolve_mp4upload(url, referer)
-    if family == "mixdrop":
-        return resolve_mixdrop(url, referer)
-    if family == "lulu":
-        return resolve_lulu(url, referer)
-    if family == "streamtape":
-        return resolve_streamtape(url, referer)
-    if family == "vidoza":
-        # vidoza no usa el Referer del sitio: firma su propio embed.
-        return resolve_vidoza(url)
-    if family == "streamvid":
-        return resolve_streamvid(url, referer)
-    if family == "streamhide":
-        return resolve_streamhide(url, referer)
-    if family == "goodstream":
-        return resolve_goodstream(url, referer)
-    if family == "nupload":
-        return resolve_nupload(url, referer)
-    if family == "wolfstream":
-        return resolve_wolfstream(url, referer)
-    if family == "gamovideo":
-        # gamovideo exige su propio Referer, no el de la página que lo embebe.
-        return resolve_gamovideo(url)
+    resolver = _RESOLVERS.get(family)
+    if resolver:
+        return globals()[resolver](url, *(() if family in _OWN_REFERER else (referer,)))
     # netu/hqq: la página trae un m3u8 señuelo fijo (caducado en 2020 y atado a
     # otra IP) y el real exige su reproductor JS. El genérico lo daba por bueno
     # y la validación perdía tiempo con un enlace que nunca reproduce.
@@ -1566,6 +2094,8 @@ def resolve_hoster_source(url: str, referer: str = "https://embed69.org/") -> tu
     """Como resolve_hoster_url, pero conserva las cabeceras que exige el CDN."""
     if _host_family(url) == "vimeos":
         return resolve_vimeos_source(url, referer)
+    if _is_byse_host(url):
+        return resolve_byse_source(url, referer)
     return resolve_hoster_url(url, referer), {}
 
 

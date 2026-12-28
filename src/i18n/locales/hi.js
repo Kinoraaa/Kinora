@@ -461,6 +461,9 @@ export default {
     langEsEs: 'स्पेनिश (स्पेन)',
     langEn: 'अंग्रेज़ी',
     langFr: 'फ़्रेंच',
+    langPt: 'पुर्तगाली',
+    noticeSubtitled: '{lang} डबिंग नहीं है: मूल ऑडियो सबटाइटल के साथ',
+    noticeOnlySpanish: 'यह शीर्षक केवल {lang} में है',
     langPtBr: 'पुर्तगाली (ब्राज़ील)',
     langUnavailable: 'यह सामग्री "{lang}" में उपलब्ध नहीं है, कृपया दूसरी भाषा आज़माएँ',
     langUnavailableSeries: 'यह सामग्री "{lang}" में उपलब्ध नहीं है, कृपया दूसरी भाषा आज़माएँ'

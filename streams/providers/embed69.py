@@ -27,7 +27,7 @@ from streams import guarded_requests as requests
 
 from streams.base import BaseProvider, empty_result, ok_result
 from streams import cancel as _cancel
-from streams.providers.hosters import resolve_hoster_url
+from streams.providers.hosters import resolve_hoster_url, unpack_packer
 from streams.concurrent_lookup import discovery
 
 _BASE = "https://embed69.org"
@@ -39,11 +39,6 @@ _UA = (
 )
 _TIMEOUT = 8
 _MAX_NONCE = 5_000_000
-
-_PACKER_RE = re.compile(
-    r"eval\(function\(p,a,c,k,e,(?:d|r)\).*?\}\('((?:\\'|[^'])*)',(\d+),(\d+),'((?:\\'|[^'])*)'\.split\('\|'\)",
-    re.DOTALL,
-)
 
 # Prefer hosters that usually yield HLS via packer
 _HOSTER_PRIORITY = ("vidhide", "streamwish", "voe", "filemoon", "doodstream")
@@ -63,6 +58,8 @@ def _solve_pow(challenge: str, difficulty: int, salt: str) -> Optional[bytes]:
     prefix = "0" * int(difficulty)
     base = hashlib.sha256(challenge.encode())
     for nonce in range(_MAX_NONCE):
+        if not nonce % 4096:
+            _cancel.check()
         h = base.copy()
         h.update(str(nonce).encode())
         if h.hexdigest().startswith(prefix):
@@ -124,40 +121,6 @@ def _decrypt_aes(b64: str, key: bytes) -> Optional[str]:
         return None
 
 
-def _base_n(n: int, base: int) -> str:
-    chars = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    if n == 0:
-        return "0"
-    s = ""
-    while n:
-        s = chars[n % base] + s
-        n //= base
-    return s
-
-
-def _unpack_packer(html: str) -> str:
-    parts: List[str] = []
-    for m in _PACKER_RE.finditer(html or ""):
-        try:
-            payload, a, c, kstr = m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)
-            keys = kstr.split("|")
-            p = payload
-            while c:
-                c -= 1
-                if c < len(keys) and keys[c]:
-                    # lambda: un backslash en la clave se interpretaría como
-                    # plantilla de reemplazo y rompería el unpack.
-                    p = re.sub(
-                        r"\b" + re.escape(_base_n(c, a)) + r"\b",
-                        lambda _m, _k=keys[c]: _k,
-                        p,
-                    )
-            parts.append(p)
-        except Exception:
-            continue
-    return "\n".join(parts)
-
-
 def _m3u8_from_text(text: str, base: str = "") -> List[str]:
     found: List[str] = []
     seen = set()
@@ -193,23 +156,20 @@ def _session() -> requests.Session:
     return s
 
 
-# (origen, prefijo, sufijo, referer). pelismart.mov sirve la misma página
-# (dataLink + LINK_CHALLENGE/LINK_SALT) en /vidurl/; embed69.org bloquea por
-# ASN a los datacenter (Cloudflare 1005), así que el espejo cubre ese caso.
+# (origen, prefijo, sufijo, referer), en el orden en que se prueban. Los espejos sirven
+# la misma página (dataLink + LINK_CHALLENGE/LINK_SALT) en /vidurl/ y van primero:
+# embed69.org bloquea por ASN a la VM (Cloudflare 1005) y también a WARP; los espejos
+# responden 200 desde la VM, así la página y los hosters se resuelven con la misma IP.
+_ORIGINAL = (_BASE, "/f/", "", _REF)
 _MIRRORS = (
-    (_BASE, "/f/", "", _REF),
     ("https://pelismart.mov", "/vidurl/", "/", "https://pelismart.mov/"),
     ("https://pelispedia.mov", "/vidurl/", "/", "https://pelispedia.mov/"),
+    _ORIGINAL,
 )
-
-# Los espejos van primero: embed69.org bloquea por ASN a la VM (Cloudflare 1005)
-# y también a WARP; los espejos responden 200 desde la VM, así la página y los
-# hosters se resuelven con la IP de la VM (sin proxy ni navegador).
-_MIRROR_ORDER = (_MIRRORS[1], _MIRRORS[2], _MIRRORS[0])
 
 
 def _page_path(
-    imdb: str, season: Optional[int], episode: Optional[int], mirror: Tuple[str, str, str, str] = _MIRRORS[0]
+    imdb: str, season: Optional[int], episode: Optional[int], mirror: Tuple[str, str, str, str] = _ORIGINAL
 ) -> str:
     # El sitio renombró el formato: `-1x01` (temporada sin cero) responde 200;
     # con cero delante (`-01x01`) devuelve 404.
@@ -242,6 +202,8 @@ def _solve_anubis(payload: str) -> Optional[Dict[str, str]]:
     prefix = "0" * difficulty
     base = hashlib.sha256(random_data.encode())
     for nonce in range(_MAX_NONCE):
+        if not nonce % 4096:
+            _cancel.check()
         h = base.copy()
         h.update(str(nonce).encode())
         digest = h.hexdigest()
@@ -403,7 +365,7 @@ def _resolve_hoster(sess: requests.Session, name: str, url: str, base: str = _BA
     streams = _m3u8_from_text(html, url)
     if streams:
         return streams
-    unpacked = _unpack_packer(html)
+    unpacked = unpack_packer(html)
     if unpacked:
         streams = _m3u8_from_text(unpacked, url)
     return list(dict.fromkeys(streams))
@@ -447,7 +409,7 @@ def _resolve(imdb: str, season: Optional[int] = None, episode: Optional[int] = N
     embeds: List[Tuple[str, str]] = []
     errors: List[str] = []
     path, base = "", _BASE
-    for mirror in _MIRROR_ORDER:
+    for mirror in _MIRRORS:
         embeds, err, path = _load_embeds(sess, imdb, season, episode, mirror)
         if embeds:
             base = mirror[0]

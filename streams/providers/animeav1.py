@@ -19,6 +19,7 @@ from urllib.parse import quote
 
 from streams import guarded_requests as requests
 
+from streams.audio import wanted
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers, get
 from streams.providers.hosters import resolve_hoster_url
@@ -142,7 +143,7 @@ def _search_slug(title: str, extra_titles: Optional[List[str]] = None) -> Option
 
 
 def _episode_embeds(slug: str, episode: int) -> List[Dict[str, str]]:
-    """Lista de {name, url, type} ordenada SUB primero."""
+    """Lista de {name, url, type} del audio pedido (DUB = latino, SUB = japonés con subtítulos)."""
     embeds: List[Dict[str, str]] = []
     try:
         r = requests.get(
@@ -166,9 +167,11 @@ def _episode_embeds(slug: str, episode: int) -> List[Dict[str, str]]:
     except Exception as exc:
         print(f"[ANIMEAV1] episode api err: {exc}", flush=True)
 
-    # Prefer SUB over DUB, then known good hosters
-    def score(e: Dict[str, str]) -> tuple:
-        t = 0 if e["type"] == "SUB" else 1
+    want = "SUB" if wanted() == "sub" else "DUB"
+    embeds = [e for e in embeds if e["type"] == want]
+
+    # Los hosters que mejor resuelven, primero.
+    def score(e: Dict[str, str]) -> int:
         name = e["name"].lower()
         host = 0
         if "voe" in name or "voe" in e["url"]:
@@ -179,7 +182,7 @@ def _episode_embeds(slug: str, episode: int) -> List[Dict[str, str]]:
             host = 2
         else:
             host = 3
-        return (t, host)
+        return host
 
     embeds.sort(key=score)
     return embeds
@@ -276,7 +279,7 @@ def _resolve_tv(
 
 class AnimeAv1Provider(BaseProvider):
     name = "animeav1"
-    langs = ("es", "es-MX", "es-ES", "sub")
+    langs = ("es-MX", "sub")
 
     def resolve_movie(self, content_id: str, title_hint: str = "") -> Dict[str, Any]:
         # películas/ovas: tratar como ep 1

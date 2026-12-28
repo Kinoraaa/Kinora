@@ -11,14 +11,13 @@ from streams import guarded_requests as requests
 from streams import cancel
 from streams.base import BaseProvider, empty_result, ok_result
 from streams.http_client import browser_headers
-from streams.providers.hosters import resolve_lulu
+from streams.providers.hosters import is_lulu_host, resolve_lulu
 from streams.title_match import pick_search_result, search_queries, titles_for
 
 
 _BASE = "https://www.seriesgod.sbs"
 _TIMEOUT = 4
 _TABS = {"es": "mx", "es-MX": "mx", "es-ES": "es", "sub": "jp"}
-_LULU_HOSTS = {"lulustream.com", "luluvdo.com", "luluvid.com"}
 _HREF = re.compile(r"""\bhref=["']([^"']+)["']""", re.I)
 _SERIES_PATH = re.compile(r"/ver-serie/([^/]+)/")
 _HEADING = re.compile(r"<h1\b[^>]*>(.*?)</h1>", re.I | re.S)
@@ -137,7 +136,7 @@ class SeriesGodProvider(BaseProvider):
                 payload = response.json()
                 embed = payload.get("embed_url") if isinstance(payload, dict) else None
                 parts = urlsplit(embed) if isinstance(embed, str) else None
-                if not parts or parts.scheme != "https" or parts.netloc not in _LULU_HOSTS:
+                if not parts or parts.scheme != "https" or not is_lulu_host(parts.hostname or ""):
                     return empty_result(self.name, error="seriesgod_no_embed")
                 cancel.check()
                 streams = resolve_lulu(embed, referer=episode_url)

@@ -93,32 +93,15 @@ def _parse_videos_json(html: str) -> List[Tuple[str, str, str]]:
     return out
 
 
-def _lang_rank(lang_key: str) -> int:
-    k = (lang_key or "").upper()
-    if any(x in k for x in ("LAT", "LATINO", "ES_LA", "ES-LA", "MX")):
-        return 0
-    if any(x in k for x in ("ESP", "CAST", "ES_ES", "ES-ES", "SUB")):
-        return 1
-    if "DUB" in k or "ENG" in k or "EN" == k:
-        return 2
-    return 3
-
-
 def _resolve_embeds(embeds: List[Tuple[str, str, str]], ref: str) -> List[str]:
-    from itertools import groupby
+    from streams.audio import only_wanted
     from streams.providers.hosters import resolve_embeds
 
-    def priority(item):
-        return _lang_rank(item[0])
-
-    for _, group in groupby(sorted(embeds, key=priority), key=priority):
-        streams = resolve_embeds(
-            (embed for _, _, embed in group), referer=ref,
-            accept=lambda source: "test-streams.mux.dev" not in source.lower(),
-        )
-        if streams:
-            return streams
-    return []
+    # Sin etiqueta es subtitulado, que es lo normal en el sitio.
+    return resolve_embeds(
+        (embed for _, _, embed in only_wanted(embeds, lambda item: item[0], unlabeled="sub")), referer=ref,
+        accept=lambda source: "test-streams.mux.dev" not in source.lower(),
+    )
 
 
 def _resolve(
@@ -173,7 +156,7 @@ def _resolve(
 
 class AnimeFlvProvider(BaseProvider):
     name = "animeflv"
-    langs = ("es", "es-MX", "es-ES")
+    langs = ("es-MX", "es-ES", "sub")
     request_timeout = 3.5
     lookup_timeout = 4.0
 

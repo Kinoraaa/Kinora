@@ -135,19 +135,8 @@ def _get(url: str) -> str:
 
 
 def _ranked(rows: List[Tuple[str, str]], want: str) -> List[Tuple[str, str]]:
-    """Variantes del audio pedido primero (latino, luego castellano; nunca sub)."""
-    order = ("lat", "esp") if want == "lat" else ("esp", "lat")
-
-    def key(row: Tuple[str, str]) -> int:
-        lang = lang_of(row[0])
-        if lang == "sub":
-            return 9
-        try:
-            return order.index(lang)
-        except ValueError:
-            return 5
-
-    return sorted(rows, key=key)
+    """Solo las variantes del audio pedido."""
+    return [row for row in rows if lang_of(row[0]) == want]
 
 
 def _pick(item: str, titles, kind: str, *, year: Optional[int] = None) -> Optional[str]:
@@ -170,10 +159,10 @@ def _pick(item: str, titles, kind: str, *, year: Optional[int] = None) -> Option
 
 class VideoVoeProvider(BaseProvider):
     name = "videovoe"
-    langs = ("es", "es-MX", "es-ES")
+    langs = ("es-MX", "es-ES", "sub")
 
     def _want(self) -> str:
-        return "esp" if str(cancel.audio_language.get() or "").startswith("es-ES") else "lat"
+        return {"es-ES": "esp", "sub": "sub"}.get(str(cancel.audio_language.get()), "lat")
 
     def _play(self, rows: List[Tuple[str, str]], ref: str):
         want = self._want()

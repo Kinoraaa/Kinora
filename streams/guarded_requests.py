@@ -19,7 +19,7 @@ from typing import Any
 
 import requests as _requests
 from streams import egress
-from streams.cancel import check
+from streams.cancel import check, note_request
 from streams.http_client import checked_response, requests_timeout
 from streams.session_cache import provider_sessions
 
@@ -39,6 +39,7 @@ class Session(_requests.Session):
     def send(self, request: Any, **kwargs: Any) -> Any:
         kwargs["timeout"] = requests_timeout(kwargs.get("timeout"))
         url = getattr(request, "url", "") or ""
+        note_request(url)
         # `requests` toma el proxy de kwargs["proxies"], no de request.proxies.
         caller_proxies = kwargs.get("proxies")
         initial = None if caller_proxies else egress.pinned_proxies(url)

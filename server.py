@@ -266,7 +266,7 @@ _GIF_CACHE = _BytesLRU(48 * 1024 * 1024)
 _STREAM_PUBLIC_KEYS = {
     "ok", "lang", "requested_lang", "available_langs", "stream_type",
     "streams", "expires_in", "error", "error_class", "error_lang",
-    "message", "lang_fallback", "sibling_es", "lang_mismatch", "volatile",
+    "message", "lang_fallback", "sibling_es", "subs_lang", "external_subs", "lang_mismatch", "volatile",
     "cached", "alt_token", "playback_ttl", "embeds",
 }
 
@@ -289,7 +289,11 @@ def _playable_streams(result):
 
     return [
         item for item in (result.get("streams") or [])
-        if isinstance(item, dict) and str(item.get("url") or "").startswith("https://")
+        if isinstance(item, dict) and (
+            str(item.get("url") or "").startswith("https://")
+            # TeleLatino solo tiene http; el navegador lo recibe por el proxy.
+            or item.get("type") == "ts" and str(item.get("url") or "").startswith("http://")
+        )
     ][:MAX_SOURCES]
 
 
@@ -4009,6 +4013,10 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             result = resolve_stream(**params, race=race)
             if not race.finished:
+                if not race.hosts and not direct_only:
+                    # Nadie dio un enlace apto para ir directo: vale el que solo
+                    # puede salir por el proxy (http o un puerto poco común).
+                    race.valid_url = lambda url: True
                 race.offer(result)
         except Exception as exc:
             print(f"[stream] carrera directa: {type(exc).__name__}", flush=True)
@@ -5285,7 +5293,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(400, {"ok": False, "error": "file_id inválido"})
                 result = download_sub(file_id)
                 if not result.get("ok"):
-                    code = 429 if result.get("error") == "rate_limit_exceeded" else 502
+                    code = 429 if result.get("error") in ("rate_limit_exceeded", "subs_quota") else 502
                     return self.send_json(code, result)
                 # devolver VTT como texto para <track>
                 vtt = (result.get("vtt") or "").encode("utf-8")

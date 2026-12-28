@@ -236,7 +236,8 @@ def _resolve_tv(content_id: str, season: int, episode: int, title_hint: str = ""
 
 class CineCalidadProvider(BaseProvider):
     name = "cinecalidad"
-    langs = ("es", "es-MX", "es-ES", "sub")
+    # El sitio no dice el audio de cada enlace: solo se usa para latino.
+    langs = ("es-MX",)
 
     def resolve_movie(self, content_id: str, title_hint: str = "") -> Dict[str, Any]:
         try:

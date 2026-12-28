@@ -8,7 +8,7 @@ from streams.base import BaseProvider, normalize_result
 
 class PlayLatinProvider(BaseProvider):
     name = "playlatinsrc"
-    langs = ("es",)
+    langs = ("es-MX", "es-ES")
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
         from streams.providers.playlatinsrc_core.stream_resolver import resolve_movie

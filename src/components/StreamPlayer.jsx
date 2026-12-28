@@ -38,6 +38,7 @@ import { canShowPersonalizedAds } from '../lib/cookies.js';
 import { PREROLL_VAST, fireAdPixel, loadVastPreroll } from '../lib/ads';
 import { useT } from '../i18n';
 import { AUDIO_LANGS as DEFAULT_AUDIO_LANGS, labelForLang } from '../lib/audioLangs';
+import { pickSubtitle, pickTrack } from '../lib/tracks';
 import { useTvMode } from '../lib/tvMode';
 import { prepareHlsPlayback } from '../lib/hlsStartup';
 import { continuityLoader } from '../lib/fmp4Continuity';
@@ -161,6 +162,12 @@ export default function StreamPlayer({
   audioLang = 'es-MX',
   availableLangs = null,
   onAudioLangChange = null,
+  /** Audio original: idioma de los subtítulos que lo acompañan (vacío si está doblado). */
+  subsLang = '',
+  /** Esos subtítulos no vienen en el vídeo: se buscan y se activan aquí. */
+  externalSubs = false,
+  /** Aviso breve al empezar (p. ej. que no hay doblaje). */
+  notice = '',
   onRequestStreams = null,
   // Arranca sin la portada de «Reproducir» (TV en vivo tras el primer canal).
   startImmediately = false,
@@ -197,6 +204,8 @@ export default function StreamPlayer({
 
   const videoRef = useRef(null);
   const reResolve = useRef(onReResolve);
+  const trackLangs = useRef({});
+  trackLangs.current = { audio: live || subsLang ? '' : audioLang, subs: externalSubs ? '' : subsLang };
   useEffect(() => { reResolve.current = onReResolve; }, [onReResolve]);
   // Aviso de si la señal cargó (true) o se agotaron las fuentes (false).
   const outcome = useRef(onOutcome);
@@ -961,6 +970,18 @@ export default function StreamPlayer({
                 else video.play().catch(() => {});
               }
             });
+            // Un vídeo con varias pistas empieza por la que marque el sitio, no por la pedida.
+            hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, (_, data) => {
+              const track = data.audioTracks?.[pickTrack(data.audioTracks, trackLangs.current.audio)];
+              if (track && track.id !== hls.audioTrack) hls.audioTrack = track.id;
+            });
+            hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_, data) => {
+              const track = data.subtitleTracks?.[pickTrack(data.subtitleTracks, trackLangs.current.subs)];
+              if (track) {
+                hls.subtitleTrack = track.id;
+                hls.subtitleDisplay = true;
+              }
+            });
             hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
               if (canContinue() && data?.details && !data.details.live) setReady(true);
             });
@@ -1622,7 +1643,7 @@ export default function StreamPlayer({
   }, []);
 
   const loadSubList = useCallback(async () => {
-    if (!canSubs) return;
+    if (!canSubs) return [];
     setSubLoading(true);
     setSubError('');
     try {
@@ -1644,6 +1665,7 @@ export default function StreamPlayer({
       } else {
         setSubList(data.subs || []);
         if (!(data.subs || []).length) setSubError(t('player.noSubs'));
+        return data.subs || [];
       }
     } catch (err) {
       setSubError(err?.message || t('player.searchSubsError'));
@@ -1651,6 +1673,7 @@ export default function StreamPlayer({
     } finally {
       setSubLoading(false);
     }
+    return [];
   }, [canSubs, tmdbId, imdbId, mediaType, season, episode, t]);
 
   const attachVtt = useCallback(
@@ -1706,14 +1729,43 @@ export default function StreamPlayer({
           language: sub.language
         });
         attachVtt(text, sub);
-      } catch (err) {
-        setSubError(err?.message || t('player.searchSubsError'));
+      } catch {
+        setSubError(t('player.searchSubsError'));
       } finally {
         setSubLoading(false);
       }
     },
     [attachVtt, t]
   );
+
+  // Audio original: sus subtítulos se ponen solos, una vez por título y episodio.
+  const autoSubsRef = useRef('');
+  useEffect(() => {
+    if (!externalSubs || !subsLang) return undefined;
+    // Al pedir otro idioma se van con el audio que acompañaban.
+    return () => {
+      autoSubsRef.current = '';
+      clearSubTrack();
+      setActiveSub(null);
+      setSubError('');
+    };
+  }, [externalSubs, subsLang, clearSubTrack]);
+  useEffect(() => {
+    if (!externalSubs || !subsLang || !ready || !canSubs) return undefined;
+    const title = [tmdbId, imdbId, season, episode, subsLang].join('|');
+    if (autoSubsRef.current === title) return undefined;
+    autoSubsRef.current = title;
+    let cancelled = false;
+    loadSubList().then(subs => {
+      const best = cancelled ? null : pickSubtitle(subs, subsLang);
+      if (best) applySub(best);
+    });
+    return () => {
+      cancelled = true;
+      // Interrumpido a medias (cambio de fuente): el siguiente intento vale.
+      if (!subUrlRef.current) autoSubsRef.current = '';
+    };
+  }, [externalSubs, subsLang, ready, canSubs, tmdbId, imdbId, season, episode, loadSubList, applySub]);
 
   const disableSubs = useCallback(() => {
     clearSubTrack();
@@ -1751,6 +1803,19 @@ export default function StreamPlayer({
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [panel, closePanel]);
+
+  // El aviso acompaña los primeros segundos; un fallo de los subtítulos lo reemplaza.
+  const subsFailed = Boolean(externalSubs && subError && !activeSub);
+  const [noticeOn, setNoticeOn] = useState(false);
+  useEffect(() => {
+    if (!userStarted || !ready || !(notice || subsFailed)) return undefined;
+    setNoticeOn(true);
+    const timer = window.setTimeout(() => setNoticeOn(false), 7000);
+    return () => {
+      window.clearTimeout(timer);
+      setNoticeOn(false);
+    };
+  }, [userStarted, ready, notice, subsFailed]);
 
   const pct = duration > 0 ? (current / duration) * 100 : 0;
   const showError = !loading && ((!streams?.length && !onRequestStreams) || failedSource === key);
@@ -2192,6 +2257,10 @@ export default function StreamPlayer({
         </div>
       ) : null}
 
+      {noticeOn && (notice || subsFailed) ? (
+        <p className="stream-player__notice" role="status">{subsFailed ? t('player.searchSubsError') : notice}</p>
+      ) : null}
+
       {/* Play / pausa grande al centro (después del gate / anuncio) */}
       {!locked && !panel && !showGate && !showAd && !showError && !loading && ready && !buffering && !preparing ? (
         <button
@@ -2387,6 +2456,7 @@ export default function StreamPlayer({
                 <Icon size={16} aria-hidden="true" />
                 <span>{label}</span>
                 {id === 'language' && audioTag ? <small>{audioTag === 'vostfr' ? 'VOSTFR' : 'VF'}</small> : null}
+                {id === 'language' && !audioTag && subsLang ? <small>{`VO + ${t('player.subtitles')}`}</small> : null}
                 {id === 'resolution' ? <small>{qualityLabel}</small> : null}
                 <ChevronRight size={14} aria-hidden="true" />
               </button>

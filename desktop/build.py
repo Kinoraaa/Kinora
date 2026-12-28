@@ -123,12 +123,14 @@ def tv_python():
 
 
 # Lo que los proveedores usan de `cryptography` tiene que estar en la capa que lleva la TV.
+# `byse_attest` no cuenta: solo corre con STREAM_BYSE=1, que las apps no activan.
 TV_CRYPTO_CHECK = """
 import ast, importlib, pathlib, sys
 sys.path.insert(0, sys.argv[2])
 missing = []
 for file in pathlib.Path(sys.argv[1]).rglob('*.py'):
     tree, names = ast.parse(file.read_text(encoding='utf-8')), {}
+    tree.body = [node for node in tree.body if getattr(node, 'name', '') not in ('byse_attest',)]
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and (node.module or '').split('.')[0] == 'cryptography':
             for alias in node.names:

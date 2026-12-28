@@ -1,4 +1,7 @@
-/** Idiomas de audio con cadena de stream resolve propia. */
+/**
+ * Idiomas que se pueden pedir. Portugués no tiene proveedores propios: el servidor da el
+ * audio original y el reproductor le pone subtítulos en portugués (`streams/audio.py`).
+ */
 export const STREAM_LANG_CODES = ['es-MX', 'es-ES', 'en', 'fr', 'pt-BR'];
 
 export const AUDIO_LANGS = [
@@ -6,7 +9,7 @@ export const AUDIO_LANGS = [
   { code: 'es-ES', labelKey: 'player.langEsEs' },
   { code: 'en', labelKey: 'player.langEn' },
   { code: 'fr', labelKey: 'player.langFr' },
-  { code: 'pt-BR', labelKey: 'player.langPtBr' },
+  { code: 'pt-BR', labelKey: 'player.langPt' },
 ];
 
 /**
@@ -48,7 +51,6 @@ export function streamLangFor(uiLang) {
   if (STREAM_LANG_CODES.includes(code)) return code;
   // es genérico → latino
   if (String(code).startsWith('es')) return 'es-MX';
-  if (String(code).startsWith('pt')) return 'pt-BR';
   if (String(code).startsWith('fr')) return 'fr';
   return 'en';
 }
