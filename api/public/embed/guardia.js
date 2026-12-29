@@ -1,5 +1,5 @@
 /**
- * Avisos de la ficha: iframe con `sandbox` y bloqueador de anuncios.
+ * Avisos del video: iframe con `sandbox` y bloqueador de anuncios.
  * Solo detecta y explica; nunca intenta saltarse ninguno de los dos.
  * Script clásico a propósito: dentro de un `sandbox` los módulos no cargan.
  */

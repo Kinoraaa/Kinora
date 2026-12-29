@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050f33">
+<title>Video de Kinora</title>
+<link rel="icon" href="/recursos/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/embed/video.css">
+</head>
+<body>
+<main class="marco" id="marco" data-estado="cargando" aria-busy="true">
+  <img class="fondo" id="fondo" alt="" hidden>
+
+  <!-- Hueco del video: el tráiler se monta aquí. -->
+  <div class="video" id="video"></div>
+
+  <button type="button" class="play" id="play" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
+  </button>
+  <p class="pronto" id="pronto" data-t="pronto" hidden></p>
+
+  <!-- Hueco del anuncio de video, de 5 a 10 segundos. -->
+  <section class="anuncio" id="anuncio" hidden>
+    <div class="anuncio__video" id="anuncio-video"></div>
+    <p class="anuncio__pie"><span data-t="publicidad"></span><span id="cuenta" aria-hidden="true"></span></p>
+  </section>
+
+  <div class="aviso" id="aviso" role="alert" hidden>
+    <h1 id="aviso-titulo"></h1>
+    <p id="aviso-texto"></p>
+    <code id="aviso-codigo" hidden></code>
+    <button type="button" class="btn" id="reintentar" data-t="reintentar"></button>
+  </div>
+</main>
+
+<noscript>
+  <div class="aviso">
+    <h1>Este video necesita JavaScript</h1>
+    <p>Si esta es tu página, quita el atributo «sandbox» del iframe. Si solo la visitas, activa JavaScript en tu navegador.</p>
+    <code>api.kinora.com.co/docs/#sandbox</code>
+  </div>
+</noscript>
+
+<script src="/embed/guardia.js"></script>
+<script src="/embed/video.js"></script>
+</body>
+</html>

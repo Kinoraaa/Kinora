@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Documentación · API de Kinora</title>
-<meta name="description" content="Cómo insertar la ficha de Kinora: direcciones, parámetros, medidas, permisos del iframe, avisos, errores y límites de uso.">
+<meta name="description" content="Cómo insertar el video de Kinora: direcciones, parámetros, medidas, permisos del iframe, avisos, errores y límites de uso.">
 <meta name="theme-color" content="#050f33">
 <link rel="canonical" href="https://api.kinora.com.co/docs/">
 <link rel="icon" href="/recursos/logo.svg" type="image/svg+xml">
@@ -23,28 +23,28 @@
 <main class="shell guia">
   <header>
     <h1>Documentación</h1>
-    <p class="entrada">Todo lo necesario para poner la ficha de una película o una serie en tu página. No hace falta registrarse ni tener una clave.</p>
+    <p class="entrada">Todo lo necesario para poner el tráiler de una película o una serie en tu página. No hace falta registrarse ni tener una clave.</p>
   </header>
 
   <nav class="indice" aria-label="Contenido"><ul>
     <li><a href="#inicio">Inicio rápido</a></li><li><a href="#direcciones">Direcciones</a></li><li><a href="#parametros">Parámetros</a></li>
     <li><a href="#medidas">Medidas</a></li><li><a href="#permisos">Permisos</a></li><li><a href="#sandbox">Sandbox</a></li>
-    <li><a href="#anuncios">Anuncios</a></li><li><a href="#trailer">Tráiler</a></li><li><a href="#errores">Errores</a></li>
+    <li><a href="#anuncios">Anuncios</a></li><li><a href="#trailer">Tráilers</a></li><li><a href="#errores">Errores</a></li>
     <li><a href="#limites">Límites</a></li><li><a href="#preguntas">Preguntas</a></li>
   </ul></nav>
 
   <div class="texto">
     <section id="inicio">
       <h2>Inicio rápido</h2>
-      <p>Pega este código donde quieras que aparezca la ficha. Cambia <code>45745</code> por el ID de tu película, o usa el <a href="/">generador</a> para buscarla por nombre.</p>
+      <p>Pega este código donde quieras que aparezca el video. Cambia <code>45745</code> por el ID de tu película, o usa el <a href="/">generador</a> para buscarla por nombre.</p>
       <div class="codigo"><pre tabindex="0"><code>&lt;iframe
   src="https://api.kinora.com.co/embed/pelicula/45745"
-  title="Ficha de Kinora"
-  style="width:100%;height:600px;border:0;border-radius:16px"
+  title="Tráiler"
+  style="width:100%;aspect-ratio:16/9;border:0;border-radius:16px"
   loading="lazy"
-  allow="fullscreen; encrypted-media; picture-in-picture"
+  allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
   allowfullscreen&gt;&lt;/iframe&gt;</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
-      <p>La ficha muestra título, sinopsis, nota, reparto y plataformas donde ver el título en el país de la visita. No reproduce la película ni los episodios.</p>
+      <p>El marco muestra solo el video. No añade título, sinopsis ni reparto. Es para tráilers: no reproduce películas ni episodios completos.</p>
     </section>
 
     <section id="direcciones">
@@ -55,7 +55,6 @@
           <tr><td>Película</td><td><code>/embed/pelicula/{id}</code></td></tr>
           <tr><td>Serie</td><td><code>/embed/serie/{id}</code></td></tr>
           <tr><td>Temporada</td><td><code>/embed/serie/{id}/{temporada}</code></td></tr>
-          <tr><td>Episodio</td><td><code>/embed/serie/{id}/{temporada}/{episodio}</code></td></tr>
         </tbody>
       </table></div>
       <h3>De dónde sale el ID</h3>
@@ -63,39 +62,25 @@
       <h3>Ejemplos</h3>
       <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/tt1727587
 https://api.kinora.com.co/embed/serie/1399
-https://api.kinora.com.co/embed/serie/1399/1
-https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
+https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
       <p>La temporada <code>0</code> son los especiales, cuando TMDB los tiene.</p>
     </section>
 
     <section id="parametros">
       <h2>Parámetros</h2>
-      <p>Son opcionales y van al final de la dirección.</p>
+      <p>Hay uno, es opcional y va al final de la dirección.</p>
       <div class="tabla"><table>
         <thead><tr><th>Parámetro</th><th>Para qué sirve</th><th>Valores</th></tr></thead>
-        <tbody>
-          <tr><td><code>idioma</code></td><td>Idioma de los textos</td><td><code>es-MX</code> (si no lo pones), <code>es-ES</code>, <code>en-US</code>, <code>pt-BR</code>, <code>fr-FR</code>, <code>de-DE</code></td></tr>
-          <tr><td><code>pais</code></td><td>País para «Dónde ver»</td><td>Código de dos letras, como <code>CO</code> o <code>MX</code>. Si no lo pones, se usa el de la visita</td></tr>
-        </tbody>
+        <tbody><tr><td><code>idioma</code></td><td>Idioma preferido del tráiler y de los botones</td><td><code>es-MX</code> (si no lo pones), <code>es-ES</code>, <code>en-US</code>, <code>pt-BR</code>, <code>fr-FR</code>, <code>de-DE</code></td></tr></tbody>
       </table></div>
-      <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/45745?idioma=es-ES&amp;pais=ES</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
-      <p>Si falta la sinopsis en el idioma pedido, se muestra en otro disponible.</p>
+      <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/45745?idioma=es-ES</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
     </section>
 
     <section id="medidas">
       <h2>Medidas</h2>
-      <p>La ficha ocupa todo el ancho que le des. Desde 720 píxeles usa dos columnas; por debajo, una sola que se desplaza dentro del marco.</p>
-      <div class="tabla"><table>
-        <thead><tr><th>Dónde va</th><th>Alto recomendado</th></tr></thead>
-        <tbody>
-          <tr><td>Artículo o página ancha</td><td>600 px</td></tr>
-          <tr><td>Celular</td><td>600 a 680 px</td></tr>
-          <tr><td>Mínimo</td><td>300 px de ancho y 360 px de alto</td></tr>
-        </tbody>
-      </table></div>
-      <p>Para usar una altura distinta en celular, ponle una clase al iframe y borra <code>height</code> de su <code>style</code>:</p>
-      <div class="codigo"><pre tabindex="0"><code>.ficha-kinora { width: 100%; height: 600px; border: 0; border-radius: 16px; }
-@media (max-width: 719px) { .ficha-kinora { height: 680px; } }</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
+      <p>El código del generador ocupa todo el ancho disponible y mantiene la proporción 16:9 en cualquier pantalla. El ancho mínimo recomendado es de 300 píxeles.</p>
+      <p>Para limitar el ancho, agrega <code>max-width</code> al <code>style</code>:</p>
+      <div class="codigo"><pre tabindex="0"><code>style="width:100%;max-width:800px;aspect-ratio:16/9;border:0;border-radius:16px"</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
     </section>
 
     <section id="permisos">
@@ -103,8 +88,8 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
       <div class="tabla"><table>
         <thead><tr><th>Atributo</th><th>Para qué</th></tr></thead>
         <tbody>
-          <tr><td><code>allow</code> y <code>allowfullscreen</code></td><td>Hoy no hacen falta. Serán necesarios para ver el tráiler en pantalla completa, así que déjalos puestos</td></tr>
-          <tr><td><code>loading="lazy"</code></td><td>Carga la ficha cuando la visita se acerca a ella. Tu página abre más rápido</td></tr>
+          <tr><td><code>allow</code> y <code>allowfullscreen</code></td><td>Permiten que el video empiece tras el anuncio y se vea en pantalla completa</td></tr>
+          <tr><td><code>loading="lazy"</code></td><td>Carga el video cuando la visita se acerca a él. Tu página abre más rápido</td></tr>
           <tr><td><code>title</code></td><td>Describe el marco a quien usa lector de pantalla</td></tr>
         </tbody>
       </table></div>
@@ -113,7 +98,7 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
 
     <section id="sandbox">
       <h2>Por qué no usar <code>sandbox</code></h2>
-      <p>El atributo <code>sandbox</code> le quita al iframe funciones que la ficha y su anuncio necesitan. Si lo detectamos, mostramos un aviso en lugar de la ficha. No intentamos saltarlo.</p>
+      <p>El atributo <code>sandbox</code> le quita al iframe funciones que el video y su anuncio necesitan. Si lo detectamos, mostramos un aviso en lugar del video. No intentamos saltarlo.</p>
       <p>Para arreglarlo, borra el atributo completo. Agregar permisos como <code>allow-scripts</code> no quita el aviso.</p>
       <div class="codigo"><pre tabindex="0"><code>&lt;!-- Así no --&gt;
 &lt;iframe src="https://api.kinora.com.co/embed/pelicula/45745" sandbox="allow-scripts"&gt;&lt;/iframe&gt;
@@ -125,14 +110,14 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
 
     <section id="anuncios">
       <h2>Anuncios y bloqueadores</h2>
-      <p>La ficha lleva un solo banner, de 728×90, 468×60 o 320×50 según el ancho. No abre ventanas emergentes ni pone nada fuera del marco. Si no hay anuncio disponible, su espacio desaparece.</p>
-      <p>Cuando la visita usa un bloqueador, el lugar del tráiler muestra un aviso con un botón para reintentar. El resto de la ficha se puede leer igual. Una red lenta o un anuncio que no llega no activan el aviso.</p>
-      <p>La red de anuncios es un tercero y puede usar cookies. Si tu página informa sobre cookies, menciónalo allí.</p>
+      <p>Los anuncios aún no están activos. Cuando lo estén, podrá salir uno de video antes del tráiler, dentro del mismo marco. Durará de 5 a 10 segundos, y a los 10 el video empieza aunque el anuncio no haya terminado. No habrá ventanas emergentes.</p>
+      <p>Si la visita usa un bloqueador, al pulsar reproducir verá un aviso con un botón para reintentar. Una red lenta o un anuncio que no llega no activan el aviso: el video empieza sin anuncio.</p>
+      <p>La red de anuncios será un tercero y podrá usar cookies. Si tu página informa sobre cookies, menciónalo allí.</p>
     </section>
 
     <section id="trailer">
-      <h2>Tráiler</h2>
-      <p>La ficha reserva un espacio de 16:9 para el tráiler oficial. Todavía no está activo: por ahora muestra una imagen del título. Cuando lo activemos aparecerá en las fichas ya publicadas, sin cambiar el código.</p>
+      <h2>Estado de los tráilers</h2>
+      <p>Todavía no están activos. Por ahora el marco muestra una imagen del título y el texto «Tráiler disponible pronto». Cuando los activemos aparecerán en los marcos ya publicados, sin cambiar el código.</p>
     </section>
 
     <section id="errores">
@@ -141,12 +126,12 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
       <div class="tabla"><table>
         <thead><tr><th>Mensaje</th><th>Qué hacer</th></tr></thead>
         <tbody>
-          <tr><td>La dirección del iframe no es correcta</td><td>Revisa el tipo, el ID y el orden de temporada y episodio</td></tr>
+          <tr><td>La dirección del iframe no es correcta</td><td>Revisa el tipo, el ID y la temporada</td></tr>
           <tr><td>No encontramos este título</td><td>Comprueba el ID. Una película y una serie pueden tener el mismo número, así que revisa también el tipo</td></tr>
-          <tr><td>Esta temporada o este episodio no existe</td><td>TMDB todavía no lo tiene, o su numeración es distinta</td></tr>
+          <tr><td>Esta temporada no existe</td><td>TMDB todavía no la tiene, o su numeración es distinta</td></tr>
           <tr><td>Demasiadas consultas seguidas</td><td>Espera un minuto. Mira los <a href="#limites">límites</a></td></tr>
-          <tr><td>La ficha no está disponible en este sitio</td><td>El sitio está bloqueado por mal uso. Escríbenos si es un error</td></tr>
-          <tr><td>No pudimos cargar la ficha</td><td>Es un fallo pasajero nuestro, de TMDB o de la conexión. Reintenta en unos minutos</td></tr>
+          <tr><td>El video no está disponible en este sitio</td><td>El sitio está bloqueado por mal uso. Escríbenos si es un error</td></tr>
+          <tr><td>No pudimos cargar el video</td><td>Es un fallo pasajero nuestro, de TMDB o de la conexión. Reintenta en unos minutos</td></tr>
         </tbody>
       </table></div>
     </section>
@@ -157,25 +142,24 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
         <li>60 consultas por minuto desde una misma conexión.</li>
         <li>600 consultas por minuto desde un mismo sitio.</li>
       </ul>
-      <p>Son valores aproximados y se cuentan por región. Volver a ver la misma ficha en menos de una hora normalmente no suma, porque el navegador la guarda. Si tu sitio necesita más, escribe a <a href="mailto:contact@kinora.com.co">contact@kinora.com.co</a>.</p>
+      <p>Son valores aproximados y se cuentan por región. Volver a abrir el mismo video en menos de una hora normalmente no suma, porque el navegador lo guarda. Si tu sitio necesita más, escribe a <a href="mailto:contact@kinora.com.co">contact@kinora.com.co</a>.</p>
       <p>Los datos se renuevan cada 12 horas. No ofrecemos una API de datos abierta: si necesitas los datos en bruto, pide tu propia clave gratuita en TMDB.</p>
     </section>
 
     <section id="preguntas">
       <h2>Preguntas frecuentes</h2>
-      <details><summary>¿Tiene algún costo?</summary><p>No. La ficha se mantiene con el banner que lleva dentro.</p></details>
-      <details><summary>¿Se pueden ver películas o episodios completos?</summary><p>No. La ficha informa y enlaza a las plataformas donde cada título está disponible.</p></details>
-      <details><summary>¿Puedo quitar el anuncio o la marca?</summary><p>No por ahora.</p></details>
+      <details><summary>¿Tiene algún costo?</summary><p>No. Se mantendrá con el anuncio corto de antes del video.</p></details>
+      <details><summary>¿Se pueden ver películas o episodios completos?</summary><p>No. Es solo para tráilers.</p></details>
+      <details><summary>¿Podré quitar el anuncio?</summary><p>No por ahora.</p></details>
       <details><summary>¿Funciona en WordPress?</summary><p>Sí. Agrega un bloque «HTML personalizado» y pega el código. En los planes que no aceptan iframes no se podrá mostrar.</p></details>
-      <details><summary>«Dónde ver» sale vacío, ¿por qué?</summary><p>No hay plataformas registradas para ese título en ese país. Prueba con otro valor de <code>pais</code>.</p></details>
-      <details><summary>¿Cuántas fichas puedo poner en una página?</summary><p>Las que quieras dentro de los límites. Con <code>loading="lazy"</code> solo se cargan las que la visita llega a ver.</p></details>
+      <details><summary>¿Cuántos videos puedo poner en una página?</summary><p>Los que quieras dentro de los límites. Con <code>loading="lazy"</code> solo se cargan los que la visita llega a ver.</p></details>
     </section>
   </div>
 </main>
 
 <footer class="pie">
   <div class="shell">
-    <p>Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB. Disponibilidad en plataformas: JustWatch.</p>
+    <p>Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</p>
     <nav aria-label="Pie"><a href="/">Generador</a><a href="mailto:contact@kinora.com.co">contact@kinora.com.co</a></nav>
   </div>
 </footer>

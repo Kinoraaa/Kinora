@@ -30,8 +30,8 @@ input::placeholder { color: #9db5de; }
 .resultados small { color: #bcd1f5; font-size: 12.5px; }
 .resultados li.nota { padding: 12px; color: #cddcf8; font-size: 13.5px; }
 
-.vista { display: flex; flex-direction: column; overflow: hidden; }
-.vista iframe { display: block; width: 100%; height: 600px; border: 0; border-radius: 20px; background: #071746; }
+.vista { align-self: start; overflow: hidden; }
+.vista iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 20px; background: #071746; }
 .salida { grid-column: 1 / -1; padding: 16px; }
 .salida .codigo { margin: 0; }
 .salida pre { white-space: pre-wrap; overflow-wrap: anywhere; }

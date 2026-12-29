@@ -1,14 +1,14 @@
 /**
- * Worker de api.kinora.com.co. Las páginas y la ficha son archivos fijos; aquí
- * solo entran /api/ficha y /api/buscar, que consultan TMDB. No toca la VM ni
- * maneja video: `trailer` sale siempre vacío hasta que se active.
+ * Worker de api.kinora.com.co. Las páginas y el marco del video son archivos fijos; aquí
+ * solo entran /api/video y /api/buscar, que consultan TMDB. No toca la VM ni
+ * las fuentes de Kinora: `trailer` sale siempre vacío hasta que se active.
  */
 import {
-  Fallo, TIPOS, darForma, darFormaBusqueda, leerFicha, leerIdioma, leerSitio, sitioBloqueado
-} from './ficha.js';
+  Fallo, TIPOS, darForma, darFormaBusqueda, leerIdioma, leerPedido, leerSitio, sitioBloqueado
+} from './titulo.js';
 
 const VERSION = 'v1';
-const GUARDADO = { ficha: 12 * 3600, buscar: 6 * 3600, fallo: 600 };
+const GUARDADO = { video: 12 * 3600, buscar: 6 * 3600, fallo: 600 };
 const NAVEGADOR = 3600;
 
 const json = (cuerpo, estado = 200, cabeceras = {}) => new Response(JSON.stringify(cuerpo), {
@@ -41,7 +41,7 @@ async function tmdb(env, ruta, params) {
   return respuesta.json();
 }
 
-async function ficha(env, pedido) {
+async function video(env, pedido) {
   const base = TIPOS[pedido.tipo];
   let id = pedido.id;
   if (id.startsWith('tt')) {
@@ -49,15 +49,8 @@ async function ficha(env, pedido) {
     id = hallado[`${base}_results`]?.[0]?.id;
     if (!id) throw new Fallo('titulo_no_encontrado', 404);
   }
-  const extra = ['credits', 'watch/providers'];
-  if (pedido.temporada !== null) extra.push(`season/${pedido.temporada}`);
-  const datos = await tmdb(env, `${base}/${id}`, { language: pedido.idioma, append_to_response: extra.join(',') });
+  const datos = await tmdb(env, `${base}/${id}`, { language: pedido.idioma });
   if (datos.adult) throw new Fallo('titulo_no_encontrado', 404);
-  if (!datos.overview && pedido.idioma !== 'en-US') {
-    const reserva = pedido.idioma === 'es-MX' ? 'es-ES' : 'en-US';
-    const otra = await tmdb(env, `${base}/${id}`, { language: reserva }).catch(() => null);
-    datos.overview = otra?.overview || '';
-  }
   return darForma(datos, pedido);
 }
 
@@ -99,7 +92,7 @@ async function permitir(limite, clave) {
 async function atender(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method !== 'GET') throw new Fallo('metodo_no_permitido', 405);
-  // Los datos son para la ficha y el generador; no es una copia abierta de TMDB.
+  // Los datos son para el iframe y el generador; no es una copia abierta de TMDB.
   const origen = request.headers.get('Sec-Fetch-Site');
   if (origen && origen !== 'same-origin') throw new Fallo('origen_no_permitido', 403);
 
@@ -108,10 +101,10 @@ async function atender(request, env, ctx) {
   await permitir(env.LIMITE_IP, request.headers.get('CF-Connecting-IP') || 'sin-ip');
   if (sitio !== 'directo') await permitir(env.LIMITE_SITIO, sitio);
 
-  if (url.pathname === '/api/ficha') {
-    const pedido = leerFicha(url.searchParams, request.cf?.country);
-    const clave = [pedido.tipo, pedido.id, pedido.temporada ?? '-', pedido.episodio ?? '-', pedido.idioma, pedido.pais].join('/');
-    return conCopia(ctx, `${url.origin}/_copia/${VERSION}/ficha/${clave}`, GUARDADO.ficha, () => ficha(env, pedido));
+  if (url.pathname === '/api/video') {
+    const pedido = leerPedido(url.searchParams);
+    const clave = [pedido.tipo, pedido.id, pedido.temporada ?? '-', pedido.idioma].join('/');
+    return conCopia(ctx, `${url.origin}/_copia/${VERSION}/video/${clave}`, GUARDADO.video, () => video(env, pedido));
   }
   if (url.pathname === '/api/buscar') {
     const q = (url.searchParams.get('q') || '').trim().replace(/\s+/g, ' ').toLowerCase();

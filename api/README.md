@@ -1,24 +1,25 @@
 # api.kinora.com.co
 
-Página, documentación y ficha en iframe de Kinora. Vive entera en Cloudflare: **no usa la VM**
-ni `server.py`, y no maneja video.
+Página, documentación e iframe de tráilers de Kinora. El iframe muestra solo el video. Vive entera en Cloudflare: **no usa la VM**
+ni `server.py`, y no reproduce películas ni episodios.
 
 ## Mapa
-- `src/worker.js`: rutas `/api/ficha` y `/api/buscar`, límites y copia en caché (12 h y 6 h).
-- `src/ficha.js`: funciones puras que validan la petición y dan forma a los datos de TMDB.
+- `src/worker.js`: rutas `/api/video` y `/api/buscar`, límites y copia en caché (12 h y 6 h).
+- `src/titulo.js`: funciones puras que validan la petición y dan forma a los datos de TMDB.
 - `public/`: archivos fijos (gratis, no gastan peticiones del Worker).
   - `index.html` + `recursos/generador.js` y `codigo.js`: página y generador del iframe.
   - `docs/index.html`: documentación pública. Si cambian rutas, límites o errores, actualízala.
-  - `embed/ficha.*`: la ficha. `_redirects` la sirve en `/embed/pelicula/*` y `/embed/serie/*`.
+  - `embed/video.*`: el marco. `#video` es el hueco del tráiler y `cargarAnuncio()` el del anuncio (tope de 10 s).
+    `_redirects` lo sirve en `/embed/pelicula/*` y `/embed/serie/*`.
   - `embed/guardia.js`: avisos de `sandbox` y de bloqueador. `embed/ads.html` es el señuelo.
-  - `espacio.*`: un anuncio en su propio documento. Las claves son las de `src/lib/ads.js`.
-- `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta la ficha (:8791).
-- Pruebas: `tests/apiFicha.test.mjs` (entran en `npm run check`).
+- `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791). `?muestra=1` enseña el recorrido con anuncio, solo en local.
+- Pruebas: `tests/apiVideo.test.mjs` (entran en `npm run check`).
 
 ## Reglas
-- La ficha es informativa: datos de TMDB y plataformas legales. No conectarla a `streams/`.
-- `trailer` sale siempre `null`. Cuando se active, solo tráileres oficiales. Si son de YouTube,
-  revisar antes sus condiciones: no se puede tapar su reproductor ni exigir ver anuncios.
+- Es para tráilers oficiales y video con permiso. No conectarlo a `streams/`.
+- `trailer` sale siempre `null` hasta que se active. Sin tráiler no se pide anuncio ni se busca un bloqueador.
+- El anuncio propio va solo con archivos de video autorizados, no delante del reproductor de YouTube.
+- Al conectar la red de anuncios hay que abrir su dominio en `_headers` (`media-src`, `connect-src`).
 - Los datos no se ofrecen como API abierta: `/api/*` rechaza peticiones de otros orígenes.
 - Un aviso de bloqueador exige dos comprobaciones seguidas. Red lenta o anuncio vacío no cuentan.
 

@@ -1,4 +1,4 @@
-import { altoValido, codigoIframe, idValido, rutaFicha } from './codigo.js';
+import { codigoIframe, idValido, rutaVideo } from './codigo.js';
 
 const BASE = 'https://api.kinora.com.co';
 const $ = id => document.getElementById(id);
@@ -10,15 +10,13 @@ let relojVista = 0;
 
 function leer() {
   return {
-    tipo: form.elements.tipo.value, id: $('id').value.trim(), temporada: $('temporada').value,
-    episodio: $('episodio').value, idioma: $('idioma').value, pais: $('pais').value
+    tipo: form.elements.tipo.value, id: $('id').value.trim(), temporada: $('temporada').value, idioma: $('idioma').value
   };
 }
 
 function actualizar() {
   const datos = leer();
   $('serie').hidden = datos.tipo !== 'serie';
-  $('episodio').disabled = !datos.temporada;
   const nota = $('id-nota');
   const valido = idValido(datos.id);
   nota.classList.toggle('mal', !valido);
@@ -27,11 +25,10 @@ function actualizar() {
     : 'Escribe solo el número de TMDB, o un código de IMDb que empiece por tt.';
   $('id').setAttribute('aria-invalid', String(!valido));
   if (!valido) return;
-  const ruta = rutaFicha(datos);
-  $('codigo').textContent = codigoIframe(BASE, ruta, $('alto').value);
+  const ruta = rutaVideo(datos);
+  $('codigo').textContent = codigoIframe(BASE, ruta);
   clearTimeout(relojVista);
   relojVista = setTimeout(() => {
-    $('vista').style.height = `${altoValido($('alto').value)}px`;
     if (ruta === ultima) return;
     ultima = ruta;
     // Se reemplaza la dirección sin sumar pasos al botón «atrás».
@@ -48,7 +45,6 @@ function elegir(titulo) {
   form.elements.tipo.value = titulo.tipo;
   $('id').value = titulo.id;
   $('temporada').value = '';
-  $('episodio').value = '';
   buscar.value = titulo.titulo;
   mostrar(false);
   actualizar();

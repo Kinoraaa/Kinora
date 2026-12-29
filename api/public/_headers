@@ -10,10 +10,7 @@
 
 # En un iframe con sandbox estricto 'self' no vale nada: el dominio va escrito para que el aviso salga con su diseño.
 /embed/*
-  Content-Security-Policy: default-src 'none'; script-src 'self' https://api.kinora.com.co; style-src 'self' https://api.kinora.com.co; img-src 'self' https://api.kinora.com.co https://image.tmdb.org data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors *
-  X-Robots-Tag: noindex
-
-/espacio
+  Content-Security-Policy: default-src 'none'; script-src 'self' https://api.kinora.com.co; style-src 'self' https://api.kinora.com.co; img-src 'self' https://api.kinora.com.co https://image.tmdb.org data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors *
   X-Robots-Tag: noindex
 
 /recursos/*

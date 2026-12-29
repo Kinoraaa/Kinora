@@ -1,5 +1,5 @@
 {
-  // Página, ficha en iframe y datos de TMDB de api.kinora.com.co.
+  // Página, video en iframe y datos de TMDB de api.kinora.com.co.
   // No usa la VM. Guía completa: api/README.md
   "name": "kinora-api",
   "main": "src/worker.js",

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>API de Kinora: fichas de películas y series para tu página</title>
-<meta name="description" content="Pon en tu web la ficha de cualquier película o serie con un iframe: sinopsis, reparto, nota y dónde verla legalmente. Gratis y sin registro.">
+<title>API de Kinora: tráilers de películas y series para tu página</title>
+<meta name="description" content="Pon en tu web el tráiler de una película o serie con un iframe que solo muestra el video. Gratis y sin registro.">
 <meta name="theme-color" content="#050f33">
 <link rel="canonical" href="https://api.kinora.com.co/">
 <meta property="og:title" content="API de Kinora">
-<meta property="og:description" content="La ficha de cualquier película o serie en tu web, con un solo iframe.">
+<meta property="og:description" content="El tráiler de una película o serie en tu web, con un solo iframe.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://api.kinora.com.co/">
 <link rel="icon" href="/recursos/logo.svg" type="image/svg+xml">
@@ -27,7 +27,7 @@
 <main>
   <section class="shell portada">
     <h1>El cine, en tu página</h1>
-    <p>Busca una película o una serie, copia el código y pégalo en tu web. Tus visitas verán la sinopsis, el reparto, la nota y en qué plataformas está disponible en su país.</p>
+    <p>Busca una película o una serie, copia el código y pégalo en tu web. El marco muestra solo el video, sin textos alrededor. Los tráilers se activarán pronto.</p>
   </section>
 
   <section class="shell taller" id="generador" aria-label="Generador del código">
@@ -49,31 +49,17 @@
         <input id="id" value="45745" inputmode="text" maxlength="11" spellcheck="false" aria-describedby="id-nota">
         <small id="id-nota">Número de TMDB (45745) o código de IMDb (tt1727587).</small>
       </div>
-      <div class="par" id="serie" hidden>
-        <div class="campo"><label for="temporada">Temporada</label><input id="temporada" type="number" min="0" max="200" placeholder="Todas"></div>
-        <div class="campo"><label for="episodio">Episodio</label><input id="episodio" type="number" min="0" max="5000" placeholder="Todos"></div>
-      </div>
+      <div class="campo" id="serie" hidden><label for="temporada">Temporada</label><input id="temporada" type="number" min="0" max="200" placeholder="Serie completa"></div>
       <div class="campo">
-        <label for="idioma">Idioma de los textos</label>
+        <label for="idioma">Idioma</label>
         <select id="idioma">
           <option value="es-MX">Español (Latinoamérica)</option><option value="es-ES">Español (España)</option>
           <option value="en-US">Inglés</option><option value="pt-BR">Portugués</option><option value="fr-FR">Francés</option><option value="de-DE">Alemán</option>
         </select>
       </div>
-      <div class="par">
-        <div class="campo">
-          <label for="pais">País</label>
-          <select id="pais">
-            <option value="">El de la visita</option><option value="AR">Argentina</option><option value="BR">Brasil</option><option value="CL">Chile</option>
-            <option value="CO">Colombia</option><option value="EC">Ecuador</option><option value="ES">España</option><option value="US">Estados Unidos</option>
-            <option value="FR">Francia</option><option value="DE">Alemania</option><option value="MX">México</option><option value="PE">Perú</option><option value="VE">Venezuela</option>
-          </select>
-        </div>
-        <div class="campo"><label for="alto">Alto (px)</label><input id="alto" type="number" min="360" max="1200" step="10" value="600"></div>
-      </div>
     </form>
 
-    <div class="panel vista"><iframe id="vista" title="Vista previa de la ficha" src="/embed/pelicula/45745" allow="fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+    <div class="panel vista"><iframe id="vista" title="Vista previa del video" src="/embed/pelicula/45745" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
 
     <div class="panel salida">
       <div class="codigo"><pre tabindex="0" aria-label="Código para tu página"><code id="codigo"></code></pre><button type="button" class="btn copiar" data-copiar="codigo">Copiar</button></div>
@@ -83,26 +69,26 @@
   <section class="shell tramo">
     <h2>Tres pasos y listo</h2>
     <ol class="pasos">
-      <li><h3>Elige el título</h3><p>Búscalo por nombre o escribe su ID de TMDB o IMDb. En las series puedes ir a una temporada o a un episodio.</p></li>
+      <li><h3>Elige el título</h3><p>Búscalo por nombre o escribe su ID de TMDB o IMDb. En las series puedes elegir una temporada.</p></li>
       <li><h3>Copia el código</h3><p>Es un iframe normal. Funciona en WordPress, Blogger, tiendas y páginas hechas a mano.</p></li>
-      <li><h3>Pégalo en tu página</h3><p>Se adapta al ancho disponible, en celular y en computador. Los datos se actualizan solos.</p></li>
+      <li><h3>Pégalo en tu página</h3><p>Ocupa el ancho disponible y mantiene la forma del video, en celular y en computador.</p></li>
     </ol>
   </section>
 
   <section class="shell tramo">
     <h2>Lo que conviene saber</h2>
     <div class="hechos">
-      <div><h3>Es gratis y lleva un anuncio</h3><p>Un solo banner dentro de la ficha. Sin ventanas emergentes ni avisos flotantes sobre tu página.</p></div>
-      <div><h3>No reproduce películas ni episodios</h3><p>Muestra información y enlaza a las plataformas donde cada título está disponible.</p></div>
-      <div><h3>El tráiler llegará después</h3><p>La ficha ya guarda su lugar. Cuando lo activemos aparecerá solo, sin cambiar tu código.</p></div>
-      <div><h3>No uses <code>sandbox</code></h3><p>Con ese atributo la ficha se detiene y muestra un aviso. En la <a href="/docs/#sandbox">documentación</a> explicamos por qué.</p></div>
+      <div><h3>Solo se ve el video</h3><p>Sin título, sinopsis ni reparto dentro del marco. El diseño de tu página manda.</p></div>
+      <div><h3>Es para tráilers</h3><p>No reproduce películas ni episodios completos.</p></div>
+      <div><h3>Un anuncio corto antes</h3><p>Cuando haya anuncios, serán de video, de 5 a 10 segundos y dentro del marco. Sin ventanas emergentes.</p></div>
+      <div><h3>No uses <code>sandbox</code></h3><p>Con ese atributo el video se detiene y muestra un aviso. En la <a href="/docs/#sandbox">documentación</a> explicamos por qué.</p></div>
     </div>
   </section>
 </main>
 
 <footer class="pie">
   <div class="shell">
-    <p>Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB. Disponibilidad en plataformas: JustWatch.</p>
+    <p>Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</p>
     <nav aria-label="Pie"><a href="/docs/">Documentación</a><a href="mailto:contact@kinora.com.co">contact@kinora.com.co</a></nav>
   </div>
 </footer>
