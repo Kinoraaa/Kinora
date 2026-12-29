@@ -29,7 +29,6 @@
 
   document.documentElement.lang = TEXTOS[idioma.slice(0, 2)] ? idioma : 'es';
   document.querySelectorAll('[data-t]').forEach(nodo => { nodo.textContent = t[nodo.dataset.t]; });
-  $('play').setAttribute('aria-label', t.reproducir);
   $('reintentar').addEventListener('click', () => location.reload());
 
   function estado(nombre) {
@@ -56,6 +55,17 @@
       if (window.self !== window.top && document.referrer) params.set('sitio', new URL(document.referrer).hostname);
     } catch { /* sin sitio conocido: cuenta como visita directa */ }
     return params;
+  }
+
+  /** Un versículo al azar que quepa entero en el marco; en uno muy bajo se puede desplazar. */
+  function ponerVersiculo() {
+    const lista = [...self.KinoraVersiculos];
+    const caja = $('versiculo');
+    do {
+      const [{ text, ref }] = lista.splice(Math.floor(Math.random() * lista.length), 1);
+      $('versiculo-texto').textContent = `“${text}”`;
+      $('versiculo-cita').textContent = `— ${ref}`;
+    } while (lista.length && caja.scrollHeight > caja.clientHeight + 1);
   }
 
   /**
@@ -88,10 +98,11 @@
     });
   }
 
-  async function reproducir() {
-    $('play').hidden = true;
-    if (await KinoraGuardia.hayBloqueador(KinoraGuardia.pruebasDelNavegador(document))) { avisar('bloqueador'); return; }
-    await pausaDeAnuncio();
+  async function reproducir(hayVideo) {
+    $('portada').hidden = true;
+    // Sin video no se pide ver un anuncio ni se busca un bloqueador.
+    if (hayVideo && await KinoraGuardia.hayBloqueador(KinoraGuardia.pruebasDelNavegador(document))) { avisar('bloqueador'); return; }
+    if (hayVideo) await pausaDeAnuncio();
     // El tráiler todavía no está activo: el hueco `#video` queda vacío.
     estado('pronto');
     $('pronto').hidden = false;
@@ -113,15 +124,10 @@
       $('fondo').src = datos.imagen;
       $('fondo').hidden = false;
     }
-    if (datos.trailer || muestra) {
-      estado('listo');
-      $('play').hidden = false;
-      $('play').addEventListener('click', reproducir, { once: true });
-    } else {
-      // Sin video no se pide ver un anuncio ni se busca un bloqueador.
-      estado('pronto');
-      $('pronto').hidden = false;
-    }
+    estado('listo');
+    $('portada').hidden = false;
+    ponerVersiculo();
+    $('play').addEventListener('click', () => reproducir(Boolean(datos.trailer) || muestra), { once: true });
   }
   empezar();
 })();

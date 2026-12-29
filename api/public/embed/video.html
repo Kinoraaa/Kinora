@@ -15,9 +15,14 @@
   <!-- Hueco del video: el tráiler se monta aquí. -->
   <div class="video" id="video"></div>
 
-  <button type="button" class="play" id="play" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg>
-  </button>
+  <!-- Portada: botón de reproducir y versículo, antes del anuncio. -->
+  <div class="portada" id="portada" hidden>
+    <button type="button" class="play" id="play" data-t="reproducir"></button>
+    <p class="versiculo" id="versiculo" lang="es">
+      <span class="versiculo__texto" id="versiculo-texto"></span>
+      <span class="versiculo__cita" id="versiculo-cita"></span>
+    </p>
+  </div>
   <p class="pronto" id="pronto" data-t="pronto" hidden></p>
 
   <!-- Hueco del anuncio de video, de 5 a 10 segundos. -->
@@ -43,6 +48,7 @@
 </noscript>
 
 <script src="/embed/guardia.js"></script>
+<script src="/embed/versiculos.js"></script>
 <script src="/embed/video.js"></script>
 </body>
 </html>

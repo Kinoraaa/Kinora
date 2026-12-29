@@ -11,6 +11,7 @@ ni `server.py`, y no reproduce películas ni episodios.
   - `docs/index.html`: documentación pública. Si cambian rutas, límites o errores, actualízala.
   - `embed/video.*`: el marco. `#video` es el hueco del tráiler y `cargarAnuncio()` el del anuncio (tope de 10 s).
     `_redirects` lo sirve en `/embed/pelicula/*` y `/embed/serie/*`.
+  - `embed/versiculos.js`: copia de `src/lib/verses.js` para la portada. Se rehace con `node api/dev/versiculos.mjs`.
   - `embed/guardia.js`: avisos de `sandbox` y de bloqueador. `embed/ads.html` es el señuelo.
 - `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791). `?muestra=1` enseña el recorrido con anuncio, solo en local.
 - Pruebas: `tests/apiVideo.test.mjs` (entran en `npm run check`).

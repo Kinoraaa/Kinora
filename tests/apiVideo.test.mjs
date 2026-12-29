@@ -101,6 +101,13 @@ test('el generador arma direcciones y código correctos', () => {
   assert.ok(idValido('tt0133093') && !idValido('"><script>'));
 });
 
+test('los versículos del iframe son los mismos de Kinora', async () => {
+  const { BIBLE_VERSES } = await import('../src/lib/verses.js');
+  const contexto = { self: {} };
+  vm.runInNewContext(readFileSync(new URL('../api/public/embed/versiculos.js', import.meta.url), 'utf8'), contexto);
+  assert.deepEqual(JSON.parse(JSON.stringify(contexto.self.KinoraVersiculos)), BIBLE_VERSES, 'Ejecuta: node api/dev/versiculos.mjs');
+});
+
 const guardia = (() => {
   const caja = {};
   vm.runInNewContext(readFileSync(new URL('../api/public/embed/guardia.js', import.meta.url), 'utf8'), caja);
