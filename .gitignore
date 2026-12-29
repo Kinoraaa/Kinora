@@ -54,3 +54,6 @@ data/telelatino_session.json
 data/epic_cookie.txt
 data/tv-health.json
 data/tv-health.tmp
+
+# Estado local de Wrangler
+.wrangler/
