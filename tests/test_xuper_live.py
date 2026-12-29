@@ -249,14 +249,92 @@ class SignedProxyTests(unittest.TestCase):
         signed = (("https://s1.vimeos.net/a.m3u8", "", _Session().headers, True),)
         self.assertEqual(_inherit_signing(signed, segment, segment=True), segment)
 
-    def test_each_channel_has_its_own_lock(self):
+    def request(self, session, name):
+        import io
+        from unittest.mock import Mock
+
         from streams import hls_local
 
-        one, two = _Session(), _Session()
-        self.assertIs(hls_local._source_lock(one.headers, "live.example"),
-                      hls_local._source_lock(one.headers, "live.example"))
-        self.assertIsNot(hls_local._source_lock(one.headers, "live.example"),
-                         hls_local._source_lock(two.headers, "live.example"))
+        handler = Mock(headers={}, wfile=io.BytesIO())
+        with patch.object(hls_local, "signed_query", return_value="p=x&m=segment"):
+            hls_local._request_hls(
+                handler, Mock(), f"http://live.example/live/{name}.m3u8", "", "live.example", "a" * 32, True,
+                source_headers=session.headers, allow_http=True,
+            )
+        return handler.send_response.call_args[0][0]
+
+    @staticmethod
+    def answer(status=200):
+        from unittest.mock import Mock
+
+        body = b"#EXTM3U\n#EXTINF:6,\nhttp://live.example/live/seg1.ts\n" if status == 200 else b""
+        reply = Mock(status_code=status, headers={"Content-Type": "application/vnd.apple.mpegurl"},
+                     url="http://live.example/live/a.m3u8")
+        reply.iter_content.return_value = iter([body])
+        return reply
+
+    def test_different_channels_take_turns(self):
+        import threading
+        import time
+
+        from streams import hls_local
+
+        inside, together = [], []
+
+        def fetch(*args, **kwargs):
+            inside.append(1)
+            together.append(len(inside))
+            time.sleep(0.03)
+            inside.pop()
+            return self.answer()
+
+        codes = []
+        with patch.object(hls_local, "fetch_media", side_effect=fetch):
+            viewers = [
+                threading.Thread(target=lambda n=n: codes.append(self.request(_Session(), f"c{n}")))
+                for n in range(5)
+            ]
+            for viewer in viewers:
+                viewer.start()
+            for viewer in viewers:
+                viewer.join()
+        self.assertEqual(codes, [200] * 5)
+        self.assertEqual(together, [1] * 5)
+
+    def test_signatures_reach_the_cdn_in_order(self):
+        import itertools
+        import threading
+        import time
+
+        from streams import hls_local
+
+        clock, sent = itertools.count(1), []
+
+        class Clocked:
+            def headers(self):
+                return {"Content-Auth": str(next(clock))}
+
+        def fetch(*args, headers=None, **kwargs):
+            sent.append(int(headers["Content-Auth"]))
+            time.sleep(0.02)
+            return self.answer()
+
+        with patch.object(hls_local, "fetch_media", side_effect=fetch):
+            viewers = [threading.Thread(target=self.request, args=(Clocked(), f"c{n}")) for n in range(6)]
+            for viewer in viewers:
+                viewer.start()
+            for viewer in viewers:
+                viewer.join()
+        # Lo firmado antes de hacer cola llegaría atrasado y el CDN lo rechaza.
+        self.assertEqual(sent, sorted(sent))
+        self.assertGreater(sent[0], 1)
+
+    def test_a_conflict_is_asked_again(self):
+        from streams import hls_local
+
+        replies = [self.answer(409), self.answer(409), self.answer()]
+        with patch.object(hls_local, "fetch_media", side_effect=replies), patch.object(hls_local.time, "sleep"):
+            self.assertEqual(self.request(_Session(), "a"), 200)
 
     def test_lock_is_released_before_writing_to_the_viewer(self):
         import io
@@ -265,7 +343,7 @@ class SignedProxyTests(unittest.TestCase):
         from streams import hls_local
 
         session = _Session()
-        lock = hls_local._source_lock(session.headers, "live.example")
+        lock = hls_local._source_lock("live.example")
         seen = {}
         body = b"#EXTM3U\n#EXTINF:6,\nhttp://live.example/live/seg1.ts\n"
         upstream = Mock(status_code=200, headers={"Content-Type": "application/vnd.apple.mpegurl"},

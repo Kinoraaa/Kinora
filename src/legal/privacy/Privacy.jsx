@@ -57,6 +57,7 @@ const SECTIONS = [
         items: [
           'Perfil: alias, imágenes o GIF que subas, ajustes y preferencias.',
           'Títulos que marcas como vistos (puedes ocultarlos de tu perfil público), estadísticas de uso y logros.',
+          'Canales de TV que guardas como favoritos. Solo los ves tú.',
           'Comentarios, votos, reportes de comentarios, mensajes de sugerencias o errores y notificaciones.',
           'Mensajes y participantes de los eventos públicos.',
           'Direcciones IP asociadas a tu cuenta y sanciones, usadas solo para moderar y prevenir el abuso.'

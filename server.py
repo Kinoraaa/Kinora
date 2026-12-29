@@ -71,6 +71,7 @@ _RATE_LIMITS = {
     "/api/download": 12,
     "/api/app-downloads": 120,
     "/api/tv/guide": 120,
+    "/api/tv/favorites": 60,
     "/api/search": 60,
     # Cada una puede gastar cupo de la IA.
     "/api/smart-search": 12,
@@ -2873,27 +2874,24 @@ def _tv_channels(language="es"):
     return [channel for cat in _tv_language_catalog(language) for channel in cat["channels"]]
 
 
+_TV_PUBLIC_FIELDS = ("id", "name", "logo", "slug", "language", "country", "categoryId", "tags", "color")
+_TV_SOURCE_FIELDS = ("url", "tvplus_slug", "futbol_slug", "zico_slug", "xuper_slug", "epic_slug",
+                     "tvenvivo_slug", "cablevision_slug", "nuvio_slug")
+
+
+def _public_tv_channel(channel):
+    return {**{key: channel[key] for key in _TV_PUBLIC_FIELDS},
+            "playable": any(channel.get(key) for key in _TV_SOURCE_FIELDS)}
+
+
 def _public_tv_catalog(language):
     from streams import tv_health
 
     # Los que fallan a varios usuarios no se listan; su enlace directo sigue vivo.
     hidden = tv_health.hidden()
-    public_fields = ("id", "name", "logo", "slug", "language", "country", "categoryId", "tags", "color")
     return {"categories": [
         {"id": cat["id"], "label": cat["label"], "channels": [
-            {**{key: channel[key] for key in public_fields},
-             "playable": bool(
-                 channel["url"]
-                 or channel.get("tvplus_slug")
-                 or channel.get("futbol_slug")
-                 or channel.get("zico_slug")
-                 or channel.get("xuper_slug")
-                 or channel.get("epic_slug")
-                 or channel.get("tvenvivo_slug")
-                 or channel.get("cablevision_slug")
-                 or channel.get("nuvio_slug")
-             )}
-            for channel in cat["channels"] if channel["id"] not in hidden
+            _public_tv_channel(channel) for channel in cat["channels"] if channel["id"] not in hidden
         ]}
         for cat in _tv_language_catalog(language)
     ]}
@@ -2913,6 +2911,32 @@ def _build_tv_catalog(language):
 
 # La misma lista para todas las visitas: se arma como mucho una vez por minuto.
 _TV_PAGE = SharedJson(_build_tv_catalog, keep=lambda data: data["categories"])
+_TV_LISTED = {}
+
+
+def _tv_listed(channel_id):
+    """Canal tal como sale en la página, o None. Lee la copia ya armada: rehacer la
+    lista puede esperar a fuentes lentas y dejaba el corazón varios segundos sin guardar."""
+    prefix = channel_id.partition("-")[0]
+    first = prefix if prefix in ("en", "intl") else "es"
+    for language in sorted(("es", "en", "intl"), key=lambda name: name != first):
+        etag, body = _TV_PAGE.get(language)
+        known = _TV_LISTED.get(language)
+        if not known or known[0] != etag:
+            known = etag, {channel["id"]: channel for category in json.loads(gzip.decompress(body))["categories"]
+                           for channel in category["channels"]}
+            _TV_LISTED[language] = known
+        if channel_id in known[1]:
+            return known[1][channel_id]
+    return None
+
+
+def _tv_favorites(user_id):
+    """Canales favoritos de la cuenta, de cualquier idioma, listos para la interfaz."""
+    from streams.tv_favorites import channel_ids
+
+    # Los que hoy no están (partido terminado, canal caído) siguen guardados por si vuelven.
+    return [channel for channel in map(_tv_listed, channel_ids(user_id)) if channel]
 
 
 def _tv_find(value):
@@ -4193,6 +4217,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/notifications/read",
             "/api/achievements/seen",
             "/api/achievements/tv",
+            "/api/tv/favorites",
             "/api/events",
             "/api/events/update",
             "/api/events/moderate",
@@ -4571,6 +4596,27 @@ class Handler(SimpleHTTPRequestHandler):
 
             return self.send_json(200, mark_notifications_read(user["id"], body.get("ids")))
 
+        if u.path == "/api/tv/favorites":
+            if self._scrape_reject():
+                return self.send_json(403, {"ok": False, "error": "forbidden"})
+            user = self._session_user()
+            if not user:
+                return self.send_json(401, {"ok": False, "error": "auth_required"})
+            if not _RL.allow(f"{self._client_ip()}:tv-favorites:{user['id']}", 60):
+                return self.send_rate_limited()
+            wanted, on = body.get("channel"), body.get("on")
+            if not isinstance(wanted, str) or not 0 < len(wanted) <= 200 or not isinstance(on, bool):
+                return self.send_json(400, {"ok": False, "error": "bad_channel"})
+            if on and not _tv_listed(wanted):
+                # Recién ocultado: ya no se lista, pero sigue siendo un canal real.
+                channel = _tv_find(wanted)
+                if not channel or channel["id"] != wanted:
+                    return self.send_json(404, {"ok": False, "error": "not_found"})
+            from streams.tv_favorites import set_favorite
+
+            set_favorite(user["id"], wanted, on)
+            return self.send_json(200, {"ok": True})
+
         if u.path == "/api/achievements/tv":
             user = self._session_user()
             if not user:
@@ -4906,6 +4952,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/feedback/search",
             "/api/tv/guide",
             "/api/tv/catalog",
+            "/api/tv/favorites",
             "/api/tv/play",
             "/api/app-downloads",
             "/api/admin/app-downloads",
@@ -5043,6 +5090,12 @@ class Handler(SimpleHTTPRequestHandler):
                 if language != "all" and language not in _TV_FILES:
                     return self.send_json(400, {"error": "invalid_language"})
                 return self.send_shared_json(*_TV_PAGE.get(language))
+
+            if u.path == "/api/tv/favorites":
+                user = self._session_user()
+                if not user:
+                    return self.send_json(401, {"ok": False, "error": "auth_required"})
+                return self.send_json(200, {"ok": True, "channels": _tv_favorites(user["id"])})
 
             if u.path == "/api/tv/play":
                 from streams import tv_health

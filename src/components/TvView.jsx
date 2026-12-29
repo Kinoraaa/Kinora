@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, Plus, Search } from 'lucide-react';
+import { ExternalLink, Heart, Plus, Search } from 'lucide-react';
 import AdPanel, { ResponsiveBanner } from './AdPanel';
 import BranchedMenu from './BranchedMenu';
 import { mediaCommand } from '../lib/tvKeys';
@@ -12,6 +12,7 @@ import TvChannelGuide from './TvChannelGuide';
 import {
   channelCatalog,
   channelPath,
+  channelSlug,
   findChannelBySlug,
   initials,
   knownTvCatalogs,
@@ -21,11 +22,13 @@ import {
   reportChannel,
   tvPlusWatchUrl
 } from '../lib/tv';
+import { favoriteAfterLogin, setFavorite, useTvFavorites } from '../lib/tvFavorites';
 import { slugify } from '../lib/routes';
 import { isPlaybackVerificationError } from '../lib/media';
 import { useRouteSeo } from '../lib/seo';
-import { useAuth } from '../lib/auth';
+import { requestLogin, useAuth } from '../lib/auth';
 import { useLiveTvPulse } from '../lib/achievements';
+import { isTvAppOnTv, isTvDevice } from '../lib/tvDevice';
 import { useTvMode } from '../lib/tvMode';
 import { useI18n } from '../i18n';
 import { randomVerse } from '../lib/verses';
@@ -144,6 +147,8 @@ function ChannelsSkeleton({ rows = false }) {
 }
 
 const CHANNEL_PAGE_SIZE = 24;
+// Pestaña propia de cada cuenta, delante de las categorías del catálogo.
+const FAVORITES = 'favoritos';
 // Guía del modo TV: rejilla grande que se amplía por bloques.
 const GUIDE_PAGE_SIZE = 30;
 // Solo los celulares conservan el menú lateral original; PC y TV usan la guía.
@@ -189,7 +194,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
   const [limits, setLimits] = useState({});
   const { active: tvMode } = useTvMode();
   const phone = usePhone();
-  const guide = tvMode || !phone;
+  // En un celular con el modo TV encendido se conserva su menú: la guía es para pantallas grandes.
+  const guide = !phone || (tvMode && (isTvDevice() || isTvAppOnTv()));
   // El video mide 46vh (máx. 520 px): solo en pantallas altas cabe el 300×250 bajo el versículo.
   const tallScreen = useMediaQuery('(min-height: 1000px)');
   // Tras pulsar «Reproducir» una vez, los demás canales arrancan solos y en vez
@@ -236,6 +242,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
     return () => request.abort();
   }, [language, catalogTries]);
 
+  const userId = useAuth()?.user?.id;
+  const favorites = useTvFavorites(userId);
   const categories = catalogs[language] ?? EMPTY_LIST;
   const channels = useMemo(() => categories.flatMap(category => category.channels), [categories]);
   const countries = useMemo(() => {
@@ -246,7 +254,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
   }, [channels, locale]);
   const countryFilter = countries.some(option => option.value === country) ? country : '';
   const channelCount = countryFilter ? channels.filter(channel => channel.country === countryFilter).length : channels.length;
-  const requested = findChannelBySlug(slug, channels);
+  // Un favorito de otro idioma abre sin esperar la lista de ese idioma.
+  const requested = findChannelBySlug(slug, channels) ?? findChannelBySlug(slug, favorites.channels);
   const linkedCatalog = slug.startsWith('en-') || slug.startsWith('intl-');
   // Sin canal elegido se queda el primero que salió, aunque la lista se renueve debajo.
   const firstChannel = useRef({});
@@ -299,10 +308,15 @@ export default function TvView({ slug = '', onSelectChannel }) {
     const timer = setTimeout(loadStreams, 8000);
     return () => clearTimeout(timer);
   }, [limitedAt, loadStreams]);
-  const userId = useAuth()?.user?.id;
   useLiveTvPulse(Boolean(userId));
   const term = slugify(query);
-  const menuItems = useMemo(() => categories.flatMap(entry => {
+  const favoriteMatches = useMemo(() => favorites.channels.filter(channel =>
+    (!countryFilter || channel.country === countryFilter) && (!term || slugify(channel.name).includes(term))),
+  [favorites.channels, countryFilter, term]);
+  const menuItems = useMemo(() => [
+    { id: FAVORITES, label: t('tv.favorites'), channels: favorites.channels },
+    ...categories
+  ].flatMap(entry => {
     const matches = entry.channels.filter(channel =>
       (!countryFilter || channel.country === countryFilter) && (!term || slugify(channel.name).includes(term)));
     if (!matches.length) return [];
@@ -328,8 +342,9 @@ export default function TvView({ slug = '', onSelectChannel }) {
       label: entry.label,
       children
     }];
-  }), [categories, countryFilter, term, limits, active?.id, t]);
+  }), [categories, favorites.channels, countryFilter, term, limits, active?.id, t]);
   const openIndex = Math.max(0, menuItems.findIndex(entry => entry.value === category?.id));
+  const favoritesInMenu = menuItems[0]?.value === FAVORITES;
 
   // Guía (PC y modo TV): categorías como pestañas con su número de canales y una
   // rejilla navegable con flechas (el árbol lateral era incómodo con control).
@@ -342,19 +357,31 @@ export default function TvView({ slug = '', onSelectChannel }) {
         (!countryFilter || channel.country === countryFilter) && (!term || slugify(channel.name).includes(term)))
     })).filter(entry => entry.channels.length);
   }, [guide, categories, countryFilter, term]);
-  const guideSelected = guideGroups.some(entry => entry.id === guideCategory) ? guideCategory : '';
+  const onFavorites = Boolean(userId) && guideCategory === FAVORITES;
+  const guideSelected = onFavorites || guideGroups.some(entry => entry.id === guideCategory) ? guideCategory : '';
   const guideMatches = useMemo(() => {
+    if (onFavorites) return favoriteMatches;
     const seen = new Set();
     return guideGroups
       .filter(entry => !guideSelected || entry.id === guideSelected)
       .flatMap(entry => entry.channels)
       .filter(channel => !seen.has(channel.id) && seen.add(channel.id));
-  }, [guideGroups, guideSelected]);
+  }, [guideGroups, guideSelected, onFavorites, favoriteMatches]);
   const guideTotal = guideGroups.reduce((sum, entry) => sum + entry.channels.length, 0);
   const guideVisible = guideMatches.slice(0, guideLimit);
   const pickGuideCategory = id => {
     setGuideCategory(id);
     setGuideLimit(GUIDE_PAGE_SIZE);
+  };
+
+  const pickChannel = channel => {
+    // Un favorito puede ser de otro idioma: la lista de canales pasa al suyo.
+    if (language !== 'all' && !channels.some(entry => entry.id === channel.id)) {
+      setPreferredLanguage(channelCatalog(channelSlug(channel)) ?? channel.language ?? 'es');
+      setCountry('');
+      setLimits({});
+    }
+    onSelectChannel?.(channel);
   };
 
   // Botones de canal del control (y del celular): recorren lo que se ve en la guía.
@@ -363,7 +390,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
     const list = guideMatches.length ? guideMatches : category?.channels ?? [];
     if (!list.length) return;
     const index = list.findIndex(channel => channel.id === active?.id);
-    onSelectChannel?.(list[index < 0 ? 0 : (index + step + list.length) % list.length]);
+    pickChannel(list[index < 0 ? 0 : (index + step + list.length) % list.length]);
   };
   useEffect(() => {
     if (!tvMode) return undefined;
@@ -508,7 +535,24 @@ export default function TvView({ slug = '', onSelectChannel }) {
           </a>
         ) : null}
         <div className="tv__room-action" ref={setRoomAction} />
-        {shareUrl ? <ShareMenu variant="button" url={shareUrl} title={active?.name || 'Kinora'} /> : null}
+        <div className="tv__pair">
+          {shareUrl ? <ShareMenu variant="button" url={shareUrl} title={active?.name || 'Kinora'} /> : null}
+          {active ? (
+            <button
+              type="button"
+              className="btn btn--ghost tv__favorite"
+              aria-pressed={favorites.has(active.id)}
+              title={t(favorites.has(active.id) ? 'tv.favoriteRemove' : 'tv.favoriteAdd')}
+              onClick={() => (userId
+                ? setFavorite(active, !favorites.has(active.id))
+                : requestLogin('', () => favoriteAfterLogin(active)))}
+            >
+              <Heart size={15} fill={favorites.has(active.id) ? 'currentColor' : 'none'} aria-hidden="true" />
+              <span>{t(favorites.has(active.id) ? 'tv.favorited' : 'tv.favorites')}</span>
+            </button>
+          ) : null}
+        </div>
+        {favorites.failed ? <p className="tv__favorite-error" role="alert">{t('tv.favoriteError')}</p> : null}
       </div>
     </div>
   );
@@ -586,11 +630,22 @@ export default function TvView({ slug = '', onSelectChannel }) {
               </div>
             </header>
             {catalogStatus}
-            {loadingCatalog ? <ChannelsSkeleton /> : null}
-            {guideGroups.length ? (
+            {loadingCatalog && !onFavorites ? <ChannelsSkeleton /> : null}
+            {guideGroups.length || onFavorites || (!loadingCatalog && favoriteMatches.length) ? (
               <div className="tv__chips" role="group" aria-label={t('tv.categories')}>
                 <button type="button" aria-pressed={!guideSelected} onClick={() => pickGuideCategory('')}>
                   {t('common.all')} <small>{guideTotal}</small>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={onFavorites}
+                  data-tv-focus-key={`tv-cat-${FAVORITES}`}
+                  onClick={() => (userId
+                    ? pickGuideCategory(FAVORITES)
+                    : requestLogin('', () => pickGuideCategory(FAVORITES)))}
+                >
+                  <Heart size={14} fill={onFavorites ? 'currentColor' : 'none'} aria-hidden="true" />
+                  {t('tv.favorites')} {userId ? <small>{favoriteMatches.length}</small> : null}
                 </button>
                 {guideGroups.map(entry => (
                   <button
@@ -607,6 +662,11 @@ export default function TvView({ slug = '', onSelectChannel }) {
             ) : !loadingCatalog && !catalogError ? (
               <p className="tv__catalog-status" role="status">{t('tv.noChannelsFound')}</p>
             ) : null}
+            {onFavorites && !favoriteMatches.length ? (
+              <p className="tv__catalog-status" role="status">
+                {t(favorites.channels.length ? 'tv.noChannelsFound' : 'tv.favoritesEmpty')}
+              </p>
+            ) : null}
             <ul className="tv__grid">
               {guideVisible.map(channel => (
                 <li key={channel.id}>
@@ -615,7 +675,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
                     className="tv__card"
                     aria-current={channel.id === active?.id ? 'true' : undefined}
                     data-tv-focus-key={`tv-ch-${channel.id}`}
-                    onClick={() => onSelectChannel?.(channel)}
+                    onClick={() => pickChannel(channel)}
                   >
                     <ChannelMark channel={channel} size={40} />
                     <span className="tv__card-name">{channel.name}</span>
@@ -660,13 +720,14 @@ export default function TvView({ slug = '', onSelectChannel }) {
             {loadingCatalog ? <ChannelsSkeleton rows /> : null}
             {!menuItems.length && !loadingCatalog && !catalogError ? <p className="tv__catalog-status" role="status">{t('tv.noChannelsFound')}</p> : null}
             {menuItems.length ? <BranchedMenu
-              key={`${language}-${countryFilter}-${category?.id ?? ''}-${term}`}
+              key={`${language}-${countryFilter}-${category?.id ?? ''}-${term}-${favoritesInMenu}`}
               items={menuItems}
-              defaultOpen={openIndex}
+              defaultOpen={favoritesInMenu ? [0, openIndex] : openIndex}
               active={active?.id ?? ''}
               onSelect={value => {
-                const channel = channels.find(entry => entry.id === value);
-                if (channel) onSelectChannel?.(channel);
+                const channel = channels.find(entry => entry.id === value)
+                  ?? favorites.channels.find(entry => entry.id === value);
+                if (channel) pickChannel(channel);
               }}
               color="#e6eeff"
               accentColor="#7cc4ff"

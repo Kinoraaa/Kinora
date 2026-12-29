@@ -16,7 +16,6 @@ import time
 import re
 import socket
 import threading
-import weakref
 from contextlib import closing
 from typing import Any, Dict, Tuple
 from urllib.parse import quote, urljoin, urlparse
@@ -850,35 +849,23 @@ def handle_hls(handler: Any, query: Dict[str, str], *, cast: bool = False) -> No
         )
 
 
-_SOURCE_LOCKS: "weakref.WeakKeyDictionary[Any, threading.Lock]" = weakref.WeakKeyDictionary()
 _HOST_LOCKS: Dict[str, threading.Lock] = {}
-_SOURCE_LOCKS_GUARD = threading.Lock()
-# Si otra petición del mismo canal tarda más, se sigue sin lock (mejor un 409
-# reintentado que un visor colgado detrás de una conexión lenta).
-_SOURCE_LOCK_WAIT = 15.0
+_HOST_LOCKS_GUARD = threading.Lock()
+# Si el turno tarda más, se sigue sin él (mejor un 409 reintentado que un visor
+# colgado detrás de una conexión lenta).
+_SOURCE_LOCK_WAIT = 8.0
+# Las listas firmadas pesan unos KB y llegan en ~0,1 s: quien tiene el turno no lo retiene.
+_SOURCE_TIMEOUT = (4, 6)
 
 
-def _source_lock(source_headers: Any, host: str) -> threading.Lock:
-    """Un lock por sesión firmada (un canal de XuperTV = un token del CDN).
+def _source_lock(host: str) -> threading.Lock:
+    """El turno para pedir listas firmadas (XuperTV) a un CDN.
 
-    El CDN contesta 409 si dos playlists del mismo token llegan a la vez; los
-    canales distintos tienen token propio y no deben esperarse entre sí. La
-    sesión es el dueño del getter de cabeceras; sin dueño se cae al host.
+    Contesta 409 si le llegan dos a la vez desde este servidor, aunque sean de canales
+    y permisos distintos (medido en dic-2026: a la vez fallan, por turnos ninguna).
     """
-    owner = getattr(source_headers, "__self__", None)
-    with _SOURCE_LOCKS_GUARD:
-        if owner is not None:
-            try:
-                lock = _SOURCE_LOCKS.get(owner)
-                if lock is None:
-                    lock = _SOURCE_LOCKS[owner] = threading.Lock()
-                return lock
-            except TypeError:  # dueño sin weakref
-                pass
-        lock = _HOST_LOCKS.get(host)
-        if lock is None:
-            lock = _HOST_LOCKS[host] = threading.Lock()
-        return lock
+    with _HOST_LOCKS_GUARD:
+        return _HOST_LOCKS.setdefault(host, threading.Lock())
 
 
 class _BufferedUpstream:
@@ -912,13 +899,13 @@ def _request_hls(
     handler, sess, url, ref, host, grant, catalog, *, root_request=False,
     source_headers=None, allow_http=False,
 ):
-    """Fuentes firmadas (XuperTV): la petición al CDN va serializada por canal
+    """Fuentes firmadas (XuperTV): la petición al CDN va por turnos
     y la respuesta se lee entera dentro del lock, que se suelta antes de
     escribir al cliente. Así un visor lento no frena a los demás.
 
     Las cabeceras fijas (credencial o cookie) no necesitan turno: con él se
     encolaban los fragmentos y los de más de 2 MB llegaban cortados."""
-    lock = _source_lock(source_headers, host) if callable(source_headers) else None
+    lock = _source_lock(host) if callable(source_headers) else None
     return _request_hls_unlocked(
         handler, sess, url, ref, host, grant, catalog, root_request=root_request,
         source_headers=source_headers, allow_http=allow_http, lock=lock,
@@ -945,7 +932,7 @@ def _request_hls_unlocked(
 
     # Fuentes que firman por petición (XuperTV): el getter se llama en cada
     # petición para que `start_moment`/`sign2` viajen frescos.
-    if source_headers:
+    def sign():
         try:
             extra = source_headers() if callable(source_headers) else source_headers
         except Exception as exc:  # noqa: BLE001
@@ -955,6 +942,9 @@ def _request_hls_unlocked(
             if isinstance(value, str) and value:
                 headers[key] = value
 
+    if source_headers:
+        sign()
+
     # Range crítico para seek (206)
     range_hdr = (handler.headers.get("Range") or "").strip()
     if range_hdr and re.fullmatch(r"bytes=\d*-\d*", range_hdr):
@@ -962,7 +952,7 @@ def _request_hls_unlocked(
 
     playlist_url = _is_playlist_url(url)
     progressive_range = root_request and not catalog and not playlist_url and "Range" in headers
-    range_timeout = (6, 10) if progressive_range else _TIMEOUT
+    range_timeout = (6, 10) if progressive_range else _TIMEOUT if lock is None else _SOURCE_TIMEOUT
     media_headers = aether_media_headers(url, headers)
     session_headers = media_headers if media_headers is not None else headers
 
@@ -989,6 +979,10 @@ def _request_hls_unlocked(
     reopen_range = None
     held = lock is not None and lock.acquire(timeout=_SOURCE_LOCK_WAIT)
     try:
+        if held:
+            # La firma lleva la hora y el CDN rechaza las que llegan desordenadas: la de
+            # antes de hacer cola ya no vale.
+            sign()
         upstream = None
         if media_headers is not None:
             upstream = fetch_session()
@@ -1006,20 +1000,19 @@ def _request_hls_unlocked(
 
                 upstream = fetch_media(creq.get, url, headers=headers, catalog=catalog, validated=True,
                                        stream=True, impersonate="chrome131",
+                                       timeout=_TIMEOUT if lock is None else _SOURCE_TIMEOUT,
                                        **({"proxies": out_proxies} if out_proxies else {}))
             except Exception:
                 upstream = fetch_session()
                 reopen_range = fetch_session
-        if source_headers and upstream is not None and upstream.status_code == 409:
-            # XuperTV rechaza playlists concurrentes con 409. Ya estamos
-            # serializados; un reintento con firma nueva cubre el resto.
+        for pause in (0.3, 0.7) if source_headers else ():
+            # XuperTV: otra petición coincidió con esta (otro proceso, o alguien que
+            # siguió sin turno). Se repite con firma nueva.
+            if upstream is None or upstream.status_code != 409:
+                break
             upstream.close()
-            time.sleep(0.3)
-            if callable(source_headers):
-                try:
-                    headers.update(source_headers())
-                except Exception:  # noqa: BLE001
-                    pass
+            time.sleep(pause)
+            sign()
             upstream = fetch_session()
         if upstream is not None and upstream.status_code in (401, 403):
             # Algunos CDN comparan la huella TLS: `requests` recibe 403 y

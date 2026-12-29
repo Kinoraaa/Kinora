@@ -12,6 +12,11 @@
   animation: none;
 }
 
+/* El video va pegado a la cabecera: su degradado inferior lo teñía de azul. */
+.app[data-view='tv'] .topbar::after {
+  display: none;
+}
+
 .tv__wash {
   position: fixed;
   inset: 0;
@@ -359,6 +364,27 @@
   gap: 10px;
 }
 
+/* Compartir y Favoritos bajan de línea juntos, nunca por separado. */
+.tv__pair {
+  display: flex;
+  gap: inherit;
+}
+
+.tv__pair:empty {
+  display: none;
+}
+
+.tv__favorite svg {
+  color: #ff8fa6;
+}
+
+.tv__favorite-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: #ffc8ca;
+  font-size: 12px;
+}
+
 .tv__room-action:empty,
 .tv__chat:empty {
   display: none;
@@ -568,6 +594,12 @@
     flex-direction: column;
     align-items: stretch;
     gap: 0;
+    padding-top: 0;
+  }
+
+  /* Pegado a la cabecera desde el principio, igual que cuando queda fijo. */
+  .app[data-view='tv'] .tv {
+    padding-top: 0;
   }
 
   .tv__main,
@@ -600,8 +632,9 @@
     display: none;
   }
 
-  .tv__screen {
-    border-radius: 16px;
+  .tv__screen,
+  .tv__screen > .stream-player:not(:fullscreen) {
+    border-radius: 0 0 16px 16px;
   }
 
   .tv__info {
@@ -617,6 +650,23 @@
 
   .tv__actions {
     width: 100%;
+  }
+
+  /* Tres botones no caben en una fila: la sala va arriba y Compartir y Favoritos, juntos. */
+  .tv__actions .tv__room-action,
+  .tv__pair {
+    flex: 1 1 100%;
+  }
+
+  .tv__actions .tv__room-action .btn,
+  .tv__actions .share .btn {
+    width: 100%;
+  }
+
+  .tv__pair > .share,
+  .tv__pair > .btn {
+    flex: 1 1 0;
+    white-space: nowrap;
   }
 }
 
@@ -1007,11 +1057,13 @@
    las flechas. La página rueda entera (sin scroll interno). */
 .app[data-view='tv'] .tv.tv--remote {
   height: auto;
-  padding: 10px 0 64px;
+  /* Sin aire arriba: el video nace donde se queda fijo y no se mueve al rodar. */
+  padding: 0 0 64px;
   overflow: visible;
 }
 
 .tv__inner.tv__inner--remote {
+  padding-top: 0;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -1104,6 +1156,60 @@
 .tv__guide-filters .tv__country {
   min-width: 200px;
   margin: 0;
+}
+
+/* Sin sitio para una sola fila: título e idiomas arriba, buscador y país debajo. */
+@media (max-width: 1240px) {
+  .tv__guide-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 14px 12px;
+  }
+
+  .tv__guide-filters {
+    display: contents;
+  }
+
+  .tv__guide-filters .tv__languages {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .tv__guide-filters .tv__channel-search {
+    grid-row: 2;
+    grid-column: 1;
+    max-width: none;
+  }
+
+  .tv__guide-filters .tv__country {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+
+/* Ficha estrecha junto al video: la sala arriba y Compartir y Favoritos, juntos. */
+@media (min-width: 821px) and (max-width: 1100px) {
+  .tv__stage:not(.tv__stage--room) .tv__actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .tv__stage:not(.tv__stage--room) .tv__room-action,
+  .tv__stage:not(.tv__stage--room) .tv__pair {
+    flex: 1 1 100%;
+  }
+
+  .tv__stage:not(.tv__stage--room) .tv__pair > .share,
+  .tv__stage:not(.tv__stage--room) .tv__pair > .btn {
+    flex: 1 1 0;
+  }
+
+  .tv__stage:not(.tv__stage--room) .tv__actions .btn {
+    width: 100%;
+    padding-inline: 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
 }
 
 .tv__chips {
@@ -1221,7 +1327,7 @@
    canales. Su ancho sale del alto disponible (16:9) para dejarle a la guía
    al menos media pantalla. */
 .tv--remote {
-  --tv-top: 64px;
+  --tv-top: var(--kinora-topbar-height, 62px);
   --tv-stage-h: clamp(200px, 46vh, 520px);
 }
 
@@ -1232,7 +1338,7 @@
   grid-template-columns: minmax(0, min(calc(var(--tv-stage-h) * 16 / 9), 66%)) minmax(260px, 1fr);
   margin-inline: -12px;
   padding: 12px;
-  border-radius: 28px;
+  border-radius: 0 0 28px 28px;
   /* Opaco: los canales pasan por debajo. */
   background: linear-gradient(180deg, #0a1430 0%, #050a19 100%);
   box-shadow:
@@ -1306,6 +1412,11 @@
   min-height: 32px;
   padding-inline: 10px;
   font-size: 12px;
+}
+
+/* Junto al chat el nombre del canal necesita el sitio: queda solo el corazón. */
+.tv__stage--room .tv__favorite span {
+  display: none;
 }
 
 /* Las flechas dejan la tarjeta enfocada por debajo del escenario fijo. */

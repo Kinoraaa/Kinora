@@ -111,6 +111,12 @@ CREATE TABLE IF NOT EXISTS watched (
     PRIMARY KEY (user_id, media, tid)
 );
 CREATE INDEX IF NOT EXISTS idx_watched_user ON watched(user_id, watched_at);
+CREATE TABLE IF NOT EXISTS tv_favorites (
+    user_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, channel_id)
+);
 CREATE TABLE IF NOT EXISTS watched_achievements (
     user_id TEXT NOT NULL,
     achievement TEXT NOT NULL,
