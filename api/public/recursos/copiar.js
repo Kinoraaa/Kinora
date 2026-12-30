@@ -1,6 +1,7 @@
 document.addEventListener('click', async evento => {
   const boton = evento.target.closest('[data-copiar]');
   if (!boton) return;
+  const original = boton.dataset.texto ??= boton.textContent;
   const origen = boton.dataset.copiar ? document.getElementById(boton.dataset.copiar) : boton.parentElement.querySelector('code');
   try {
     await navigator.clipboard.writeText(origen.textContent);
@@ -12,5 +13,5 @@ document.addEventListener('click', async evento => {
   }
   boton.setAttribute('aria-live', 'polite');
   clearTimeout(boton._reloj);
-  boton._reloj = setTimeout(() => { boton.textContent = 'Copiar'; }, 2000);
+  boton._reloj = setTimeout(() => { boton.textContent = original; }, 2000);
 });

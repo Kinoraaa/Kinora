@@ -122,3 +122,18 @@ test('sandbox: se detecta dentro de un iframe y no en uno normal', () => {
   assert.equal(guardia.enSandbox(ventana('https://x', prohibido)), true);
   assert.equal(guardia.enSandbox({ origin: 'null', self: 1, top: 1, document: prohibido }), false);
 });
+
+test('las donaciones son las mismas de Kinora, con sus QR', async () => {
+  const { DONATION_COINS } = await import('../src/lib/donations.js');
+  const { MONEDAS } = await import('../api/public/recursos/donaciones.js');
+  assert.deepEqual(MONEDAS, DONATION_COINS.map(({ id, symbol, network, address }) => ({ id, symbol, network, address })), 'Ejecuta: node api/dev/donaciones.mjs');
+  for (const { id, qr } of DONATION_COINS) {
+    const leer = ruta => readFileSync(new URL(`../${ruta}`, import.meta.url));
+    assert.ok(leer(`public${qr}`).equals(leer(`api/public/recursos/donaciones/${id}.png`)), `QR distinto: ${id}`);
+  }
+});
+
+test('el pie es el mismo en la página y en la documentación', () => {
+  const pie = ruta => readFileSync(new URL(`../api/public/${ruta}`, import.meta.url), 'utf8').match(/<footer[\s\S]*<\/footer>/)[0];
+  assert.equal(pie('index.html'), pie('docs/index.html'));
+});

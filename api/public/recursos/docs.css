@@ -1,4 +1,4 @@
-.guia { display: grid; gap: 28px 56px; padding-block: clamp(32px, 5vw, 60px); }
+.guia { display: grid; gap: 28px 56px; padding-block: clamp(32px, 5vw, 60px) clamp(96px, 12vw, 160px); }
 .guia h1 { font-size: clamp(34px, 5vw, 56px); }
 .entrada { max-width: 62ch; margin: 16px 0 0; color: #cddcf8; font-size: 17px; }
 .indice { min-width: 0; }
@@ -18,8 +18,13 @@ th, td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--linea); color
 th { color: #fff; font-size: 13px; font-weight: 700; }
 td:first-child { min-width: 150px; }
 details { border-bottom: 1px solid var(--linea); }
-summary { padding: 15px 0; color: #fff; font-weight: 700; cursor: pointer; }
-details p { max-width: 66ch; }
+summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; padding: 0 10px; border-radius: 12px; color: #fff; font-weight: 700; list-style: none; cursor: pointer; transition: background-color 130ms ease; }
+summary::-webkit-details-marker { display: none; }
+summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: -4px 4px 0 0; border: solid #8fb4e6; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+summary:hover { background: rgba(120, 175, 255, 0.14); }
+details[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+details p { max-width: 66ch; padding: 2px 10px 0; }
+@media (prefers-reduced-motion: reduce) { summary, summary::after { transition: none; } }
 @media (min-width: 960px) {
   .guia { grid-template-columns: 200px minmax(0, 1fr); }
   .guia > header { grid-column: 1 / -1; }

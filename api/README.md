@@ -8,6 +8,9 @@ ni `server.py`, y no reproduce películas ni episodios.
 - `src/titulo.js`: funciones puras que validan la petición y dan forma a los datos de TMDB.
 - `public/`: archivos fijos (gratis, no gastan peticiones del Worker).
   - `index.html` + `recursos/generador.js` y `codigo.js`: página y generador del iframe.
+  - `recursos/pagina.js`, `pie.css` y `desplegable.js`: barra de scroll, pie y desplegable copiados del diseño de Kinora.
+    El pie está escrito en `index.html` y en `docs/index.html`: cambia los dos.
+  - `recursos/donaciones.js` y sus QR: copia de `src/lib/donations.js`. Se rehace con `node api/dev/donaciones.mjs`.
   - `docs/index.html`: documentación pública. Si cambian rutas, límites o errores, actualízala.
   - `embed/video.*`: el marco. `#video` es el hueco del tráiler.
     `_redirects` lo sirve en `/embed/pelicula/*` y `/embed/serie/*`.
@@ -18,7 +21,7 @@ ni `server.py`, y no reproduce películas ni episodios.
 
 ## Reglas
 - Es para tráilers oficiales y video con permiso. No conectarlo a `streams/`.
-- `trailer` sale siempre `null` hasta que se active. Sin anuncios, por decisión del dueño.
+- `trailer` sale siempre `null` hasta que se active.
 - Los datos no se ofrecen como API abierta: `/api/*` rechaza peticiones de otros orígenes.
 
 ## Probar en local

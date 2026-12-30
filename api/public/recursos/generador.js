@@ -1,4 +1,5 @@
 import { codigoIframe, idValido, rutaVideo } from './codigo.js';
+import { desplegable } from './desplegable.js';
 
 const BASE = 'https://api.kinora.com.co';
 const $ = id => document.getElementById(id);
@@ -101,6 +102,7 @@ buscar.addEventListener('input', () => {
 });
 document.addEventListener('keydown', evento => { if (evento.key === 'Escape') mostrar(false); });
 document.addEventListener('pointerdown', evento => { if (!evento.target.closest('.campo')?.contains(lista)) mostrar(false); });
+desplegable($('idioma'));
 form.addEventListener('submit', evento => evento.preventDefault());
 form.addEventListener('input', evento => { if (evento.target !== buscar) actualizar(); });
 actualizar();

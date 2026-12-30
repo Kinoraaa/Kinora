@@ -9,7 +9,7 @@
   --mono: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
   color-scheme: dark;
 }
-html { scroll-behavior: smooth; scroll-padding-top: 84px; background: #050f33; -webkit-text-size-adjust: 100%; }
+html { scrollbar-width: none; scroll-behavior: smooth; scroll-padding-top: 84px; background: #050f33; -webkit-text-size-adjust: 100%; }
 body {
   min-height: 100vh;
   margin: 0;
@@ -41,6 +41,18 @@ button, input, select { font: inherit; }
 .barra nav a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; color: #d5e4ff; font-size: 14px; font-weight: 600; text-decoration: none; }
 .barra nav a:hover { background: rgba(138, 184, 255, 0.12); }
 .barra nav a[aria-current] { color: #fff; background: rgba(138, 184, 255, 0.16); }
+.btn.ir { min-height: 42px; padding: 0 16px; border-radius: 12px; font-size: 13.5px; box-shadow: 0 10px 28px -12px rgba(90, 160, 255, 0.9); }
+
+/* Barras de scroll de Kinora: la de la página la pinta pagina.js; las internas, finas y azuladas. */
+html::-webkit-scrollbar { display: none; }
+pre, .tabla, .resultados, .selector__menu { scrollbar-width: thin; scrollbar-color: rgba(160, 205, 255, 0.42) transparent; }
+.ovsb { position: fixed; top: 0; right: 3px; bottom: 0; z-index: 90; width: 5px; opacity: 0; transition: opacity 320ms ease; pointer-events: none; }
+.ovsb.is-visible { opacity: 1; }
+.ovsb__thumb { position: absolute; top: 0; left: 0; width: 5px; border-radius: 999px; /* Gris casi transparente: solo se insinua sobre el fondo oscuro. */ background: rgba(244, 244, 245, 0.16); transition: background-color 200ms ease, width 160ms ease; pointer-events: auto; cursor: default; touch-action: none; }
+.ovsb__thumb:hover, .ovsb__thumb.is-dragging { width: 7px; background: rgba(244, 244, 245, 0.3); }
+@media (prefers-reduced-motion: reduce) {
+.ovsb, .ovsb__thumb { transition: none; }
+}
 
 h1, h2, h3 { color: #fff; text-wrap: balance; }
 h1 { margin: 0; font-size: clamp(38px, 6.4vw, 72px); font-weight: 800; letter-spacing: -0.045em; line-height: 0.98; }
@@ -66,15 +78,16 @@ pre code { font-size: inherit; }
 .codigo pre { padding-right: 104px; }
 .codigo .copiar { position: absolute; top: 8px; right: 8px; min-height: 40px; padding: 0 14px; border-radius: 10px; font-size: 13px; }
 
-.pie { margin-top: clamp(56px, 8vw, 104px); padding: 28px 0 36px; border-top: 1px solid var(--linea); color: var(--apagado); font-size: 13px; }
-.pie .shell { display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; }
-.pie p { max-width: 70ch; margin: 0; }
-.pie nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .corto { display: none; }
 @media (max-width: 480px) {
   .corto { display: inline; }
-  .barra .shell { gap: 8px; }
+  .barra .shell { gap: 6px; }
   .barra nav a { padding: 0 9px; }
+  /* El logo ya lleva al generador. */
+  .barra nav a[href="/"] { display: none; }
+  .btn.ir { padding: 0 12px; }
   .largo { display: none; }
 }
+@media (max-width: 350px) { .logo { gap: 6px; font-size: 17px; } .logo img { width: 24px; height: 24px; } .barra nav a { padding: 0 6px; } .btn.ir { padding: 0 9px; font-size: 13px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+main { padding-bottom: clamp(72px, 10vw, 140px); }
