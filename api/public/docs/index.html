@@ -8,9 +8,10 @@
 <meta name="theme-color" content="#050f33">
 <link rel="canonical" href="https://api.kinora.com.co/docs/">
 <link rel="icon" href="/recursos/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/recursos/base.css?v=3">
-<link rel="stylesheet" href="/recursos/pie.css?v=3">
-<link rel="stylesheet" href="/recursos/docs.css?v=3">
+<script src="/recursos/previo.js?v=4"></script>
+<link rel="stylesheet" href="/recursos/base.css?v=4">
+<link rel="stylesheet" href="/recursos/pie.css?v=4">
+<link rel="stylesheet" href="/recursos/docs.css?v=4">
 </head>
 <body>
 <a class="saltar" href="#inicio">Ir al contenido</a>
@@ -18,7 +19,11 @@
   <div class="shell">
     <a class="logo" href="/"><img src="/recursos/logo.svg" alt="" width="28" height="28">Kinora<span>API</span></a>
     <nav aria-label="Principal"><a href="/">Generador</a><a href="/docs/" aria-current="page" aria-label="Documentación"><span class="largo">Documentación</span><span class="corto">Docs</span></a></nav>
-    <a class="btn ir" href="https://kinora.com.co/">Ir a Kinora</a>
+    <div class="lengua">
+      <label class="oculto" for="lengua">Idioma de la página</label>
+      <select id="lengua"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option><option value="fr" lang="fr">Français</option><option value="pt" lang="pt-BR">Português</option><option value="de" lang="de">Deutsch</option></select>
+    </div>
+    <a class="btn ir" href="https://kinora.com.co/" aria-label="Ir a Kinora"><span class="largo">Ir a Kinora</span><span class="corto">Kinora</span></a>
   </div>
 </header>
 
@@ -38,9 +43,9 @@
   <div class="texto">
     <section id="inicio">
       <h2>Inicio rápido</h2>
-      <p>Pega este código donde quieras que aparezca el video. Cambia <code>45745</code> por el ID de tu película, o usa el <a href="/">generador</a> para buscarla por nombre.</p>
+      <p>Pega este código donde quieras que aparezca el video. Cambia <code>603</code> por el ID de tu película, o usa el <a href="/">generador</a> para buscarla por nombre.</p>
       <div class="codigo"><pre tabindex="0"><code>&lt;iframe
-  src="https://api.kinora.com.co/embed/pelicula/45745"
+  src="https://api.kinora.com.co/embed/pelicula/603"
   title="Kinora"
   style="width:100%;aspect-ratio:16/9;border:0;border-radius:16px"
   loading="lazy"
@@ -61,12 +66,12 @@
         </tbody>
       </table></div>
       <h3>De dónde sale el ID</h3>
-      <p>Es el número que aparece en la dirección del título en TMDB. En <code>themoviedb.org/movie/45745-sintel</code>, el ID es <code>45745</code>. También sirve el código de IMDb, que empieza por <code>tt</code>.</p>
+      <p>Es el número que aparece en la dirección del título en TMDB. En <code>themoviedb.org/movie/603-the-matrix</code>, el ID es <code>603</code>. También sirve el código de IMDb, que empieza por <code>tt</code>.</p>
       <h3>Ejemplos</h3>
-      <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/tt1727587
-https://api.kinora.com.co/embed/serie/1399
-https://api.kinora.com.co/embed/serie/1399/1
-https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
+      <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/tt0133093
+https://api.kinora.com.co/embed/serie/1396
+https://api.kinora.com.co/embed/serie/1396/1
+https://api.kinora.com.co/embed/serie/1396/1/2</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
       <p>Si no indicas episodio, se reproduce el primero de la temporada. Si no indicas temporada, se abre la primera. La temporada <code>0</code> son los especiales, cuando TMDB los tiene. También puedes usar <code>?temporada=1&amp;episodio=2</code> en la dirección.</p>
     </section>
 
@@ -81,7 +86,7 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
           <tr><td><code>episodio</code></td><td>Episodio de una serie, si no va en la ruta</td><td>Número entero</td></tr>
         </tbody>
       </table></div>
-      <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/45745?idioma=es-ES</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
+      <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/603?idioma=es-ES</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
     </section>
 
     <section id="medidas">
@@ -108,11 +113,11 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
       <h2>Por qué no usar <code>sandbox</code></h2>
       <p>El atributo <code>sandbox</code> le quita al iframe funciones que el reproductor necesita. Si lo detectamos, mostramos un aviso en lugar del video. No intentamos saltarlo.</p>
       <p>Para arreglarlo, borra el atributo completo. Agregar permisos como <code>allow-scripts</code> no quita el aviso.</p>
-      <div class="codigo"><pre tabindex="0"><code>&lt;!-- Así no --&gt;
-&lt;iframe src="https://api.kinora.com.co/embed/pelicula/45745" sandbox="allow-scripts"&gt;&lt;/iframe&gt;
+      <div class="codigo"><pre tabindex="0"><code>&lt;!-- ✗ --&gt;
+&lt;iframe src="https://api.kinora.com.co/embed/pelicula/603" sandbox="allow-scripts"&gt;&lt;/iframe&gt;
 
-&lt;!-- Así sí --&gt;
-&lt;iframe src="https://api.kinora.com.co/embed/pelicula/45745"&gt;&lt;/iframe&gt;</code></pre></div>
+&lt;!-- ✓ --&gt;
+&lt;iframe src="https://api.kinora.com.co/embed/pelicula/603"&gt;&lt;/iframe&gt;</code></pre></div>
       <p>Algunos editores lo agregan solos. En ese caso, busca la opción de insertar HTML sin filtrar. El aviso también sale si tu página entera está dentro de otro iframe con <code>sandbox</code>, como en las vistas previas de algunos editores.</p>
     </section>
 
@@ -198,7 +203,7 @@ https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button"
     <p class="foot__tmdb">Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</p>
   </div>
 </footer>
-<script src="/recursos/copiar.js?v=3" defer></script>
-<script src="/recursos/pagina.js?v=3" type="module"></script>
+<script src="/recursos/copiar.js?v=4" type="module"></script>
+<script src="/recursos/pagina.js?v=4" type="module"></script>
 </body>
 </html>

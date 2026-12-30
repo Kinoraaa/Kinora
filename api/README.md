@@ -11,15 +11,20 @@ reproductor (`StreamPlayer`, `EmbedApp`) y su backend. El Worker usa Cloudflare 
 - `wrangler.jsonc`: `run_worker_first` incluye `/api/*` y `/embed/*`.
 - `public/`: archivos fijos (gratis, no gastan peticiones del Worker).
   - `index.html` + `recursos/generador.js` y `codigo.js`: página y generador del iframe
-    (película, serie, temporada, episodio e idioma).
+    (película, serie, temporada, episodio e idioma). Empieza con Matrix y, en series, con Breaking Bad (`INICIAL`).
+  - `recursos/contador.js`: flechas propias de temporada y episodio.
   - `recursos/pagina.js`, `pie.css` y `desplegable.js`: barra de scroll, pie y desplegable copiados del diseño de Kinora.
     El pie está escrito en `index.html` y en `docs/index.html`: cambia los dos.
+  - `recursos/idioma.js`, `textos.js` y `previo.js`: idioma de la página (español, inglés, francés, portugués y alemán).
+    El HTML está en español y cada frase es su clave en `textos.js`; si cambias una, cambia la otra (una prueba lo revisa).
+    `previo.js` elige el idioma antes de pintar: el guardado, el del navegador o español.
   - `recursos/donaciones.js` y sus QR: copia de `src/lib/donations.js`. Se rehace con `node api/dev/donaciones.mjs`.
   - `docs/index.html`: documentación pública. Si cambian rutas, parámetros o errores, actualízala.
 - `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791).
 - `dev/api.test.mjs`: pruebas (entran en `npm run check`).
 
 ## Reglas
+- Los archivos de `recursos/` llevan `?v=N`: al cambiarlos, súbelo en los HTML y en todos los `import` a la vez.
 - Los datos de `/api/*` no se ofrecen como API abierta: rechazan peticiones de otros orígenes.
 - El iframe es el reproductor real de Kinora; el Worker solo redirige y no proxya video ni HLS.
 - `/embed/*` acepta `Sec-Fetch-Site: cross-site` porque se inserta en páginas de terceros.

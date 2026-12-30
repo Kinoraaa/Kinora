@@ -12,9 +12,10 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://api.kinora.com.co/">
 <link rel="icon" href="/recursos/logo.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/recursos/base.css?v=3">
-<link rel="stylesheet" href="/recursos/pie.css?v=3">
-<link rel="stylesheet" href="/recursos/inicio.css?v=3">
+<script src="/recursos/previo.js?v=4"></script>
+<link rel="stylesheet" href="/recursos/base.css?v=4">
+<link rel="stylesheet" href="/recursos/pie.css?v=4">
+<link rel="stylesheet" href="/recursos/inicio.css?v=4">
 </head>
 <body>
 <a class="saltar" href="#generador">Ir al generador</a>
@@ -22,7 +23,11 @@
   <div class="shell">
     <a class="logo" href="/"><img src="/recursos/logo.svg" alt="" width="28" height="28">Kinora<span>API</span></a>
     <nav aria-label="Principal"><a href="/" aria-current="page">Generador</a><a href="/docs/" aria-label="Documentación"><span class="largo">Documentación</span><span class="corto">Docs</span></a></nav>
-    <a class="btn ir" href="https://kinora.com.co/">Ir a Kinora</a>
+    <div class="lengua">
+      <label class="oculto" for="lengua">Idioma de la página</label>
+      <select id="lengua"><option value="es" lang="es">Español</option><option value="en" lang="en">English</option><option value="fr" lang="fr">Français</option><option value="pt" lang="pt-BR">Português</option><option value="de" lang="de">Deutsch</option></select>
+    </div>
+    <a class="btn ir" href="https://kinora.com.co/" aria-label="Ir a Kinora"><span class="largo">Ir a Kinora</span><span class="corto">Kinora</span></a>
   </div>
 </header>
 
@@ -36,7 +41,7 @@
     <form class="panel ajustes" id="ajustes" autocomplete="off">
       <div class="campo">
         <label for="buscar">Buscar un título</label>
-        <input id="buscar" type="search" placeholder="Ejemplo: Sintel" maxlength="80" aria-controls="resultados" aria-expanded="false">
+        <input id="buscar" type="search" placeholder="Ejemplo: Matrix" maxlength="80" aria-controls="resultados" aria-expanded="false">
         <ul class="resultados" id="resultados" hidden></ul>
       </div>
       <fieldset class="campo">
@@ -48,13 +53,13 @@
       </fieldset>
       <div class="campo">
         <label for="id">ID de TMDB o de IMDb</label>
-        <input id="id" value="45745" inputmode="text" maxlength="11" spellcheck="false" aria-describedby="id-nota">
-        <small id="id-nota">Número de TMDB (45745) o código de IMDb (tt1727587).</small>
+        <input id="id" value="603" inputmode="text" maxlength="11" spellcheck="false" aria-describedby="id-nota">
+        <small id="id-nota">Número de TMDB (603) o código de IMDb (tt0133093).</small>
       </div>
-      <div class="campo" id="serie" hidden><label for="temporada">Temporada</label><input id="temporada" type="number" min="0" max="200" placeholder="Primera temporada"></div>
-      <div class="campo" id="episodio" hidden><label for="episodio">Episodio</label><input id="episodio" type="number" min="1" max="9999" placeholder="Primer episodio"></div>
+      <div class="campo" id="campo-temporada" hidden><label for="temporada">Temporada</label><input id="temporada" type="number" min="0" max="200" placeholder="Primera temporada"></div>
+      <div class="campo" id="campo-episodio" hidden><label for="episodio">Episodio</label><input id="episodio" type="number" min="1" max="9999" placeholder="Primer episodio"></div>
       <div class="campo">
-        <label for="idioma">Idioma</label>
+        <label for="idioma">Idioma del video</label>
         <select id="idioma">
           <option value="es-MX">Español (Latinoamérica)</option><option value="es-ES">Español (España)</option>
           <option value="en-US">Inglés</option><option value="pt-BR">Portugués</option><option value="fr-FR">Francés</option><option value="de-DE">Alemán</option>
@@ -62,7 +67,7 @@
       </div>
     </form>
 
-    <div class="panel vista"><iframe id="vista" title="Vista previa del video" src="/embed/pelicula/45745" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+    <div class="panel vista"><iframe id="vista" title="Vista previa del video" src="/embed/pelicula/603" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
 
     <div class="panel salida">
       <div class="codigo"><pre tabindex="0" aria-label="Código para tu página"><code id="codigo"></code></pre><button type="button" class="btn copiar" data-copiar="codigo">Copiar</button></div>
@@ -122,8 +127,8 @@
     <p class="foot__tmdb">Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</p>
   </div>
 </footer>
-<script src="/recursos/copiar.js?v=3" defer></script>
-<script src="/recursos/pagina.js?v=3" type="module"></script>
-<script src="/recursos/generador.js?v=3" type="module"></script>
+<script src="/recursos/copiar.js?v=4" type="module"></script>
+<script src="/recursos/pagina.js?v=4" type="module"></script>
+<script src="/recursos/generador.js?v=4" type="module"></script>
 </body>
 </html>

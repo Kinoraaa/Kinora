@@ -145,6 +145,74 @@ test('las donaciones son las mismas de Kinora, con sus QR', async () => {
 });
 
 test('el pie es el mismo en la página y en la documentación', () => {
-  const pie = ruta => readFileSync(new URL(`../public/${ruta}`, import.meta.url), 'utf8').match(/<footer[\s\S]*<\/footer>/)[0];
+  const pie = ruta => readFileSync(new URL(`../public/${ruta}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n').match(/<footer[\s\S]*<\/footer>/)[0];
   assert.equal(pie('index.html'), pie('docs/index.html'));
+});
+
+const publico = ruta => readFileSync(new URL(`../public/${ruta}`, import.meta.url), 'utf8');
+const PAGINAS = ['index.html', 'docs/index.html', '404.html'];
+
+test('todas las frases de la página están en los cinco idiomas', async () => {
+  const { TEXTOS } = await import('../public/recursos/textos.js');
+  const claves = Object.keys(TEXTOS).sort((a, b) => b.length - a.length);
+  const iguales = /^(?:Kinora|API|Discord|GitHub|TMDB|IMDb|Español|English|Français|Português|Deutsch|contact@kinora\.com\.co|you@example\.com|width=.*|#050f33|noindex|website|https:.*)$/;
+  for (const pagina of PAGINAS) {
+    const html = publico(pagina).replace(/\s+/g, ' ');
+    for (const [, valor] of html.matchAll(/ (?:placeholder|aria-label|title|alt|content)="([^"]+)"/g)) {
+      assert.ok(valor in TEXTOS || iguales.test(valor) || /<iframe/.test(valor), `${pagina}: falta traducir «${valor}»`);
+    }
+    let resto = html.replace(/<(script|svg|pre)\b[\s\S]*?<\/\1>/g, '');
+    for (const clave of claves) resto = resto.replaceAll(`>${clave}<`, '><').replaceAll(`> ${clave} <`, '><');
+    for (const [, texto] of resto.replace(/<code>[^<]*<\/code>/g, '').matchAll(/>([^<]*\p{L}[^<]*)</gu)) {
+      assert.ok(texto.trim() in TEXTOS || iguales.test(texto.trim()), `${pagina}: falta traducir «${texto.trim()}»`);
+    }
+  }
+  for (const archivo of ['generador.js', 'pagina.js', 'copiar.js']) {
+    for (const [, frase] of publico(`recursos/${archivo}`).matchAll(/'([^'\n]*[A-ZÁÉÍÓÚ¿][^'\n]* [^'\n]*\.?)'\)/g)) {
+      if (!/[<>{}$=]/.test(frase)) assert.ok(frase in TEXTOS, `${archivo}: falta traducir «${frase}»`);
+    }
+  }
+});
+
+test('las traducciones conservan enlaces y código, y ninguna queda vacía', async () => {
+  const { TEXTOS } = await import('../public/recursos/textos.js');
+  const piezas = texto => (texto.match(/<code>.*?<\/code>|<a [^>]*>|<\/a>/g) || []).sort();
+  for (const [frase, traducciones] of Object.entries(TEXTOS)) {
+    assert.equal(traducciones.length, 4, frase);
+    for (const texto of traducciones) {
+      assert.ok(texto.trim(), `vacía: ${frase}`);
+      assert.deepEqual(piezas(texto), piezas(frase), texto);
+    }
+  }
+});
+
+test('todos los recursos usan la misma versión: dos versiones cargarían dos idiomas', () => {
+  const versiones = new Set();
+  for (const ruta of [...PAGINAS, 'recursos/generador.js', 'recursos/pagina.js', 'recursos/copiar.js', 'recursos/idioma.js']) {
+    for (const [, version] of publico(ruta).matchAll(/\.(?:js|css)(?:\?v=(\d+))?['"]/g)) versiones.add(version);
+  }
+  assert.equal(versiones.size, 1, [...versiones].join(', '));
+});
+
+test('el generador empieza con Matrix y, en series, con Breaking Bad', () => {
+  assert.match(publico('index.html'), /id="id" value="603"/);
+  assert.match(publico('index.html'), /src="\/embed\/pelicula\/603"/);
+  assert.match(publico('recursos/generador.js'), /INICIAL = \{ pelicula: '603', serie: '1396' \}/);
+});
+
+test('las flechas de temporada y episodio suben desde vacío a 1 y vuelven a vacío', async () => {
+  const { siguiente } = await import('../public/recursos/contador.js');
+  assert.equal(siguiente('', 1, 0, 200), '1');
+  assert.equal(siguiente('', -1, 0, 200), '');
+  assert.equal(siguiente('1', -1, 0, 200), '0'); // temporada 0: especiales
+  assert.equal(siguiente('0', -1, 0, 200), '');
+  assert.equal(siguiente('1', -1, 1, 9999), '');
+  assert.equal(siguiente('200', 1, 0, 200), '200');
+});
+
+test('ningún identificador se repite en una página', () => {
+  for (const pagina of PAGINAS) {
+    const ids = [...publico(pagina).matchAll(/ id="([^"]+)"/g)].map(([, id]) => id);
+    assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], pagina);
+  }
 });

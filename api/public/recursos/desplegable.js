@@ -1,9 +1,9 @@
-/** Convierte un <select> en el desplegable de Kinora (FilterSelect). El <select> sigue guardando el valor. */
+/** Convierte un <select> en el desplegable de Kinora (FilterSelect). El <select> sigue guardando el valor. Devuelve cómo repintarlo. */
 const CARET = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 const TICK = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 const simple = texto => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-export function desplegable(select) {
+export function desplegable(select, { icono = '' } = {}) {
   const etiqueta = select.labels[0];
   const caja = document.createElement('div');
   const boton = document.createElement('button');
@@ -19,8 +19,8 @@ export function desplegable(select) {
   boton.setAttribute('aria-expanded', 'false');
   boton.setAttribute('aria-controls', `${select.id}-menu`);
   valor.id = `${select.id}-valor`;
-  boton.innerHTML = CARET;
-  boton.prepend(valor);
+  boton.innerHTML = icono + CARET;
+  boton.lastChild.before(valor);
   etiqueta.id ||= `${select.id}-etiqueta`;
   etiqueta.htmlFor = boton.id;
   boton.setAttribute('aria-labelledby', `${etiqueta.id} ${valor.id}`);
@@ -36,6 +36,7 @@ export function desplegable(select) {
     fila.tabIndex = -1;
     fila.setAttribute('role', 'option');
     fila.innerHTML = TICK;
+    if (opcion.lang) fila.lang = opcion.lang;
     fila.prepend(opcion.text);
     fila.addEventListener('click', () => {
       select.value = opcion.value;
@@ -48,7 +49,10 @@ export function desplegable(select) {
 
   function pintar() {
     valor.textContent = select.selectedOptions[0].text;
-    opciones.forEach((fila, i) => fila.setAttribute('aria-selected', String(i === select.selectedIndex)));
+    opciones.forEach((fila, i) => {
+      fila.firstChild.data = select.options[i].text;
+      fila.setAttribute('aria-selected', String(i === select.selectedIndex));
+    });
   }
 
   function abrir(si, devolverFoco = false) {
@@ -92,4 +96,6 @@ export function desplegable(select) {
   caja.append(boton, menu, select);
   select.hidden = true;
   pintar();
+  document.addEventListener('kinora:idioma', pintar);
+  return pintar;
 }
