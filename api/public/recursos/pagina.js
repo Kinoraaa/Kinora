@@ -72,7 +72,7 @@ document.querySelector('.foot__news')?.addEventListener('submit', evento => {
 let donar;
 document.querySelector('[data-donar]')?.addEventListener('click', async () => {
   if (!donar) {
-    const { MONEDAS } = await import('./donaciones.js');
+    const { MONEDAS } = await import('./donaciones.js?v=3');
     if (!donar) donar = panelDonar(MONEDAS);
   }
   if (!donar.open) donar.showModal();

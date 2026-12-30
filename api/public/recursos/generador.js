@@ -1,5 +1,5 @@
 import { codigoIframe, idValido, rutaVideo } from './codigo.js';
-import { desplegable } from './desplegable.js';
+import { desplegable } from './desplegable.js?v=3';
 
 const BASE = 'https://api.kinora.com.co';
 const $ = id => document.getElementById(id);
