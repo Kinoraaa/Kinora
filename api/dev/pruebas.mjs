@@ -30,7 +30,7 @@ createServer((req, res) => {
 const marco = (titulo, ruta, extra = '') =>
   `<h2>${titulo}</h2><iframe src="${BASE}${ruta}" style="width:100%;max-width:560px;aspect-ratio:16/9;border:0;border-radius:16px" allowfullscreen ${extra}></iframe>`;
 const CASOS = {
-  normal: marco('Película', '/embed/pelicula/603') + marco('Con anuncio de muestra', '/embed/serie/1399/1?muestra=1') + marco('Sin imagen', '/embed/pelicula/45745'),
+  normal: marco('Película', '/embed/pelicula/603') + marco('Temporada', '/embed/serie/1399/1') + marco('Sin imagen', '/embed/pelicula/45745'),
   sandbox: marco('Sandbox con permisos', '/embed/pelicula/603', 'sandbox="allow-scripts allow-same-origin allow-popups"')
     + marco('Sandbox solo scripts', '/embed/pelicula/603', 'sandbox="allow-scripts"') + marco('Sandbox total', '/embed/pelicula/603', 'sandbox'),
   errores: marco('No existe', '/embed/pelicula/999') + marco('Temporada que no existe', '/embed/serie/1399/9') + marco('Mal escrita', '/embed/pelicula/abc')

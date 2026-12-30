@@ -29,7 +29,7 @@
   <nav class="indice" aria-label="Contenido"><ul>
     <li><a href="#inicio">Inicio rápido</a></li><li><a href="#direcciones">Direcciones</a></li><li><a href="#parametros">Parámetros</a></li>
     <li><a href="#medidas">Medidas</a></li><li><a href="#permisos">Permisos</a></li><li><a href="#sandbox">Sandbox</a></li>
-    <li><a href="#anuncios">Anuncios</a></li><li><a href="#trailer">Tráilers</a></li><li><a href="#errores">Errores</a></li>
+    <li><a href="#trailer">Tráilers</a></li><li><a href="#errores">Errores</a></li>
     <li><a href="#limites">Límites</a></li><li><a href="#preguntas">Preguntas</a></li>
   </ul></nav>
 
@@ -88,7 +88,7 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
       <div class="tabla"><table>
         <thead><tr><th>Atributo</th><th>Para qué</th></tr></thead>
         <tbody>
-          <tr><td><code>allow</code> y <code>allowfullscreen</code></td><td>Permiten que el video empiece tras el anuncio y se vea en pantalla completa</td></tr>
+          <tr><td><code>allow</code> y <code>allowfullscreen</code></td><td>Permiten que el video empiece al pulsar «Reproducir» y se vea en pantalla completa</td></tr>
           <tr><td><code>loading="lazy"</code></td><td>Carga el video cuando la visita se acerca a él. Tu página abre más rápido</td></tr>
           <tr><td><code>title</code></td><td>Describe el marco a quien usa lector de pantalla</td></tr>
         </tbody>
@@ -98,7 +98,7 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
 
     <section id="sandbox">
       <h2>Por qué no usar <code>sandbox</code></h2>
-      <p>El atributo <code>sandbox</code> le quita al iframe funciones que el video y su anuncio necesitan. Si lo detectamos, mostramos un aviso en lugar del video. No intentamos saltarlo.</p>
+      <p>El atributo <code>sandbox</code> le quita al iframe funciones que el reproductor necesita. Si lo detectamos, mostramos un aviso en lugar del video. No intentamos saltarlo.</p>
       <p>Para arreglarlo, borra el atributo completo. Agregar permisos como <code>allow-scripts</code> no quita el aviso.</p>
       <div class="codigo"><pre tabindex="0"><code>&lt;!-- Así no --&gt;
 &lt;iframe src="https://api.kinora.com.co/embed/pelicula/45745" sandbox="allow-scripts"&gt;&lt;/iframe&gt;
@@ -106,13 +106,6 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
 &lt;!-- Así sí --&gt;
 &lt;iframe src="https://api.kinora.com.co/embed/pelicula/45745"&gt;&lt;/iframe&gt;</code></pre></div>
       <p>Algunos editores lo agregan solos. En ese caso, busca la opción de insertar HTML sin filtrar. El aviso también sale si tu página entera está dentro de otro iframe con <code>sandbox</code>, como en las vistas previas de algunos editores.</p>
-    </section>
-
-    <section id="anuncios">
-      <h2>Anuncios y bloqueadores</h2>
-      <p>Los anuncios aún no están activos. Cuando lo estén, podrá salir uno de video antes del tráiler, dentro del mismo marco. Durará de 5 a 10 segundos, y a los 10 el video empieza aunque el anuncio no haya terminado. No habrá ventanas emergentes.</p>
-      <p>Si la visita usa un bloqueador, al pulsar reproducir verá un aviso con un botón para reintentar. Una red lenta o un anuncio que no llega no activan el aviso: el video empieza sin anuncio.</p>
-      <p>La red de anuncios será un tercero y podrá usar cookies. Si tu página informa sobre cookies, menciónalo allí.</p>
     </section>
 
     <section id="trailer">
@@ -148,9 +141,8 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
 
     <section id="preguntas">
       <h2>Preguntas frecuentes</h2>
-      <details><summary>¿Tiene algún costo?</summary><p>No. Se mantendrá con el anuncio corto de antes del video.</p></details>
+      <details><summary>¿Tiene algún costo?</summary><p>No, y tampoco lleva anuncios.</p></details>
       <details><summary>¿Se pueden ver películas o episodios completos?</summary><p>No. Es solo para tráilers.</p></details>
-      <details><summary>¿Podré quitar el anuncio?</summary><p>No por ahora.</p></details>
       <details><summary>¿Funciona en WordPress?</summary><p>Sí. Agrega un bloque «HTML personalizado» y pega el código. En los planes que no aceptan iframes no se podrá mostrar.</p></details>
       <details><summary>¿Cuántos videos puedo poner en una página?</summary><p>Los que quieras dentro de los límites. Con <code>loading="lazy"</code> solo se cargan los que la visita llega a ver.</p></details>
     </section>

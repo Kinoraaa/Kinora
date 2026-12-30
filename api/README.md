@@ -9,20 +9,17 @@ ni `server.py`, y no reproduce películas ni episodios.
 - `public/`: archivos fijos (gratis, no gastan peticiones del Worker).
   - `index.html` + `recursos/generador.js` y `codigo.js`: página y generador del iframe.
   - `docs/index.html`: documentación pública. Si cambian rutas, límites o errores, actualízala.
-  - `embed/video.*`: el marco. `#video` es el hueco del tráiler y `cargarAnuncio()` el del anuncio (tope de 10 s).
+  - `embed/video.*`: el marco. `#video` es el hueco del tráiler.
     `_redirects` lo sirve en `/embed/pelicula/*` y `/embed/serie/*`.
   - `embed/versiculos.js`: copia de `src/lib/verses.js` para la portada. Se rehace con `node api/dev/versiculos.mjs`.
-  - `embed/guardia.js`: avisos de `sandbox` y de bloqueador. `embed/ads.html` es el señuelo.
-- `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791). `?muestra=1` enseña el recorrido con anuncio, solo en local.
+  - `embed/guardia.js`: detecta el `sandbox` para explicarlo.
+- `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791).
 - Pruebas: `tests/apiVideo.test.mjs` (entran en `npm run check`).
 
 ## Reglas
 - Es para tráilers oficiales y video con permiso. No conectarlo a `streams/`.
-- `trailer` sale siempre `null` hasta que se active. Sin tráiler no se pide anuncio ni se busca un bloqueador.
-- El anuncio propio va solo con archivos de video autorizados, no delante del reproductor de YouTube.
-- Al conectar la red de anuncios hay que abrir su dominio en `_headers` (`media-src`, `connect-src`).
+- `trailer` sale siempre `null` hasta que se active. Sin anuncios, por decisión del dueño.
 - Los datos no se ofrecen como API abierta: `/api/*` rechaza peticiones de otros orígenes.
-- Un aviso de bloqueador exige dos comprobaciones seguidas. Red lenta o anuncio vacío no cuentan.
 
 ## Probar en local
 ```
@@ -33,7 +30,8 @@ Abrir `http://localhost:8787` y `http://localhost:8791/?caso=normal|sandbox|erro
 impide cargar los estilos dentro de un `sandbox` sin `allow-same-origin`; publicado no ocurre.
 
 ## Publicar
-La cuenta de Cloudflare debe tener la zona `kinora.com.co`; el dominio se crea solo.
+La cuenta de Cloudflare debe tener la zona `kinora.com.co`; el dominio se crea solo. El usuario que publica necesita
+permiso sobre Workers y sobre esa zona: con «Individual Workers Admin» no basta.
 ```
 npx wrangler@4 deploy --config api/wrangler.jsonc
 npx wrangler@4 secret put TMDB_API_KEY --config api/wrangler.jsonc

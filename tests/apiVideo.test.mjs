@@ -114,18 +114,6 @@ const guardia = (() => {
   return caja.KinoraGuardia;
 })();
 
-test('bloqueador: solo cuando es seguro, nunca por red lenta o caída', async () => {
-  const probar = (control, senuelo, oculto = false) => guardia.hayBloqueador({
-    control: async () => control.shift?.() ?? control, senuelo: async () => senuelo.shift?.() ?? senuelo, oculto: () => oculto, esperar: async () => {}
-  });
-  assert.equal(await probar('ok', 'ok'), false);
-  assert.equal(await probar('ok', 'cortado'), true);
-  assert.equal(await probar('ok', 'ok', true), true);
-  assert.equal(await probar('ok', 'lento'), false);
-  assert.equal(await probar('cortado', 'cortado'), false, 'sin internet no es un bloqueador');
-  assert.equal(await probar(['ok', 'ok'], ['cortado', 'ok']), false, 'un corte suelto no cuenta');
-});
-
 test('sandbox: se detecta dentro de un iframe y no en uno normal', () => {
   const ventana = (origin, document) => { const v = { origin, document, self: 1, top: 2 }; return v; };
   const prohibido = { get domain() { return 'x'; }, set domain(_) { throw Object.assign(new Error(), { name: 'SecurityError' }); } };
