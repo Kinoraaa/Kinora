@@ -171,16 +171,21 @@ def _fetch_dest(headers, expected):
     return dest in expected or (dest is None and bool(_CHROME_79.search(headers.get("User-Agent") or "")))
 
 
-def document_visit_cookie(headers, *, ip, origin):
-    if not origin or headers.get("Sec-Fetch-Mode") != "navigate" or not _fetch_dest(headers, ("document",)):
+def document_visit_cookie(headers, *, ip, origin, embed=False):
+    # El iframe de /embed/* carga como documento de marco (Sec-Fetch-Dest: iframe).
+    # Fuera de esa ruta se sigue exigiendo una navegación de documento normal.
+    dests = ("document", "iframe") if embed else ("document",)
+    if not origin or headers.get("Sec-Fetch-Mode") != "navigate" or not _fetch_dest(headers, dests):
         return None
     if has_document_visit(headers, ip=ip, origin=origin):
         return None
     visitor = secrets.token_hex(24)
     expires = str(int(time.time()) + _VISIT_SECONDS)
     signature = _cookie_signature(visitor, _bound_network(ip), expires, purpose=f"media-visit:{origin}")
-    return (f"{_VISIT_COOKIE}={visitor}.{expires}.{signature}; Path=/; HttpOnly; Secure; "
-            f"SameSite=Lax; Max-Age={_VISIT_SECONDS}")
+    # En el iframe de terceros la cookie debe viajar en contexto cross-site.
+    flags = "Secure; SameSite=None; Partitioned" if embed else "Secure; SameSite=Lax"
+    return (f"{_VISIT_COOKIE}={visitor}.{expires}.{signature}; Path=/; HttpOnly; "
+            f"{flags}; Max-Age={_VISIT_SECONDS}")
 
 
 def _session_fingerprint(cookies):
@@ -228,15 +233,21 @@ def browser_request(headers, origin, *, native=False, local=False):
             and os.environ.get("KINORA_MEDIA_ALLOW_HEADERLESS") == "1")
 
 
-def bootstrap(headers, *, ip, secure, origin, challenge_seconds=_CHALLENGE_SECONDS):
+def bootstrap(headers, *, ip, secure, origin, challenge_seconds=_CHALLENGE_SECONDS, embed=False):
     browser = browser_id(headers, ip=ip)
     response_headers = None
     if not browser:
         browser = secrets.token_hex(24)
         expires = str(int(time.time()) + _COOKIE_SECONDS)
         signature = _cookie_signature(browser, _bound_network(ip), expires)
-        value = f"{_COOKIE}={browser}.{expires}.{signature}; Path=/api; HttpOnly; SameSite=Strict; Max-Age={_COOKIE_SECONDS}"
-        response_headers = {"Set-Cookie": value + ("; Secure" if secure else "")}
+        if embed and secure:
+            # El reproductor vive en un iframe de terceros: cookie particionada
+            # (CHIPS) para que el navegador la envíe dentro de ese marco.
+            flags = "SameSite=None; Secure; Partitioned"
+        else:
+            flags = "SameSite=Strict" + ("; Secure" if secure else "")
+        value = f"{_COOKIE}={browser}.{expires}.{signature}; Path=/api; HttpOnly; {flags}; Max-Age={_COOKIE_SECONDS}"
+        response_headers = {"Set-Cookie": value}
     nonce = secrets.token_hex(32)
     now = time.monotonic()
     with _lock:

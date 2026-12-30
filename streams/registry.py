@@ -142,6 +142,12 @@ def _en_chain() -> List[str]:
         "castletv",
         "vidlink",
         "vidzee",
+        # Cinemaos (cinemaos.in, espejo de cinemaos.tech): agrega MovieBox,
+        # Bolt y Nxsha por TMDB; solo fuentes con audio inglés (o francés).
+        "cinemaos",
+        # JtgFlix (jtgflix.xyz): sus servidores Cinezo/Punkflix y VidBolt por
+        # TMDB; solo HLS con audio inglés.
+        "jtgflix",
         # VidNest (promox.vidnest.fun): varios backends EN en HLS, sin navegador.
         "vidnest",
         # MeowTV (api.meowtv.ru) por TMDB: servidores propios en HLS.
@@ -227,18 +233,20 @@ def _fr_chain() -> List[str]:
     # Solo los que declaran francés. Los de inglés y videoapi (latino) nunca podían
     # dar este audio: la web los rechazaba y la app los ponía en otro idioma.
     # voiranime = anime VOSTFR/VF (audio japonés + subtítulos FR) en HLS.
-    chain = ["wiflix", "frenchstream", "frembed", "voiranime", "yapgrid", "vidlink", "vidapi"]
+    chain = ["wiflix", "frenchstream", "frembed", "voiranime", "cinemaos", "yapgrid", "vidlink", "vidapi"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
 
 
 def _pt_chain() -> List[str]:
-    # BRFlix (brflix.lat) y Pobreflix (pobreflixz.live → watchplay.shop): doblaje
-    # portugués (PT-BR) por TMDB, con CDN directos. Si no hay doblaje, la cadena
-    # sigue y `audio.fallback_for` deja el audio original con subtítulos en portugués.
-    # Pomfy va detrás: solo sirve los títulos que tiene en Flyfile (~1 de cada 5).
-    chain = ["brflix", "pobreflix", "pomfy", "yapgrid", "vidlink", "vidapi"]
+    # BRFlix (brflix.lat), Pobreflix (pobreflixz.live → watchplay.shop) y
+    # Redecanais (redecanais.id): doblaje portugués (PT-BR) por TMDB, con CDN
+    # directos (Redecanais exige las cabeceras de su service worker, va por proxy).
+    # Si no hay doblaje, la cadena sigue y `audio.fallback_for` deja el audio
+    # original con subtítulos en portugués. Pomfy va detrás: solo sirve los
+    # títulos que tiene en Flyfile (~1 de cada 5).
+    chain = ["brflix", "pobreflix", "redecanais", "pomfy", "yapgrid", "vidlink", "vidapi"]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
         chain.append("cinepro")
     return _enabled_chain(chain)
@@ -404,6 +412,9 @@ def _load_builtin() -> Dict[str, type]:
         # Fase 4: VOD nuevo por TMDB.
         "brflix": "streams.providers.brflix:BrflixProvider",
         "pobreflix": "streams.providers.pobreflix:PobreflixProvider",
+        "redecanais": "streams.providers.redecanais:RedecanaisProvider",
+        "cinemaos": "streams.providers.cinemaos:CinemaosProvider",
+        "jtgflix": "streams.providers.jtgflix:JtgflixProvider",
         "pomfy": "streams.providers.pomfy:PomfyProvider",
         "kingred": "streams.providers.kingred:KingRedProvider",
         "hdfull": "streams.providers.hdfull:HDFullProvider",
@@ -527,6 +538,9 @@ def normalize_source(source: str) -> str:
         "brflix": "brflix", "brflix.lat": "brflix",
         "pobreflix": "pobreflix", "pobreflixz": "pobreflix", "pobreflixz.live": "pobreflix",
         "watchplay": "pobreflix", "watchplay.shop": "pobreflix",
+        "redecanais": "redecanais", "redecanais.id": "redecanais",
+        "cinemaos": "cinemaos", "cinemaos.tech": "cinemaos", "cinemaos.in": "cinemaos",
+        "jtgflix": "jtgflix", "jtgflix.xyz": "jtgflix",
         "pomfy": "pomfy", "pomfy.my": "pomfy", "pomfy.stream": "pomfy",
     }
     if s in aliases:
@@ -626,6 +640,9 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "megaplay",
         "brflix",
         "pobreflix",
+        "redecanais",
+        "cinemaos",
+        "jtgflix",
         "pomfy",
     ):
         # Solo TMDB numérico: un tt… hace fallar _tmdb_title → *_needs_title
@@ -855,7 +872,7 @@ def _lang_mismatch(pname: Optional[str], lang: str) -> bool:
 
 # Comprueban ellos mismos que el audio es inglés. A los demás, que dan el audio
 # original, se les pide que el master lo declare si la obra no se rodó en inglés.
-_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "okru"})
+_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "okru", "cinemaos", "jtgflix"})
 
 
 def _wrong_audio(pname: str, probe, content_id: str, is_tv: bool) -> bool:
@@ -951,6 +968,12 @@ _ID_BASED_PROVIDERS = frozenset(
         "brflix",
         # Pobreflix resuelve por TMDB id en su reproductor directo (watchplay).
         "pobreflix",
+        # Redecanais busca el título por TMDB en su mapa del sitio.
+        "redecanais",
+        # Cinemaos consulta su API de scrape por TMDB id (el título va como pista).
+        "cinemaos",
+        # JtgFlix resuelve sus backends por TMDB id (Cinezo/Punkflix y VidBolt).
+        "jtgflix",
         # Pomfy resuelve por TMDB id en su propia API.
         "pomfy",
     }

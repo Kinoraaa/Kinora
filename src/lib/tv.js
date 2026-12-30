@@ -120,7 +120,7 @@ export function reportChannel(channel, played) {
   if (!played && navigator.onLine === false) return;
   fetch('/api/tv/report', {
     method: 'POST',
-    headers: { 'X-Kinora-Channel': channel, 'X-Kinora-Played': played ? '1' : '0' },
+    headers: { 'X-Kinora-Channel': encodeURIComponent(channel), 'X-Kinora-Played': played ? '1' : '0' },
     credentials: 'same-origin',
     referrerPolicy: 'same-origin',
     keepalive: true

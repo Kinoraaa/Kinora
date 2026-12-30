@@ -1,28 +1,29 @@
 # api.kinora.com.co
 
-Página, documentación e iframe de tráilers de Kinora. El iframe muestra solo el video. Vive entera en Cloudflare: **no usa la VM**
-ni `server.py`, y no reproduce películas ni episodios.
+Página, documentación y generador del iframe de Kinora. El iframe ya no vive aquí: `/embed/*`
+redirige a `https://kinora.com.co/embed/*`, donde la web sirve `embed.html` con el mismo
+reproductor (`StreamPlayer`, `EmbedApp`) y su backend. El Worker usa Cloudflare y no toca la VM.
 
 ## Mapa
-- `src/worker.js`: rutas `/api/video` y `/api/buscar`, límites y copia en caché (12 h y 6 h).
+- `src/worker.js`: `/embed/*` (redirect a Kinora y traducción IMDb → TMDB), `/api/video` y `/api/buscar`,
+  límites y copia en caché (12 h y 6 h).
 - `src/titulo.js`: funciones puras que validan la petición y dan forma a los datos de TMDB.
+- `wrangler.jsonc`: `run_worker_first` incluye `/api/*` y `/embed/*`.
 - `public/`: archivos fijos (gratis, no gastan peticiones del Worker).
-  - `index.html` + `recursos/generador.js` y `codigo.js`: página y generador del iframe.
+  - `index.html` + `recursos/generador.js` y `codigo.js`: página y generador del iframe
+    (película, serie, temporada, episodio e idioma).
   - `recursos/pagina.js`, `pie.css` y `desplegable.js`: barra de scroll, pie y desplegable copiados del diseño de Kinora.
     El pie está escrito en `index.html` y en `docs/index.html`: cambia los dos.
   - `recursos/donaciones.js` y sus QR: copia de `src/lib/donations.js`. Se rehace con `node api/dev/donaciones.mjs`.
-  - `docs/index.html`: documentación pública. Si cambian rutas, límites o errores, actualízala.
-  - `embed/video.*`: el marco. `#video` es el hueco del tráiler.
-    `_redirects` lo sirve en `/embed/pelicula/*` y `/embed/serie/*`.
-  - `embed/versiculos.js`: copia de `src/lib/verses.js` para la portada. Se rehace con `node api/dev/versiculos.mjs`.
-  - `embed/guardia.js`: detecta el `sandbox` para explicarlo.
+  - `docs/index.html`: documentación pública. Si cambian rutas, parámetros o errores, actualízala.
 - `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791).
 - `dev/api.test.mjs`: pruebas (entran en `npm run check`).
 
 ## Reglas
-- Es para tráilers oficiales y video con permiso. No conectarlo a `streams/`.
-- `trailer` sale siempre `null` hasta que se active.
-- Los datos no se ofrecen como API abierta: `/api/*` rechaza peticiones de otros orígenes.
+- Los datos de `/api/*` no se ofrecen como API abierta: rechazan peticiones de otros orígenes.
+- El iframe es el reproductor real de Kinora; el Worker solo redirige y no proxya video ni HLS.
+- `/embed/*` acepta `Sec-Fetch-Site: cross-site` porque se inserta en páginas de terceros.
+- Si falla TMDB al traducir un ID de IMDb, el redirect se hace igual para que Kinora resuelva el error.
 
 ## La VM no guarda esta carpeta
 Se excluye una sola vez, dentro del clon de la VM. No toca lo demás ni reinicia nada, y vale para los siguientes `git pull`:
@@ -36,8 +37,9 @@ Por eso nada fuera de `api/` puede depender de ella.
 node api/dev/pruebas.mjs
 npx wrangler@4 dev --config api/wrangler.jsonc --port 8787 --var TMDB_BASE:http://127.0.0.1:8790/3 --var TMDB_API_KEY:muestra
 ```
-Abrir `http://localhost:8787` y `http://localhost:8791/?caso=normal|sandbox|errores`. En local, Chrome
-impide cargar los estilos dentro de un `sandbox` sin `allow-same-origin`; publicado no ocurre.
+Abrir `http://localhost:8787` y `http://localhost:8791/?caso=normal|sandbox|errores`. En local el redirect
+de `/embed/*` apunta a `kinora.com.co`; para probar el reproductor usa el servidor de la web (`python server.py`)
+en `/embed/...`.
 
 ## Publicar
 La cuenta de Cloudflare debe tener la zona `kinora.com.co`; el dominio se crea solo. El usuario que publica necesita

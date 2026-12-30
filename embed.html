@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kinora</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#05050a" />
+    <meta name="referrer" content="same-origin" />
+    <link rel="icon" type="image/svg+xml" href="/assets/kinora-logo.svg" />
+    <script>
+      window.kinoraOriginReady = (async () => {
+        const official = 'https://kinora.com.co';
+        if (location.origin === official) return true;
+
+        if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2000);
+          try {
+            const response = await fetch('/_kinora/local-preview', { cache: 'no-store', signal: controller.signal });
+            if (response.ok && (await response.json()).local_preview === true) return true;
+          } catch {
+            /* sin servidor local no se puede reproducir */
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+
+        const target = new URL(official);
+        if (location.pathname.startsWith('/') && !location.pathname.startsWith('//')) {
+          target.pathname = location.pathname;
+        }
+        target.search = location.search;
+        location.replace(target.href);
+        return false;
+      })();
+    </script>
+    <style>
+      html, body, #root { width: 100%; height: 100%; margin: 0; background: #05050a; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/embed.jsx"></script>
+  </body>
+</html>

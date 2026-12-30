@@ -16,6 +16,7 @@ import time
 import re
 import socket
 import threading
+from collections import OrderedDict
 from contextlib import closing
 from typing import Any, Dict, Tuple
 from urllib.parse import quote, urljoin, urlparse
@@ -186,6 +187,9 @@ _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
     ("fleetbadge.top", "https://vidfast.vc/"),
     ("royalpine.top", "https://vidfast.vc/"),
     ("ultramoss.top", "https://vidfast.vc/"),
+    # JtgFlix: Punkflix (Cinezo/Helium) y VidBolt exigen el Referer del player.
+    ("punkflix.net", "https://player.cinezo.live/"),
+    ("vidbolt.cymru", "https://vidbolt.xyz/"),
 )
 
 # Allowlist de CDNs conocidos (además del chequeo anti-SSRF de IP privada).
@@ -260,6 +264,9 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "vrapid",
     # VPN84 (player.vpn84.xyz): HLS por IMDb sin Referer.
     "vpn84.xyz",
+    # JtgFlix: CDN de Cinezo/Helium (Punkflix) y VidBolt (api/img).
+    "punkflix.net",
+    "vidbolt.cymru",
     # Vidsrc / embed family
     "brightpathsignals.com",
     "stellarconductornexus.com",
@@ -329,10 +336,21 @@ def _session_for(host: str):
     return _SESSIONS.borrow(host, new_session)
 
 
+# CDN que contestan 429 si reciben cualquier Referer (MovieBox/Cinemaos).
+_NO_REFERER_SUFFIXES = ("hakunaymatata.com",)
+
+
+def _no_referer(host: str) -> bool:
+    h = (host or "").lower()
+    return any(h == suf or h.endswith("." + suf) for suf in _NO_REFERER_SUFFIXES)
+
+
 def _referer_for(host: str, explicit: str = "") -> str:
     if explicit:
         return explicit
     h = (host or "").lower()
+    if _no_referer(h):
+        return ""
     for suf, ref in _REFERER_BY_SUFFIX:
         if h == suf or h.endswith("." + suf) or suf in h:
             return ref
@@ -738,6 +756,8 @@ _ACCEL_SAFE = re.compile(r"[\x21-\x7e]{1,4096}")
 
 
 def _accel_wanted(handler: Any, url: str, host: str, *, catalog: bool, root_request: bool) -> bool:
+    if _no_referer(host):
+        return False
     if (handler.headers.get("X-Kinora-Accel-Fallback") or "").strip() == "1":
         with _LOCK:
             _ACCEL_SKIP[host] = time.monotonic() + _ACCEL_SKIP_SECONDS
@@ -891,8 +911,64 @@ class _BufferedUpstream:
         for start in range(0, len(self._body), chunk_size):
             yield self._body[start:start + chunk_size]
 
+    def copy(self) -> "_BufferedUpstream":
+        twin = object.__new__(_BufferedUpstream)
+        twin.__dict__.update(self.__dict__)
+        return twin
+
+    def is_playlist(self) -> bool:
+        return self.status_code == 200 and self._body.lstrip().startswith(b"#EXTM3U")
+
     def close(self) -> None:
         self._body = b""
+
+
+class _LiveCopies:
+    """Última lista buena de cada canal firmado (XuperTV).
+
+    Tras varios 409 seguidos el CDN rechaza todo durante 30-90 s, también con un solo
+    espectador (medido en dic-2026). Insistir lo alarga: se le deja descansar y mientras
+    tanto se entrega la última lista, que el reproductor toma como «aún no hay nada nuevo».
+    """
+
+    FRESH = 1.5  # quien pide el mismo canal a la vez comparte la respuesta
+    STALE = 40.0
+    RESTS = (3.0, 6.0, 10.0)
+    LIMIT = 64
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        # url → [lista, cuándo, rechazos seguidos, descansa hasta]
+        self._items: "OrderedDict[str, list]" = OrderedDict()
+
+    def _item(self, url: str) -> list:
+        item = self._items.setdefault(url, [None, 0.0, 0, 0.0])
+        self._items.move_to_end(url)
+        while len(self._items) > self.LIMIT:
+            self._items.popitem(last=False)
+        return item
+
+    def look(self, url: str) -> Tuple[Any, bool, int]:
+        """(lista o None, ¿preguntar al CDN?, rechazos seguidos)."""
+        now = time.monotonic()
+        with self._lock:
+            kept, at, conflicts, until = self._item(url)
+            age = now - at
+            usable = kept.copy() if kept is not None and age < self.STALE else None
+            return usable, not (now < until or (usable is not None and age < self.FRESH)), conflicts
+
+    def good(self, url: str, upstream: _BufferedUpstream) -> None:
+        with self._lock:
+            self._item(url)[:] = [upstream.copy(), time.monotonic(), 0, 0.0]
+
+    def conflict(self, url: str) -> None:
+        with self._lock:
+            item = self._item(url)
+            item[3] = time.monotonic() + self.RESTS[min(item[2], len(self.RESTS) - 1)]
+            item[2] += 1
+
+
+_LIVE_COPIES = _LiveCopies()
 
 
 def _request_hls(
@@ -923,12 +999,13 @@ def _request_hls_unlocked(
         "Accept": "*/*",
         "Accept-Encoding": "identity",
         "Accept-Language": "es-419,es;q=0.9,en;q=0.8",
-        "Referer": ref_final,
     }
-    try:
-        headers["Origin"] = f"{urlparse(ref_final).scheme}://{urlparse(ref_final).netloc}"
-    except Exception:
-        pass
+    if ref_final:
+        headers["Referer"] = ref_final
+        try:
+            headers["Origin"] = f"{urlparse(ref_final).scheme}://{urlparse(ref_final).netloc}"
+        except Exception:
+            pass
 
     # Fuentes que firman por petición (XuperTV): el getter se llama en cada
     # petición para que `start_moment`/`sign2` viajen frescos.
@@ -976,15 +1053,21 @@ def _request_hls_unlocked(
             return fetch_session(extra, via_proxy=False)
 
     _t_req = time.time()
-    reopen_range = None
+    reopen_range = kept = None
     held = lock is not None and lock.acquire(timeout=_SOURCE_LOCK_WAIT)
     try:
-        if held:
+        upstream, ask, conflicts = None, True, 0
+        if lock is not None:
+            kept, ask, conflicts = _LIVE_COPIES.look(url)
+        if held and ask:
             # La firma lleva la hora y el CDN rechaza las que llegan desordenadas: la de
             # antes de hacer cola ya no vale.
             sign()
-        upstream = None
-        if media_headers is not None:
+        if not ask:
+            if kept is None:
+                return _json_err(handler, 502, "source_busy", origin=host)
+            upstream = kept
+        elif media_headers is not None:
             upstream = fetch_session()
             reopen_range = fetch_session
         # Reuse TLS sessions for fragments and progressive files.
@@ -1005,9 +1088,9 @@ def _request_hls_unlocked(
             except Exception:
                 upstream = fetch_session()
                 reopen_range = fetch_session
-        for pause in (0.3, 0.7) if source_headers else ():
+        for pause in (0.3, 0.7) if source_headers and not conflicts else ():
             # XuperTV: otra petición coincidió con esta (otro proceso, o alguien que
-            # siguió sin turno). Se repite con firma nueva.
+            # siguió sin turno). Se repite con firma nueva, salvo que ya venga rechazando.
             if upstream is None or upstream.status_code != 409:
                 break
             upstream.close()
@@ -1032,9 +1115,18 @@ def _request_hls_unlocked(
             # Playlist pequeña: se lee aquí para soltar el lock antes de enviar.
             upstream = _BufferedUpstream(upstream, _MAX_PLAYLIST_BYTES)
             reopen_range = None
+            if ask and upstream.is_playlist():
+                _LIVE_COPIES.good(url, upstream)
+            elif ask:
+                if upstream.status_code == 409:
+                    _LIVE_COPIES.conflict(url)
+                if kept is not None and upstream.status_code not in _DEAD_LINK:
+                    upstream = kept
     except Exception as exc:
         print(f"[hls-proxy] upstream fail: {type(exc).__name__}", flush=True)
-        return _json_err(handler, 502, "upstream_unavailable", origin=host)
+        if kept is None:
+            return _json_err(handler, 502, "upstream_unavailable", origin=host)
+        upstream = kept
     finally:
         if held:
             lock.release()

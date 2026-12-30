@@ -25,6 +25,7 @@ CACHE = ROOT / ".ai" / ".check-cache.json"
 SKIP_DIRS = {".git", "node_modules", "dist", "build", "__pycache__", "_harness", ".claude"}
 BUILD_EXTRA = (
     "index.html",
+    "embed.html",
     "terms.html",
     "privacy.html",
     "data/tv-channels.json",

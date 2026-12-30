@@ -21,6 +21,9 @@ _BY_HOST: Tuple[Tuple[Tuple[str, ...], str], ...] = (
     (("savefiles", "streamhls"), "https://savefiles.com/"),
     (("hexload", "hexupload"), "https://hexload.com/"),
     (("uqload",), "https://uqload.vc/"),
+    # JtgFlix: CDN de Punkflix (Cinezo/Helium) y VidBolt.
+    (("punkflix",), "https://player.cinezo.live/"),
+    (("vidbolt",), "https://vidbolt.xyz/"),
 )
 
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Documentación · API de Kinora</title>
-<meta name="description" content="Cómo insertar el video de Kinora: direcciones, parámetros, medidas, permisos del iframe, avisos, errores y límites de uso.">
+<meta name="description" content="Cómo insertar el reproductor de Kinora: direcciones, parámetros, medidas, permisos del iframe, avisos, errores y límites de uso.">
 <meta name="theme-color" content="#050f33">
 <link rel="canonical" href="https://api.kinora.com.co/docs/">
 <link rel="icon" href="/recursos/logo.svg" type="image/svg+xml">
@@ -25,13 +25,13 @@
 <main class="shell guia">
   <header>
     <h1>Documentación</h1>
-    <p class="entrada">Todo lo necesario para poner el tráiler de una película o una serie en tu página. No hace falta registrarse ni tener una clave.</p>
+    <p class="entrada">Todo lo necesario para poner una película o un episodio de Kinora en tu página, con el mismo reproductor y todos sus controles. No hace falta registrarse ni tener una clave.</p>
   </header>
 
   <nav class="indice" aria-label="Contenido"><ul>
     <li><a href="#inicio">Inicio rápido</a></li><li><a href="#direcciones">Direcciones</a></li><li><a href="#parametros">Parámetros</a></li>
     <li><a href="#medidas">Medidas</a></li><li><a href="#permisos">Permisos</a></li><li><a href="#sandbox">Sandbox</a></li>
-    <li><a href="#trailer">Tráilers</a></li><li><a href="#errores">Errores</a></li>
+    <li><a href="#reproduccion">Reproducción</a></li><li><a href="#errores">Errores</a></li>
     <li><a href="#limites">Límites</a></li><li><a href="#preguntas">Preguntas</a></li>
   </ul></nav>
 
@@ -41,12 +41,12 @@
       <p>Pega este código donde quieras que aparezca el video. Cambia <code>45745</code> por el ID de tu película, o usa el <a href="/">generador</a> para buscarla por nombre.</p>
       <div class="codigo"><pre tabindex="0"><code>&lt;iframe
   src="https://api.kinora.com.co/embed/pelicula/45745"
-  title="Tráiler"
+  title="Kinora"
   style="width:100%;aspect-ratio:16/9;border:0;border-radius:16px"
   loading="lazy"
   allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
   allowfullscreen&gt;&lt;/iframe&gt;</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
-      <p>Al abrirse, el marco muestra el botón «Reproducir» con un versículo de la Biblia, distinto en cada visita. Después se ve solo el video, sin título, sinopsis ni reparto. Es para tráilers: no reproduce películas ni episodios completos.</p>
+      <p>Al abrirse, el marco muestra una portada con el botón «Reproducir» y, al pulsarlo, se reproduce el título con el reproductor de Kinora: calidad, audio, subtítulos, servidores, Chromecast y pantalla completa. El marco no muestra título, sinopsis ni reparto.</p>
     </section>
 
     <section id="direcciones">
@@ -57,6 +57,7 @@
           <tr><td>Película</td><td><code>/embed/pelicula/{id}</code></td></tr>
           <tr><td>Serie</td><td><code>/embed/serie/{id}</code></td></tr>
           <tr><td>Temporada</td><td><code>/embed/serie/{id}/{temporada}</code></td></tr>
+          <tr><td>Episodio</td><td><code>/embed/serie/{id}/{temporada}/{episodio}</code></td></tr>
         </tbody>
       </table></div>
       <h3>De dónde sale el ID</h3>
@@ -64,16 +65,21 @@
       <h3>Ejemplos</h3>
       <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/tt1727587
 https://api.kinora.com.co/embed/serie/1399
-https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
-      <p>La temporada <code>0</code> son los especiales, cuando TMDB los tiene.</p>
+https://api.kinora.com.co/embed/serie/1399/1
+https://api.kinora.com.co/embed/serie/1399/1/2</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
+      <p>Si no indicas episodio, se reproduce el primero de la temporada. Si no indicas temporada, se abre la primera. La temporada <code>0</code> son los especiales, cuando TMDB los tiene. También puedes usar <code>?temporada=1&amp;episodio=2</code> en la dirección.</p>
     </section>
 
     <section id="parametros">
       <h2>Parámetros</h2>
-      <p>Hay uno, es opcional y va al final de la dirección.</p>
+      <p>Son opcionales y van al final de la dirección.</p>
       <div class="tabla"><table>
         <thead><tr><th>Parámetro</th><th>Para qué sirve</th><th>Valores</th></tr></thead>
-        <tbody><tr><td><code>idioma</code></td><td>Idioma preferido del tráiler y de los botones</td><td><code>es-MX</code> (si no lo pones), <code>es-ES</code>, <code>en-US</code>, <code>pt-BR</code>, <code>fr-FR</code>, <code>de-DE</code></td></tr></tbody>
+        <tbody>
+          <tr><td><code>idioma</code></td><td>Idioma preferido del audio y de los botones</td><td><code>es-MX</code> (si no lo pones), <code>es-ES</code>, <code>en-US</code>, <code>pt-BR</code>, <code>fr-FR</code>, <code>de-DE</code></td></tr>
+          <tr><td><code>temporada</code></td><td>Temporada de una serie, si no va en la ruta</td><td>Número entero</td></tr>
+          <tr><td><code>episodio</code></td><td>Episodio de una serie, si no va en la ruta</td><td>Número entero</td></tr>
+        </tbody>
       </table></div>
       <div class="codigo"><pre tabindex="0"><code>https://api.kinora.com.co/embed/pelicula/45745?idioma=es-ES</code></pre><button type="button" class="btn copiar" data-copiar>Copiar</button></div>
     </section>
@@ -95,7 +101,7 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
           <tr><td><code>title</code></td><td>Describe el marco a quien usa lector de pantalla</td></tr>
         </tbody>
       </table></div>
-      <p>Si tu página envía la cabecera <code>Content-Security-Policy</code>, agrega <code>https://api.kinora.com.co</code> a <code>frame-src</code>.</p>
+      <p>Si tu página envía la cabecera <code>Content-Security-Policy</code>, agrega <code>https://api.kinora.com.co</code> y <code>https://kinora.com.co</code> a <code>frame-src</code>.</p>
     </section>
 
     <section id="sandbox">
@@ -110,9 +116,10 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
       <p>Algunos editores lo agregan solos. En ese caso, busca la opción de insertar HTML sin filtrar. El aviso también sale si tu página entera está dentro de otro iframe con <code>sandbox</code>, como en las vistas previas de algunos editores.</p>
     </section>
 
-    <section id="trailer">
-      <h2>Estado de los tráilers</h2>
-      <p>Todavía no están activos. Por ahora, al pulsar «Reproducir» se ve una imagen del título y el texto «Tráiler disponible pronto». Cuando los activemos aparecerán en los marcos ya publicados, sin cambiar el código.</p>
+    <section id="reproduccion">
+      <h2>Reproducción</h2>
+      <p>El marco redirige a <code>kinora.com.co</code> y usa el mismo reproductor de la web: ajustes de servidor, calidad, audio, subtítulos, Chromecast y pantalla completa. El idioma de la dirección decide el audio inicial; dentro del reproductor se puede cambiar.</p>
+      <p>La API de <code>api.kinora.com.co</code> solo traduce el ID de IMDb a TMDB y redirige. La reproducción necesita conexión, sesión del navegador y, si Kinora lo pide, la verificación contra bots; por eso no se puede ver dentro de un <code>sandbox</code> ni con cookies de terceros bloqueadas.</p>
     </section>
 
     <section id="errores">
@@ -121,30 +128,27 @@ https://api.kinora.com.co/embed/serie/1399/1</code></pre><button type="button" c
       <div class="tabla"><table>
         <thead><tr><th>Mensaje</th><th>Qué hacer</th></tr></thead>
         <tbody>
-          <tr><td>La dirección del iframe no es correcta</td><td>Revisa el tipo, el ID y la temporada</td></tr>
+          <tr><td>La dirección del embed no es correcta</td><td>Revisa el tipo, el ID, la temporada y el episodio</td></tr>
           <tr><td>No encontramos este título</td><td>Comprueba el ID. Una película y una serie pueden tener el mismo número, así que revisa también el tipo</td></tr>
           <tr><td>Esta temporada no existe</td><td>TMDB todavía no la tiene, o su numeración es distinta</td></tr>
-          <tr><td>Demasiadas consultas seguidas</td><td>Espera un minuto. Mira los <a href="#limites">límites</a></td></tr>
-          <tr><td>El video no está disponible en este sitio</td><td>El sitio está bloqueado por mal uso. Escríbenos si es un error</td></tr>
-          <tr><td>No pudimos cargar el video</td><td>Es un fallo pasajero nuestro, de TMDB o de la conexión. Reintenta en unos minutos</td></tr>
+          <tr><td>Este episodio no existe</td><td>Revisa el número de episodio o si TMDB ya lo tiene</td></tr>
+          <tr><td>El iframe tiene el atributo sandbox</td><td>Borra <code>sandbox</code> del iframe, como se explica en <a href="#sandbox">Sandbox</a></td></tr>
+          <tr><td>No pudimos cargar el video</td><td>Fallo pasajero de conexión o de los servidores. Vuelve a intentarlo en unos minutos</td></tr>
+          <tr><td>Sin servidor en el idioma pedido</td><td>Prueba otro idioma en el reproductor o cambia <code>idioma</code> en la dirección</td></tr>
         </tbody>
       </table></div>
     </section>
 
     <section id="limites">
       <h2>Límites de uso</h2>
-      <ul>
-        <li>60 consultas por minuto desde una misma conexión.</li>
-        <li>600 consultas por minuto desde un mismo sitio.</li>
-      </ul>
-      <p>Son valores aproximados y se cuentan por región. Volver a abrir el mismo video en menos de una hora normalmente no suma, porque el navegador lo guarda. Si tu sitio necesita más, escribe a <a href="mailto:contact@kinora.com.co">contact@kinora.com.co</a>.</p>
-      <p>Los datos se renuevan cada 12 horas. No ofrecemos una API de datos abierta: si necesitas los datos en bruto, pide tu propia clave gratuita en TMDB.</p>
+      <p>El generador consulta <code>/api/buscar</code> y <code>/api/video</code>, con un límite de 60 consultas por minuto por conexión y 600 por sitio. La reproducción no pasa por esos límites: la protege el sistema de Kinora.</p>
+      <p>Los datos se renuevan cada 12 horas. No ofrecemos una API de datos abierta: si necesitas los datos en bruto, pide tu propia clave gratuita en TMDB. Si tu sitio necesita más, escribe a <a href="mailto:contact@kinora.com.co">contact@kinora.com.co</a>.</p>
     </section>
 
     <section id="preguntas">
       <h2>Preguntas frecuentes</h2>
       <details><summary>¿Tiene algún costo?</summary><p>No. Es gratis.</p></details>
-      <details><summary>¿Se pueden ver películas o episodios completos?</summary><p>No. Es solo para tráilers.</p></details>
+      <details><summary>¿Se pueden ver películas o episodios completos?</summary><p>Sí. El reproductor reproduce el título completo, igual que en Kinora.</p></details>
       <details><summary>¿Funciona en WordPress?</summary><p>Sí. Agrega un bloque «HTML personalizado» y pega el código. En los planes que no aceptan iframes no se podrá mostrar.</p></details>
       <details><summary>¿Cuántos videos puedo poner en una página?</summary><p>Los que quieras dentro de los límites. Con <code>loading="lazy"</code> solo se cargan los que la visita llega a ver.</p></details>
     </section>

@@ -137,13 +137,13 @@ def site_passed(headers, origin):
     return hmac.compare_digest(match[3], _site_mac(f"{match[1]}.{match[2]}.{host}"))
 
 
-def site_cookie(origin, *, secure):
+def site_cookie(origin, *, secure, embed=False):
     expires = int(time()) + site_seconds()
     nonce = token_hex(8)
     host = urlsplit(origin or "").hostname or ""
     value = f"{expires}.{nonce}.{_site_mac(f'{expires}.{nonce}.{host}')}"
-    flags = "; Secure" if secure else ""
-    return f"{SITE_COOKIE}={value}; Path=/; Max-Age={site_seconds()}; HttpOnly; SameSite=Lax{flags}"
+    same_site = "SameSite=None; Secure; Partitioned" if embed and secure else "SameSite=Lax" + ("; Secure" if secure else "")
+    return f"{SITE_COOKIE}={value}; Path=/; Max-Age={site_seconds()}; HttpOnly; {same_site}"
 
 
 def site_verify(token, origin, config):

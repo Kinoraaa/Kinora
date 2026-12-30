@@ -11,13 +11,15 @@ let relojVista = 0;
 
 function leer() {
   return {
-    tipo: form.elements.tipo.value, id: $('id').value.trim(), temporada: $('temporada').value, idioma: $('idioma').value
+    tipo: form.elements.tipo.value, id: $('id').value.trim(), temporada: $('temporada').value,
+    episodio: $('episodio').value, idioma: $('idioma').value
   };
 }
 
 function actualizar() {
   const datos = leer();
   $('serie').hidden = datos.tipo !== 'serie';
+  $('episodio').hidden = datos.tipo !== 'serie';
   const nota = $('id-nota');
   const valido = idValido(datos.id);
   nota.classList.toggle('mal', !valido);
@@ -32,8 +34,8 @@ function actualizar() {
   relojVista = setTimeout(() => {
     if (ruta === ultima) return;
     ultima = ruta;
-    // Se reemplaza la dirección sin sumar pasos al botón «atrás».
-    $('vista').contentWindow.location.replace(ruta);
+    // El marco redirige a kinora.com.co: ya es otro origen y solo se cambia la dirección.
+    $('vista').src = ruta;
   }, 500);
 }
 
@@ -46,6 +48,7 @@ function elegir(titulo) {
   form.elements.tipo.value = titulo.tipo;
   $('id').value = titulo.id;
   $('temporada').value = '';
+  $('episodio').value = '';
   buscar.value = titulo.titulo;
   mostrar(false);
   actualizar();

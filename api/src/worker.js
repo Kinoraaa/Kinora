@@ -1,7 +1,7 @@
 /**
- * Worker de api.kinora.com.co. Las páginas y el marco del video son archivos fijos; aquí
- * solo entran /api/video y /api/buscar, que consultan TMDB. No toca la VM ni
- * las fuentes de Kinora: `trailer` sale siempre vacío hasta que se active.
+ * Worker de api.kinora.com.co. Las páginas son archivos fijos; aquí entran
+ * /api/video y /api/buscar (TMDB) y /embed/*, que redirige al reproductor real
+ * de kinora.com.co y traduce antes los IDs de IMDb a TMDB.
  */
 import {
   Fallo, TIPOS, darForma, darFormaBusqueda, leerIdioma, leerPedido, leerSitio, sitioBloqueado
@@ -10,6 +10,9 @@ import {
 const VERSION = 'v1';
 const GUARDADO = { video: 12 * 3600, buscar: 6 * 3600, fallo: 600 };
 const NAVEGADOR = 3600;
+
+const SITIO = 'https://kinora.com.co';
+const EMBED = /^\/embed\/(pelicula|serie)\/(tt\d{7,9})(\/\d{1,3}(?:\/\d{1,4})?)?$/;
 
 const json = (cuerpo, estado = 200, cabeceras = {}) => new Response(JSON.stringify(cuerpo), {
   status: estado,
@@ -21,6 +24,37 @@ const json = (cuerpo, estado = 200, cabeceras = {}) => new Response(JSON.stringi
     ...cabeceras
   }
 });
+
+function redirigir(url, ruta) {
+  const destino = new URL(SITIO);
+  destino.pathname = ruta;
+  destino.search = url.search;
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: destino.href,
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex'
+    }
+  });
+}
+
+/** El iframe público vive en Kinora; este Worker solo traduce el ID y redirige. */
+async function embed(env, url) {
+  const ruta = url.pathname;
+  const partes = EMBED.exec(ruta);
+  if (!partes) return redirigir(url, ruta);
+  const [, tipo, imdbId, resto = ''] = partes;
+  try {
+    const hallado = await tmdb(env, `find/${imdbId}`, { external_source: 'imdb_id' });
+    const base = TIPOS[tipo];
+    const tmdbId = hallado[`${base}_results`]?.[0]?.id;
+    if (!tmdbId) return redirigir(url, ruta);
+    return redirigir(url, `/embed/${tipo}/${tmdbId}${resto}`);
+  } catch {
+    return redirigir(url, ruta);
+  }
+}
 
 async function tmdb(env, ruta, params) {
   const clave = env.TMDB_API_KEY;
@@ -92,7 +126,9 @@ async function permitir(limite, clave) {
 async function atender(request, env, ctx) {
   const url = new URL(request.url);
   if (request.method !== 'GET') throw new Fallo('metodo_no_permitido', 405);
-  // Los datos son para el iframe y el generador; no es una copia abierta de TMDB.
+  // El iframe llega desde páginas de terceros (Sec-Fetch-Site: cross-site).
+  if (url.pathname.startsWith('/embed/')) return embed(env, url);
+  // Los datos son para el generador; no es una copia abierta de TMDB.
   const origen = request.headers.get('Sec-Fetch-Site');
   if (origen && origen !== 'same-origin') throw new Fallo('origen_no_permitido', 403);
 

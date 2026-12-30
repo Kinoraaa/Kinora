@@ -28,12 +28,26 @@ const preloadLocale = {
   }
 };
 
+// Las rutas /embed/... de la web usan embed.html (reproductor para el iframe público).
+const embedRoute = {
+  name: 'kinora-embed-route',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const [path, query] = String(req.url || '').split('?');
+      if (path === '/embed' || path.startsWith('/embed/')) {
+        req.url = '/embed.html' + (query ? `?${query}` : '');
+      }
+      next();
+    });
+  }
+};
+
 // En desarrollo el servidor de Vite hace proxy de /api al servidor de Python
 // (server.py, puerto 8000). En produccion server.py sirve ./dist y /api/search.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), PUBLIC_OAUTH_ENV);
   return {
-    plugins: [react(), preloadLocale, process.env.KINORA_ADS_DEMO === '1' && adsDemo()],
+    plugins: [react(), preloadLocale, embedRoute, process.env.KINORA_ADS_DEMO === '1' && adsDemo()],
     envPrefix: [],
     define: Object.fromEntries(PUBLIC_OAUTH_ENV.map(key => [
       `import.meta.env.${key}`,
@@ -49,6 +63,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           main: 'index.html',
+          embed: 'embed.html',
           desktop: 'auth/desktop.html',
           terms: 'terms.html',
           privacy: 'privacy.html'

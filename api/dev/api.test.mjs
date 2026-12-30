@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
 import worker from '../src/worker.js';
 import { darForma, leerPedido, sitioBloqueado } from '../src/titulo.js';
 import { codigoIframe, idValido, rutaVideo } from '../public/recursos/codigo.js';
@@ -29,7 +28,10 @@ async function pedir(ruta, { env = {}, headers = {}, tmdb = () => PELI, method }
     new Request(`https://api.kinora.com.co${ruta}`, { headers, method }), { TMDB_API_KEY: 'k', ...env }, { waitUntil: tarea => tarea }
   );
   const respuesta = await una();
-  return { respuesta, cuerpo: await respuesta.json(), llamadas, una };
+  const texto = await respuesta.text();
+  let cuerpo = null;
+  try { cuerpo = JSON.parse(texto); } catch { /* redirect u otro cuerpo vacío */ }
+  return { respuesta, cuerpo, texto, llamadas, una };
 }
 
 test('acepta TMDB e IMDb, temporadas y nada más', () => {
@@ -93,34 +95,43 @@ test('límites por conexión y por sitio, y sitios bloqueados', async () => {
   assert.ok(sitioBloqueado('a.blog.com', 'blog.com') && !sitioBloqueado('miblog.com', 'blog.com'));
 });
 
+test('el embed redirige al reproductor de Kinora aunque venga de otra página', async () => {
+  const { respuesta, llamadas } = await pedir('/embed/pelicula/603?idioma=en-US', { headers: { 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(respuesta.status, 302);
+  assert.equal(respuesta.headers.get('Location'), 'https://kinora.com.co/embed/pelicula/603?idioma=en-US');
+  assert.equal(llamadas.length, 0);
+  const serie = await pedir('/embed/serie/1399/1/2');
+  assert.equal(serie.respuesta.headers.get('Location'), 'https://kinora.com.co/embed/serie/1399/1/2');
+  assert.equal((await pedir('/embed/pelicula/603', { method: 'POST' })).respuesta.status, 405);
+});
+
+test('el embed traduce IMDb a TMDB y, si falla, redirige igual', async () => {
+  const { respuesta, llamadas } = await pedir('/embed/pelicula/tt0133093', {
+    tmdb: url => (url.pathname.includes('/find/') ? { movie_results: [{ id: 603 }] } : PELI)
+  });
+  assert.equal(respuesta.status, 302);
+  assert.equal(respuesta.headers.get('Location'), 'https://kinora.com.co/embed/pelicula/603');
+  assert.match(llamadas[0].pathname, /find\/tt0133093$/);
+
+  const serie = await pedir('/embed/serie/tt0944947/1?idioma=fr-FR', {
+    tmdb: () => ({ tv_results: [{ id: 1399 }] })
+  });
+  assert.equal(serie.respuesta.headers.get('Location'), 'https://kinora.com.co/embed/serie/1399/1?idioma=fr-FR');
+
+  const caido = await pedir('/embed/pelicula/tt0133093', {
+    tmdb: url => (url.pathname.includes('/find/') ? null : PELI)
+  });
+  assert.equal(caido.respuesta.status, 302);
+  assert.equal(caido.respuesta.headers.get('Location'), 'https://kinora.com.co/embed/pelicula/tt0133093');
+});
+
 test('el generador arma direcciones y código correctos', () => {
-  assert.equal(rutaVideo({ tipo: 'pelicula', id: '603', temporada: '1', idioma: 'es-MX' }), '/embed/pelicula/603');
-  assert.equal(rutaVideo({ tipo: 'serie', id: '1399', temporada: '1', idioma: 'en-US' }), '/embed/serie/1399/1?idioma=en-US');
+  assert.equal(rutaVideo({ tipo: 'pelicula', id: '603', temporada: '1', episodio: '2', idioma: 'es-MX' }), '/embed/pelicula/603');
+  assert.equal(rutaVideo({ tipo: 'serie', id: '1399', temporada: '1', episodio: '2', idioma: 'en-US' }), '/embed/serie/1399/1/2?idioma=en-US');
+  assert.equal(rutaVideo({ tipo: 'serie', id: '1399', temporada: '', episodio: '2', idioma: 'es-MX' }), '/embed/serie/1399');
   const codigo = codigoIframe('https://x', '/e?a=1&b=2');
-  assert.ok(codigo.includes('a=1&amp;b=2') && codigo.includes('aspect-ratio:16/9') && !codigo.includes('sandbox'));
+  assert.ok(codigo.includes('a=1&amp;b=2') && codigo.includes('aspect-ratio:16/9') && codigo.includes('title="Kinora"') && !codigo.includes('sandbox'));
   assert.ok(idValido('tt0133093') && !idValido('"><script>'));
-});
-
-test('los versículos del iframe son los mismos de Kinora', async () => {
-  const { BIBLE_VERSES } = await import('../../src/lib/verses.js');
-  const contexto = { self: {} };
-  vm.runInNewContext(readFileSync(new URL('../public/embed/versiculos.js', import.meta.url), 'utf8'), contexto);
-  assert.deepEqual(JSON.parse(JSON.stringify(contexto.self.KinoraVersiculos)), BIBLE_VERSES, 'Ejecuta: node api/dev/versiculos.mjs');
-});
-
-const guardia = (() => {
-  const caja = {};
-  vm.runInNewContext(readFileSync(new URL('../public/embed/guardia.js', import.meta.url), 'utf8'), caja);
-  return caja.KinoraGuardia;
-})();
-
-test('sandbox: se detecta dentro de un iframe y no en uno normal', () => {
-  const ventana = (origin, document) => { const v = { origin, document, self: 1, top: 2 }; return v; };
-  const prohibido = { get domain() { return 'x'; }, set domain(_) { throw Object.assign(new Error(), { name: 'SecurityError' }); } };
-  assert.equal(guardia.enSandbox(ventana('https://x', { domain: 'x' })), false);
-  assert.equal(guardia.enSandbox(ventana('null', { domain: '' })), true);
-  assert.equal(guardia.enSandbox(ventana('https://x', prohibido)), true);
-  assert.equal(guardia.enSandbox({ origin: 'null', self: 1, top: 1, document: prohibido }), false);
 });
 
 test('las donaciones son las mismas de Kinora, con sus QR', async () => {

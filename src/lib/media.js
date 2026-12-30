@@ -86,6 +86,10 @@ export function metadataLocale() {
 }
 
 const protectedPlaybackPaths = new Set(['/api/stream', '/api/tv/play']);
+// El iframe /embed/ corre en un marco de terceros: el servidor necesita saberlo
+// para emitir cookies Partitioned (SameSite=None) en vez de SameSite=Strict/Lax.
+const embedRequestHeaders = /^\/embed(?:\/|$)/.test(window.location.pathname)
+  ? { 'X-Kinora-Embed': '1' } : {};
 export const isPlaybackVerificationError = error => error?.message?.startsWith('media_turnstile_');
 let mediaBootstrap = Promise.resolve();
 let mediaSessionReady = false;
@@ -96,6 +100,7 @@ function playbackBootstrap(signal, { prefetch = false, onVerification, quiet = f
     if (prefetch && mediaSessionReady) return undefined;
     const response = await fetch('/api/session/bootstrap', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+      headers: embedRequestHeaders,
       referrerPolicy: 'same-origin',
       priority: prefetch || quiet ? 'low' : 'auto',
     });
@@ -128,7 +133,7 @@ export async function primePlaybackVerification(signal) {
   const headers = await playbackBootstrap(signal, { quiet: true });
   if (!headers) return;
   await fetch('/api/session/verify', {
-    method: 'POST', headers, signal, credentials: 'same-origin', cache: 'no-store',
+    method: 'POST', headers: { ...headers, ...embedRequestHeaders }, signal, credentials: 'same-origin', cache: 'no-store',
     referrerPolicy: 'same-origin', priority: 'low',
   });
 }
@@ -137,6 +142,7 @@ export async function primePlaybackVerification(signal) {
 export function reportPlaybackStarted() {
   mediaBootstrap.then(() => fetch('/api/stream/started', {
     method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: embedRequestHeaders,
     referrerPolicy: 'same-origin', priority: 'low', keepalive: true,
   })).catch(() => {});
 }
@@ -235,7 +241,7 @@ export async function api(path, params = {}, signal, { onRequest, onVerification
   const progressive = onCandidate && typeof ReadableStream !== 'undefined' && typeof TextDecoder !== 'undefined';
   const res = await fetch(url, {
     signal,
-    headers: progressive ? { ...headers, Accept: 'application/x-ndjson' } : headers,
+    headers: { ...headers, ...embedRequestHeaders, ...(progressive ? { Accept: 'application/x-ndjson' } : {}) },
     referrerPolicy: 'same-origin',
     cache: 'no-store',
     credentials: 'same-origin',

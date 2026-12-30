@@ -2073,7 +2073,7 @@ _SERIES_WORDS = (
 )
 # Las mismas de src/lib/appDownloads.js: abren la portada con el panel de descargas.
 _DOWNLOAD_WORDS = ("descarga", "descargas", "download", "downloads")
-_NOINDEX_PREFIX = ("buscar", "historial", "history", "mi-lista", "my-list", "sala", "control")
+_NOINDEX_PREFIX = ("buscar", "historial", "history", "mi-lista", "my-list", "sala", "control", "embed")
 
 # Géneros localizados por TMDB (los usa el filtro de Películas/Series).
 _GENRE_CACHE: dict = {}
@@ -2864,10 +2864,20 @@ def _tv_language_catalog(language):
                 group["channels"].setdefault(channel["id"], channel)
     from streams.tv_groups import ORDER
 
+    taken = set()
     return [
-        {**group, "channels": list(group["channels"].values())}
+        {**group, "channels": [_with_own_slug(channel, taken) for channel in group["channels"].values()]}
         for group in sorted(groups.values(), key=lambda group: ORDER[group["id"]]) if group["channels"]
     ]
+
+
+def _with_own_slug(channel, taken):
+    """«UFC» y «UFC☆» quedan con el mismo slug: sin distinguirlos, uno abría el otro."""
+    slug, number = channel["slug"], 2
+    while slug in taken:
+        slug, number = f"{channel['slug'][:85]}-{number}", number + 1
+    taken.add(slug)
+    return channel if slug == channel["slug"] else {**channel, "slug": slug}
 
 
 def _tv_channels(language="es"):
@@ -2939,16 +2949,26 @@ def _tv_favorites(user_id):
     return [channel for channel in map(_tv_listed, channel_ids(user_id)) if channel]
 
 
+def _tv_channel_id_ok(value):
+    """Los ids de algunas fuentes llevan espacios, «&» o «☆»: decide el catálogo, no el alfabeto."""
+    return 0 < len(value) <= 160 and value.isprintable()
+
+
 def _tv_find(value):
     wanted = _slugify(value)
     if not wanted:
         return None
     prefix = wanted.partition("-")[0]
     language = prefix if prefix in {"en", "intl"} else "es"
+    similar = None
     for catalog in ((language, "en") if language == "es" else (language,)):
         for channel in _tv_channels(catalog):
-            if channel["slug"] == wanted or _slugify(channel["id"]) == wanted:
+            if channel["id"] == value:
                 return channel
+            if not similar and (channel["slug"] == wanted or _slugify(channel["id"]) == wanted):
+                similar = channel
+        if similar:
+            return similar
     return None
 
 
@@ -2973,7 +2993,7 @@ def _tv_seo(parts, base):
         base["title"] = f"{parts[1].replace('-', ' ').title()} — {SITE_NAME}"
         base["canonical"] = f"{SITE_URL}/tv/{parts[1]}"
         return base
-    image = f"{SITE_URL}/og/channel/{channel['id']}.png"
+    image = f"{SITE_URL}/og/channel/{quote(channel['id'], safe='')}.png"
     url = f"{SITE_URL}/tv/{channel['slug']}"
     base.update(
         {
@@ -3094,6 +3114,20 @@ class Handler(SimpleHTTPRequestHandler):
         path = unquote(urlparse(self.path).path)
         if not path.startswith("/") or "\\" in path or any(ord(char) < 32 for char in path):
             return self.send_error(404)
+        root = Path(self.directory).resolve()
+        # El iframe público de la API aterriza aquí: página mínima con el reproductor real.
+        if path == "/embed" or path.startswith("/embed/"):
+            embed = root / "embed.html"
+            if embed.is_symlink() or not embed.is_file():
+                return self.send_error(404)
+            raw = embed.read_bytes()
+            self._media_document = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "private, no-store")
+            self.end_headers()
+            return io.BytesIO(raw)
         if path == "/sitemap.xml":
             xml = None
             try:
@@ -3107,7 +3141,6 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_header("Cache-Control", "public, max-age=3600")
                 self.end_headers()
                 return io.BytesIO(xml)
-        root = Path(self.directory).resolve()
         if path == "/":
             # La portada también lleva el HTML previo con enlaces a fichas.
             index = root / "index.html"
@@ -3188,7 +3221,11 @@ class Handler(SimpleHTTPRequestHandler):
                     and self._issues_visit_cookie() and not self._external_worker()):
                 from streams.playback_access import document_visit_cookie
 
-                cookie = document_visit_cookie(self.headers, ip=self._client_ip(), origin=self._media_target())
+                raw_path = urlparse(self.path).path
+                is_embed = raw_path == "/embed" or raw_path.startswith("/embed/")
+                cookie = document_visit_cookie(
+                    self.headers, ip=self._client_ip(), origin=self._media_target(), embed=is_embed
+                )
                 if cookie:
                     self.send_header("Set-Cookie", cookie)
         if (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower() == "https":
@@ -3214,10 +3251,15 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
             self.send_header("Access-Control-Allow-Origin", "*")
         frames = "'self'"
-        if urlparse(self.path).path == "/auth/desktop.html":
+        raw_path = urlparse(self.path).path
+        is_embed = raw_path == "/embed" or raw_path.startswith("/embed/")
+        if raw_path == "/auth/desktop.html":
             frames = "'none'"
             self.send_header("X-Frame-Options", "DENY")
             self.send_header("Cache-Control", "no-store")
+        elif is_embed:
+            # El embed se inserta en páginas de terceros; sin X-Frame-Options.
+            frames = "*"
         else:
             self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Content-Security-Policy", f"object-src 'none'; base-uri 'none'; frame-ancestors {frames}")
@@ -3455,6 +3497,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _issues_visit_cookie(self) -> bool:
         return _env_flag("KINORA_MEDIA_REQUIRE_WEB_VISIT") or _env_flag("KINORA_API_REQUIRE_WEB_VISIT")
+
+    def _embed_request(self) -> bool:
+        """¿La petición sale del reproductor /embed/ (iframe de terceros)?"""
+        if (self.headers.get("X-Kinora-Embed") or "").strip() == "1":
+            return True
+        ref = urlparse(self.headers.get("Referer") or "").path
+        return ref == "/embed" or ref.startswith("/embed/")
 
     def _web_only_reject(self, path: str) -> str:
         """Motivo de rechazo para las API de la web, o "" si pasa."""
@@ -3956,7 +4005,9 @@ class Handler(SimpleHTTPRequestHandler):
         error = media_turnstile.site_verify(body.get("token") if isinstance(body, dict) else "", origin, config)
         if error:
             return self.send_json(503 if error.endswith("_unavailable") else 403, {"ok": False, "error": error})
-        cookie = media_turnstile.site_cookie(origin, secure=self._cookie_secure())
+        cookie = media_turnstile.site_cookie(
+            origin, secure=self._cookie_secure(), embed=self._embed_request()
+        )
         return self.send_json(200, {"ok": True}, headers={"Set-Cookie": cookie})
 
     def _media_control(self, path):
@@ -4001,9 +4052,9 @@ class Handler(SimpleHTTPRequestHandler):
         """El reproductor cuenta si el canal cargó. Solo vale si se le entregó señal."""
         from streams import tv_health
 
-        value = self.headers.get("X-Kinora-Channel", "")
+        value = unquote(self.headers.get("X-Kinora-Channel", ""))
         played = self.headers.get("X-Kinora-Played", "")
-        if not re.fullmatch(r"[\w-]{1,160}", value) or played not in ("0", "1"):
+        if not _tv_channel_id_ok(value) or played not in ("0", "1"):
             return self.send_json(400, {"ok": False, "error": "invalid_report"})
         channel = _tv_find(value)
         if channel and tv_health.was_opened(channel["id"], network):
@@ -4190,7 +4241,10 @@ class Handler(SimpleHTTPRequestHandler):
             ):
                 options["challenge_seconds"] = media_turnstile.CHALLENGE_SECONDS
                 widget = {"turnstile": {"sitekey": config[0], "action": media_turnstile.ACTION, "guest": not user}}
-            nonce, headers = bootstrap(self.headers, ip=ip, secure=self._cookie_secure(), origin=origin, **options)
+            nonce, headers = bootstrap(
+                self.headers, ip=ip, secure=self._cookie_secure(), origin=origin,
+                embed=self._embed_request(), **options
+            )
             return self.send_json(200, {"ok": True, "challenge": nonce, **widget}, headers=headers)
         if u.path not in (
             "/api/room",
@@ -5103,7 +5157,7 @@ class Handler(SimpleHTTPRequestHandler):
 
                 tv_health.begin()
                 value = p.get("channel", "")
-                if not re.fullmatch(r"[\w-]{1,160}", value):
+                if not _tv_channel_id_ok(value):
                     return self.send_json(400, {"error": "invalid_channel"})
                 bridge = self._activity_bridge()
                 if not (_RL.allow(f"activity-title:{bridge}", 16) if bridge

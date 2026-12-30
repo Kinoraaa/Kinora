@@ -289,6 +289,99 @@ Sendvid, YourUpload, Vimeos). Lo aprovechable:
   «Dublado» y validaron con `validate_stream` usando el Referer de watchplay.
 - [ ] Comprobar en la app que el selector `pt-BR` elige `pobreflix` y reproduce.
 
+### Fase 4f — Redecanais (portugués, implementado, dic-2026)
+
+- [x] **Redecanais** (`redecanais.id`, sin licencia visible; implementación
+  propia): `streams/providers/redecanais.py` resuelve por TMDB id sin navegador.
+  Busca el título en el mapa público del sitio (`/final_mapafilmes.txt` para
+  películas, `/final_mapa.txt` para series) y solo usa entradas «Dublado» o
+  «Nacional»; en series toma el enlace «Dublado» de cada episodio. La página
+  lleva a `/embed.php?vid=…` y al reproductor `/player3/server.php`. El
+  provider arma el token de `POST /player3/serverforms.api` (ofuscación XOR
+  reversible con tabla fija de 256 B y clave de 16 B), envía las dos cabeceras
+  que añade el service worker (`x-requested-with: RC-Site-Requests` y
+  `h31ffadrg3bb7: h31ffadrg3fj345a`; sin ellas el borde responde 521), abre el
+  sobre `{rcEnvelope, key, data}` y pide el `rctoken` al decoder
+  (`/player3/rc-player/player/dist/jquery.videojs.4.5.2.api`). De las
+  constantes `VIDEO_URL_POST_BASE64_*` salen el `vod` y sus variantes (MP4
+  firmado por IP). Cadena `pt-BR` (y `pt`) detrás de `pobreflix`; sin
+  interruptor.
+- [x] El CDN `*.null-null.shop` exige las mismas dos cabeceras del service
+  worker; sin ellas contesta 404. El provider devuelve `stream_headers` con
+  esas cabeceras, así que Kinora entrega el MP4 por su proxy.
+- [x] Verificación en vivo (dic-2026): película «Matrix» (Dublado, 1999) y
+  episodio «Breaking Bad» 1x1 (Dublado) devolvieron URLs directas con Range
+  206 `video/mp4` (`ftypisom`).
+- [ ] Comprobar en la app que el selector `pt-BR` elige `redecanais` y reproduce.
+
+### Fase 4g — Cinemaos (inglés y francés, implementado, dic-2026)
+
+- [x] **Cinemaos** (`cinemaos.in`, espejo del mismo sitio que `cinemaos.tech`,
+  que está detrás de Turnstile; sin licencia visible; implementación propia):
+  `streams/providers/cinemaos.py` resuelve por TMDB id sin navegador. La ficha
+  `/watch/movie/<tmdb>` o `/watch/tv/<tmdb>?season=S&episode=E` trae el
+  `scrapeToken` y el `imdb_id` en el RSC de Next.js. Con ellos se firma
+  `GET /api/relay/scrape?type=…&tmdbId=…&imdbId=…&t=…&ry=…&secret=…&_st=…&scraper=…`:
+  `secret` es un HMAC-SHA256 encadenado sobre
+  `tmdbId:<id>[|imdbId:<tt>][|seasonId:<s>|episodeId:<e>]`.
+- [x] La respuesta de cada scraper viene cifrada (`data.encrypted`, `cin`,
+  `mao`, `salt`, `version`): PBKDF2-HMAC-SHA256 (100.000 iteraciones con la
+  clave pública del cliente) → AES-256-GCM (`cin` es el IV; `encrypted+mao`
+  el texto cifrado con etiqueta). El JSON descifrado trae `sources` con URL,
+  tipo (`hls`/`mp4`/`dash`), calidad e idioma.
+- [x] Scrapers usados: `mb2` (MovieBox MP4), `f8` (Bolt HLS) y `nx` (Nxsha
+  HLS/DASH). En inglés se filtra por etiqueta explícita (`langCode` en/eng o
+  `language` English) y por las pistas `LANGUAGE="en"` de los masters
+  multi-audio de Nxsha. En francés se aceptan etiquetas `fr`, masters HLS con
+  pista `LANGUAGE="fr"` (p. ej. «Neo Pure») y fuentes «OST/Original» cuando
+  TMDB dice que la obra se rodó en francés. Las fuentes DASH (como el «French
+  Dub» de Neo Ultra) se descartan porque el player no reproduce MPD.
+- [x] Sin `ref_url` y con el CDN de MovieBox (`*.hakunaymatata.com`) en la
+  lista sin `Referer` de `hls_local`: ese CDN contesta 429 a cualquier
+  `Referer`, y el proxy manda por defecto el del propio host. Los hosts se
+  marcan con `trust_host` para el proxy.
+- [x] Registro: cadena `en` (tras `vidzee`) y cadena `fr` (tras `voiranime`),
+  alias `cinemaos.tech`/`cinemaos.in`, `_ID_BASED_PROVIDERS`, `_ids_for_provider`
+  (solo TMDB numérico) y `_ENGLISH_VERIFIED` (filtra el audio por etiqueta).
+  Interruptor opcional `CINEMAOS_BASE_URL` (por defecto `https://cinemaos.in`).
+- [x] Verificación en vivo (dic-2026): película 550 y serie 256726 1x2 en
+  inglés; película 550 e «Intouchables» (77338) en francés; candidatos
+  validados con `validate_stream` (MovieBox MP4, Bolt HLS, Nxsha HLS).
+- [ ] Comprobar en la app que el selector EN/FR elige `cinemaos` y reproduce.
+
+### Fase 4h — JtgFlix (inglés, implementado, dic-2026)
+
+- [x] **JtgFlix** (`jtgflix.xyz`): la ficha es un agregador de iframes Next.js;
+  su `/api/playback-source` exige Turnstile y no se usa. `streams/providers/jtgflix.py`
+  consulta en paralelo por TMDB id los dos servidores de su lista que responden
+  sin navegador y entregan HLS inglés:
+  - **Cinezo Live / Helium** por su backend Jennifer (Punkflix):
+    `GET https://punkflix.net/movie/<tmdb>.json` o `/tv/<tmdb>/<s>/<e>.json`
+    (Referer `https://player.cinezo.live/`). El master multi-audio se acepta si
+    declara `LANGUAGE="en"`; si solo trae `und`/una pista, se acepta cuando
+    TMDB dice que la obra se rodó en inglés. Los otros backends de Cinezo
+    (VidGold, Yenime, Flikhub) daban 404/403 desde el servidor en dic-2026.
+  - **VidBolt** (`vidbolt.xyz`): la ficha `/movie/<tmdb>` o `/tv/<tmdb>/<s>/<e>`
+    trae `window.__vbTok`; con ese token y una sesión con cookies se llama a
+    `GET /api/resolve?type=…&id=…[&season=…&episode=…]&hevc=0` y se toma el
+    master HLS con `LANGUAGE="en"` (se descartan las fuentes `separate` 4K).
+- [x] CDN y cabeceras: `media.punkflix.net` exige `Referer:
+  https://player.cinezo.live/`; `api.vidbolt.cymru` e `img.vidbolt.cymru`
+  exigen `Referer: https://vidbolt.xyz/`. Ambos dominios quedan en
+  `hls_local._DEFAULT_ALLOW_SUFFIXES` y en las tablas de Referer
+  (`hls_local._REFERER_BY_SUFFIX` y `streams/referers._BY_HOST`). El provider
+  devuelve `ref_url=""` y `stream_headers={"Sec-Fetch-Dest": "empty"}` porque
+  `curl_cffi` manda `Sec-Fetch-Dest: document` por defecto y el CDN de VidBolt
+  contesta 404.
+- [x] Descartados del scrape de jtgflix: `vidlink` (solo DASH), `streamingnow`
+  y `multiembed` (Turnstile en el reproductor), `vidcore` (su web prohíbe el
+  acceso automático) y los que ya estaban en la cadena EN (`vidup`, `vidfast`,
+  `vidnest`, `vidsrc`, `cinemaos`).
+- [x] Registro: cadena `en` (tras `cinemaos`), alias `jtgflix.xyz`,
+  `_ID_BASED_PROVIDERS`, `_ids_for_provider` (solo TMDB numérico) y
+  `_ENGLISH_VERIFIED`. Sin interruptor nuevo.
+- [ ] Comprobar en la app que el selector EN elige `jtgflix` y reproduce.
+
 ### Fase 5 — Referencias y extras
 
 - **Kino Resolver**: revisar resolutores de hosters que falten en Kinora.

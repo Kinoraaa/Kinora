@@ -71,6 +71,17 @@ async function loadLocale(code) {
 /** El idioma inicial, ya descargado: hay que esperarlo antes de montar la app. */
 export const i18nReady = loadLocale(detect()).catch(() => loadLocale(DEFAULT_LOCALE).catch(() => {}));
 
+/** Descarga un idioma concreto antes de montar (p. ej. el embed que trae ?idioma=). */
+export async function preloadLocale(code) {
+  const resolved = resolveLocale(code);
+  try {
+    await loadLocale(resolved);
+  } catch {
+    /* queda el idioma detectado */
+  }
+  return resolved;
+}
+
 const read = (dictionary, path) =>
   path.split('.').reduce((node, key) => (node && typeof node === 'object' ? node[key] : undefined), dictionary);
 
@@ -86,8 +97,8 @@ const I18nContext = createContext({
   setLocale: () => {}
 });
 
-export function I18nProvider({ children }) {
-  const [locale, setLocaleState] = useState(detect);
+export function I18nProvider({ children, initialLocale = null }) {
+  const [locale, setLocaleState] = useState(() => (initialLocale ? resolveLocale(initialLocale) : detect()));
   const dir = RTL.has(locale) ? 'rtl' : 'ltr';
 
   const wantedRef = useRef(locale);

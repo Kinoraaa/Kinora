@@ -249,6 +249,11 @@ class SignedProxyTests(unittest.TestCase):
         signed = (("https://s1.vimeos.net/a.m3u8", "", _Session().headers, True),)
         self.assertEqual(_inherit_signing(signed, segment, segment=True), segment)
 
+    def setUp(self):
+        from streams import hls_local
+
+        self.enterContext(patch.object(hls_local, "_LIVE_COPIES", hls_local._LiveCopies()))
+
     def request(self, session, name):
         import io
         from unittest.mock import Mock
@@ -335,6 +340,40 @@ class SignedProxyTests(unittest.TestCase):
         replies = [self.answer(409), self.answer(409), self.answer()]
         with patch.object(hls_local, "fetch_media", side_effect=replies), patch.object(hls_local.time, "sleep"):
             self.assertEqual(self.request(_Session(), "a"), 200)
+
+    def test_a_rejected_channel_rests_and_keeps_its_last_list(self):
+        from streams import hls_local
+
+        clock = [100.0]
+        with patch.object(hls_local.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(hls_local.time, "sleep"), patch.object(hls_local, "fetch_media") as cdn:
+            def ask(*replies):
+                cdn.reset_mock()
+                cdn.side_effect = replies
+                return self.request(_Session(), "a"), cdn.call_count
+
+            self.assertEqual(ask(self.answer()), (200, 1))
+            self.assertEqual(ask(), (200, 0))  # otro espectador en el mismo instante
+            clock[0] += 4
+            self.assertEqual(ask(*[self.answer(409)] * 3), (200, 3))  # el corte no llega al reproductor
+            clock[0] += 2
+            self.assertEqual(ask(), (200, 0))  # descansa: no se le pregunta
+            clock[0] += 2
+            self.assertEqual(ask(self.answer(409)), (200, 1))  # sigue rechazando: un solo intento
+            clock[0] += 5
+            self.assertEqual(ask(), (200, 0))
+            clock[0] += 2
+            self.assertEqual(ask(self.answer()), (200, 1))  # volvió
+            clock[0] += 60
+            self.assertEqual(ask(*[self.answer(409)] * 3), (502, 3))  # la lista ya es vieja: se dice la verdad
+
+    def test_a_dead_channel_is_not_covered_by_its_last_list(self):
+        from streams import hls_local
+
+        with patch.object(hls_local._LiveCopies, "FRESH", 0), \
+                patch.object(hls_local, "fetch_media", side_effect=[self.answer(), self.answer(404)]):
+            self.assertEqual(self.request(_Session(), "a"), 200)
+            self.assertEqual(self.request(_Session(), "a"), 404)
 
     def test_lock_is_released_before_writing_to_the_viewer(self):
         import io
