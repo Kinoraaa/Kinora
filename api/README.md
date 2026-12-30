@@ -17,12 +17,19 @@ ni `server.py`, y no reproduce películas ni episodios.
   - `embed/versiculos.js`: copia de `src/lib/verses.js` para la portada. Se rehace con `node api/dev/versiculos.mjs`.
   - `embed/guardia.js`: detecta el `sandbox` para explicarlo.
 - `dev/pruebas.mjs`: TMDB de ejemplo (:8790) y «otra página» que inserta el video (:8791).
-- Pruebas: `tests/apiVideo.test.mjs` (entran en `npm run check`).
+- `dev/api.test.mjs`: pruebas (entran en `npm run check`).
 
 ## Reglas
 - Es para tráilers oficiales y video con permiso. No conectarlo a `streams/`.
 - `trailer` sale siempre `null` hasta que se active.
 - Los datos no se ofrecen como API abierta: `/api/*` rechaza peticiones de otros orígenes.
+
+## La VM no guarda esta carpeta
+Se excluye una sola vez, dentro del clon de la VM. No toca lo demás ni reinicia nada, y vale para los siguientes `git pull`:
+```
+git config core.sparseCheckout true && git config core.sparseCheckoutCone false && printf '/*\n!/api/\n' > .git/info/sparse-checkout && git sparse-checkout reapply
+```
+Por eso nada fuera de `api/` puede depender de ella.
 
 ## Probar en local
 ```

@@ -110,8 +110,8 @@ def run_tests():
 
 
 def run_js_tests():
-    """Tests de frontend con el runner nativo de Node (`tests/*.test.mjs`, < 1 s)."""
-    files = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "tests").glob("*.test.mjs"))
+    """Tests con el runner nativo de Node (< 1 s). Los de `api/` solo donde está esa carpeta: la VM no la tiene."""
+    files = sorted(str(p.relative_to(ROOT)) for d in ("tests", "api/dev") for p in (ROOT / d).glob("*.test.mjs"))
     node = shutil.which("node")
     if not files:
         return None, "sin tests .mjs", ""

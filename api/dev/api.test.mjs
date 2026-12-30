@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import worker from '../api/src/worker.js';
-import { darForma, leerPedido, sitioBloqueado } from '../api/src/titulo.js';
-import { codigoIframe, idValido, rutaVideo } from '../api/public/recursos/codigo.js';
+import worker from '../src/worker.js';
+import { darForma, leerPedido, sitioBloqueado } from '../src/titulo.js';
+import { codigoIframe, idValido, rutaVideo } from '../public/recursos/codigo.js';
 
 const q = texto => new URLSearchParams(texto);
 const falla = (texto, codigo) => assert.throws(() => leerPedido(q(texto)), error => error.codigo === codigo);
@@ -102,15 +102,15 @@ test('el generador arma direcciones y código correctos', () => {
 });
 
 test('los versículos del iframe son los mismos de Kinora', async () => {
-  const { BIBLE_VERSES } = await import('../src/lib/verses.js');
+  const { BIBLE_VERSES } = await import('../../src/lib/verses.js');
   const contexto = { self: {} };
-  vm.runInNewContext(readFileSync(new URL('../api/public/embed/versiculos.js', import.meta.url), 'utf8'), contexto);
+  vm.runInNewContext(readFileSync(new URL('../public/embed/versiculos.js', import.meta.url), 'utf8'), contexto);
   assert.deepEqual(JSON.parse(JSON.stringify(contexto.self.KinoraVersiculos)), BIBLE_VERSES, 'Ejecuta: node api/dev/versiculos.mjs');
 });
 
 const guardia = (() => {
   const caja = {};
-  vm.runInNewContext(readFileSync(new URL('../api/public/embed/guardia.js', import.meta.url), 'utf8'), caja);
+  vm.runInNewContext(readFileSync(new URL('../public/embed/guardia.js', import.meta.url), 'utf8'), caja);
   return caja.KinoraGuardia;
 })();
 
@@ -124,16 +124,16 @@ test('sandbox: se detecta dentro de un iframe y no en uno normal', () => {
 });
 
 test('las donaciones son las mismas de Kinora, con sus QR', async () => {
-  const { DONATION_COINS } = await import('../src/lib/donations.js');
-  const { MONEDAS } = await import('../api/public/recursos/donaciones.js');
+  const { DONATION_COINS } = await import('../../src/lib/donations.js');
+  const { MONEDAS } = await import('../public/recursos/donaciones.js');
   assert.deepEqual(MONEDAS, DONATION_COINS.map(({ id, symbol, network, address }) => ({ id, symbol, network, address })), 'Ejecuta: node api/dev/donaciones.mjs');
   for (const { id, qr } of DONATION_COINS) {
-    const leer = ruta => readFileSync(new URL(`../${ruta}`, import.meta.url));
+    const leer = ruta => readFileSync(new URL(`../../${ruta}`, import.meta.url));
     assert.ok(leer(`public${qr}`).equals(leer(`api/public/recursos/donaciones/${id}.png`)), `QR distinto: ${id}`);
   }
 });
 
 test('el pie es el mismo en la página y en la documentación', () => {
-  const pie = ruta => readFileSync(new URL(`../api/public/${ruta}`, import.meta.url), 'utf8').match(/<footer[\s\S]*<\/footer>/)[0];
+  const pie = ruta => readFileSync(new URL(`../public/${ruta}`, import.meta.url), 'utf8').match(/<footer[\s\S]*<\/footer>/)[0];
   assert.equal(pie('index.html'), pie('docs/index.html'));
 });
