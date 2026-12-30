@@ -42,6 +42,7 @@ _COOKIE_SECONDS = 90 * 86400
 _grants = OrderedDict()
 _challenges = OrderedDict()
 _titles_by_network = OrderedDict()
+_guest_titles = OrderedDict()
 _lock = Lock()
 
 
@@ -564,6 +565,35 @@ def allow_title(ip, title):
             return False
         titles.add(title)
         return True
+
+
+# Títulos distintos que un invitado puede buscar desde una red: (por hora, por día).
+# La red que más ve pide unos 18 por hora y 21 en un día; quien copia el catálogo pide
+# cientos. Quien no pasó el captcha (navegadores de TV, donde no carga) tiene la mitad:
+# decir «soy una TV» es solo una cabecera y no puede valer más que verificarse.
+GUEST_TITLES = {True: (60, 200), False: (30, 100)}
+
+
+def allow_guest_title(ip, title, *, verified, purpose="play"):
+    """Tope por hora y por día; volver a un título ya contado no gasta cupo."""
+    key = (client_network(ip), purpose)
+    now = time.monotonic()
+    hourly, daily = GUEST_TITLES[bool(verified)]
+    with _lock:
+        titles = _guest_titles.setdefault(key, OrderedDict())
+        _guest_titles.move_to_end(key)
+        while len(_guest_titles) > _MAX_GRANTS:
+            _guest_titles.popitem(last=False)
+        while titles and next(iter(titles.values())) <= now - 86400:
+            titles.popitem(last=False)
+        if title in titles:
+            return True
+        if len(titles) < daily and sum(1 for at in titles.values() if at > now - 3600) < hourly:
+            titles[title] = now
+            return True
+    print(f"[media-security] guest_title_limit network={_digest(key[0])[:12]} "
+          f"verified={int(bool(verified))} {purpose}", flush=True)
+    return False
 
 
 def revoke(*, prefix="", user_id=""):

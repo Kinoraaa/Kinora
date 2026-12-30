@@ -83,6 +83,7 @@ export default function EmbedApp() {
   const [audioLang, setAudioLang] = useState(route?.audioLang || 'es-MX');
   const [streamData, setStreamData] = useState(null);
   const [streamLoading, setStreamLoading] = useState(false);
+  const [gateReady, setGateReady] = useState(false); // verificación de entrada resuelta
   const [streamError, setStreamError] = useState('');
   const [retryLookup, setRetryLookup] = useState(0);
   const [freshLookup, setFreshLookup] = useState(0);
@@ -225,6 +226,8 @@ export default function EmbedApp() {
     setStreamData(null);
     setProviderSlots(EMPTY);
     setActiveSlot(null);
+    // Buscar antes de verificar gastaría el intento y pediría un segundo captcha.
+    if (!gateReady) return undefined;
 
     const params = {
       id: streamId,
@@ -282,7 +285,7 @@ export default function EmbedApp() {
       controller.abort();
     };
   }, [
-    route, sandboxed, canResolve, streamId, imdbId, isSeries, season, episodeNumber,
+    gateReady, route, sandboxed, canResolve, streamId, imdbId, isSeries, season, episodeNumber,
     audioLang, lookupKey, retryLookup, freshLookup, t, getPlaybackTrace
   ]);
 
@@ -497,7 +500,7 @@ export default function EmbedApp() {
 
   return (
     <main className="embed-app">
-      <SiteGate />
+      <SiteGate discreet onReady={() => setGateReady(true)} />
       {embedFallback ? (
         <div className="embed-app__fallback">
           <EmbedPlayer

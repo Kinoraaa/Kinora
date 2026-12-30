@@ -81,7 +81,7 @@ def _key(headers, browser, ip, origin, config):
 
 def verified(headers, *, browser, ip, origin, config):
     # Quien pasó la verificación al entrar al sitio no vuelve a verla en el reproductor.
-    if site_passed(headers, origin):
+    if site_passed(headers, origin, ip):
         return True
     if not browser:
         return False
@@ -127,14 +127,35 @@ def _site_mac(payload):
     return hmac.new(sha256(b"kinora-site-pass:" + secret).digest(), payload.encode(), sha256).hexdigest()[:40]
 
 
-def site_passed(headers, origin):
+# Redes desde las que se usó cada verificación. Un teléfono alterna entre wifi y datos;
+# la misma cookie en más redes es una copia repartida y vuelve a pedir el captcha.
+_MAX_PASS_NETWORKS = 6
+_pass_networks = OrderedDict()
+
+
+def _pass_network_allowed(nonce, ip):
+    network = client_network(ip)
+    with _lock:
+        networks = _pass_networks.setdefault(nonce, set())
+        _pass_networks.move_to_end(nonce)
+        while len(_pass_networks) > _MAX_VERIFIED:
+            _pass_networks.popitem(last=False)
+        if network not in networks and len(networks) >= _MAX_PASS_NETWORKS:
+            return False
+        networks.add(network)
+    return True
+
+
+def site_passed(headers, origin, ip=""):
     cookies = _cookies(headers)
     value = cookies[SITE_COOKIE].value if SITE_COOKIE in cookies else ""
     match = re.fullmatch(r"([0-9]{10})\.([0-9a-f]{16})\.([0-9a-f]{40})", value)
     if not match or int(match[1]) <= time():
         return False
     host = urlsplit(origin or "").hostname or ""
-    return hmac.compare_digest(match[3], _site_mac(f"{match[1]}.{match[2]}.{host}"))
+    if not hmac.compare_digest(match[3], _site_mac(f"{match[1]}.{match[2]}.{host}")):
+        return False
+    return not ip or _pass_network_allowed(match[2], ip)
 
 
 def site_cookie(origin, *, secure, embed=False):

@@ -3931,6 +3931,29 @@ class Handler(SimpleHTTPRequestHandler):
             return media_turnstile.verify(self.headers, **values)
         return ""
 
+    def _guest_title_allowed(self, user, browser, ip, origin, title, purpose="play"):
+        """Cupo de títulos de un invitado; con sesión ya hay un tope por cuenta."""
+        if user or self._activity_bridge() or self._local_preview():
+            return True
+        from streams import media_turnstile
+        from streams.playback_access import allow_guest_title
+
+        # Con el captcha apagado nadie puede verificarse: cupo completo para todos.
+        config = media_turnstile.configuration(None)
+        verified = not config or media_turnstile.verified(
+            self.headers, browser=browser, ip=ip, origin=origin, config=config)
+        return allow_guest_title(ip, title, verified=verified, purpose=purpose)
+
+    def _prefetch_verified(self, user, browser, ip, origin):
+        """Adelantar una búsqueda cuesta lo mismo que reproducir: exige la misma verificación."""
+        from streams import media_turnstile
+
+        if self._activity_bridge() or self._local_preview():
+            return True
+        config = media_turnstile.configuration(user, media_turnstile.visitor_agent(self.headers))
+        return not config or all(config) and media_turnstile.verified(
+            self.headers, browser=browser, ip=ip, origin=origin, config=config)
+
     def _cast_start(self):
         """Cambia el permiso del navegador por un enlace que la TV puede abrir sola."""
         from streams.playback_access import CAST_PATH, browser_request, client_network, issue_cast, subtitles_allowed
@@ -5123,7 +5146,7 @@ class Handler(SimpleHTTPRequestHandler):
 
                 config = media_turnstile.site_configuration(media_turnstile.visitor_agent(self.headers))
                 origin = self._media_origin()
-                if not config or not all(config) or not origin or media_turnstile.site_passed(self.headers, origin):
+                if not config or not all(config) or not origin or media_turnstile.site_passed(self.headers, origin, self._client_ip()):
                     return self.send_json(200, {"ok": True, "required": False})
                 return self.send_json(200, {"ok": True, "required": True, "sitekey": config[0],
                                             "action": media_turnstile.SITE_ACTION})
@@ -5538,6 +5561,8 @@ class Handler(SimpleHTTPRequestHandler):
                     season_num, episode_num = 1, 1
                 content = (f"movie:{int(mid)}" if title_kind == "movie"
                            else f"tv:{int(mid)}:{season_num}:{episode_num}")
+                if not self._guest_title_allowed(media_user, media_browser, media_ip, media_origin, content):
+                    return self.send_rate_limited(600)
                 # El reproductor busca antes de «Reproducir» (auto=1): esa búsqueda no es
                 # una reproducción; se anota en /api/stream/started al pulsar el botón.
                 if p.get("auto") != "1":
@@ -5683,6 +5708,14 @@ class Handler(SimpleHTTPRequestHandler):
                     episode_num = max(1, int(p.get("episode", "1")))
                 except ValueError:
                     season_num, episode_num = 1, 1
+                content = (f"movie:{int(mid)}" if title_kind == "movie"
+                           else f"tv:{int(mid)}:{season_num}:{episode_num}")
+                if not self._prefetch_verified(media_user, media_browser, media_ip, media_origin):
+                    return self.send_json(200, {"ok": True, "started": False})
+                if not self._guest_title_allowed(
+                    media_user, media_browser, media_ip, media_origin, content, "prefetch",
+                ):
+                    return self.send_rate_limited(600)
                 try:
                     from streams import prefetch_stream
 

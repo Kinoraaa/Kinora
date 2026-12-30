@@ -11,6 +11,13 @@
   animation: site-gate-in 0.18s ease-out;
 }
 
+/* Verificando por detrás: sigue en la página para que Cloudflare trabaje, sin taparla. */
+.site-gate--waiting {
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+
 .site-gate__card {
   width: min(420px, 100%);
   box-sizing: border-box;
