@@ -36,5 +36,7 @@ permiso sobre Workers y sobre esa zona: con «Individual Workers Admin» no bast
 npx wrangler@4 deploy --config api/wrangler.jsonc
 npx wrangler@4 secret put TMDB_API_KEY --config api/wrangler.jsonc
 ```
+Publicado por primera vez el 2026-12-30 con la API de Cloudflare, porque la sesión de wrangler del PC no incluía la
+cuenta de Kinora. Si se vuelve a subir así, usar `keep_bindings: ["secret_text"]`: sin eso se borra `TMDB_API_KEY`.
 El plan gratuito da 100.000 peticiones diarias al Worker, compartidas con los demás Workers de la cuenta.
 Para cortar el acceso a un sitio: variable `SITIOS_BLOQUEADOS`.
