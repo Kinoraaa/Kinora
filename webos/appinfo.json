@@ -1,0 +1,20 @@
+{
+  "id": "co.com.kinora.webos",
+  "version": "1.0.0",
+  "vendor": "Kinora",
+  "type": "web",
+  "main": "index.html",
+  "title": "Kinora",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "splashBackground": "splashBackground.png",
+  "bgColor": "#050f33",
+  "iconColor": "#0a1628",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "handlesRelaunch": true,
+  "requiredACG": [],
+  "accessibility": {
+    "supportsAudioGuidance": false
+  }
+}

@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kinora</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #050f33;
+        background-image: radial-gradient(circle at 50% 42%, #0d2a80 0%, #071547 52%, #040b24 100%);
+        color: #eaf2ff;
+        font-family: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+
+      .wrap {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        display: -webkit-flex;
+        display: flex;
+        -webkit-flex-direction: column;
+        flex-direction: column;
+        -webkit-align-items: center;
+        align-items: center;
+        -webkit-justify-content: center;
+        justify-content: center;
+        text-align: center;
+        padding: 48px;
+        box-sizing: border-box;
+      }
+
+      .logo {
+        width: 130px;
+        height: 130px;
+        display: block;
+        margin-bottom: 32px;
+        border-radius: 28px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+      }
+
+      .spinner {
+        width: 52px;
+        height: 52px;
+        border: 4px solid rgba(138, 184, 255, 0.25);
+        border-top-color: #8ab8ff;
+        border-radius: 50%;
+        -webkit-animation: spin 0.9s linear infinite;
+        animation: spin 0.9s linear infinite;
+        margin-bottom: 24px;
+      }
+
+      @-webkit-keyframes spin {
+        to { -webkit-transform: rotate(360deg); }
+      }
+
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+
+      .status {
+        font-size: 30px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+        color: #eaf2ff;
+      }
+
+      .sub {
+        margin-top: 12px;
+        max-width: 780px;
+        font-size: 22px;
+        line-height: 1.45;
+        color: #a9c0e8;
+      }
+
+      .panel {
+        display: none;
+        -webkit-flex-direction: column;
+        flex-direction: column;
+        -webkit-align-items: center;
+        align-items: center;
+      }
+
+      .actions {
+        margin-top: 34px;
+      }
+
+      .btn {
+        display: inline-block;
+        margin: 0 12px;
+        padding: 16px 38px;
+        font-size: 24px;
+        font-weight: 600;
+        color: #eaf2ff;
+        background: rgba(59, 130, 246, 0.28);
+        border: 2px solid rgba(138, 184, 255, 0.45);
+        border-radius: 12px;
+        cursor: pointer;
+        outline: none;
+      }
+
+      .btn--primary {
+        background: #2563eb;
+        border-color: #60a5fa;
+      }
+
+      .btn:focus {
+        border-color: #ffffff;
+        box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.35);
+      }
+
+      .version-hint {
+        position: absolute;
+        bottom: 28px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-size: 16px;
+        color: rgba(169, 192, 232, 0.55);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <img class="logo" src="largeIcon.png" alt="Kinora" width="130" height="130" />
+
+      <div id="loading" class="panel" style="display: flex;">
+        <div class="spinner" aria-hidden="true"></div>
+        <div class="status">Conectando con Kinora…</div>
+        <div class="sub">Un momento, por favor.</div>
+      </div>
+
+      <div id="offline" class="panel" role="alert">
+        <div class="status">No se pudo conectar con Kinora</div>
+        <div id="offline-detail" class="sub">
+          Comprueba la conexión a internet de tu televisor y vuelve a intentarlo.
+        </div>
+        <div class="actions">
+          <button id="btn-retry" class="btn btn--primary" type="button">Reintentar</button>
+          <button id="btn-open" class="btn" type="button">Abrir de todos modos</button>
+        </div>
+      </div>
+
+      <div id="info" class="version-hint"></div>
+    </div>
+
+    <script>
+      (function () {
+        var TARGET = 'https://kinora.com.co/';
+        var PROBE_TIMEOUT_MS = 8000;
+        var loadingEl = document.getElementById('loading');
+        var offlineEl = document.getElementById('offline');
+        var detailEl = document.getElementById('offline-detail');
+        var retryBtn = document.getElementById('btn-retry');
+        var openBtn = document.getElementById('btn-open');
+        var infoEl = document.getElementById('info');
+        var buttons = [retryBtn, openBtn];
+        var focusIndex = 0;
+        var state = 'loading';
+        var probeId = 0;
+        var timer = null;
+
+        var chromeMatch = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
+        if (chromeMatch) {
+          infoEl.textContent = 'webOS · Chromium ' + chromeMatch[1];
+        }
+
+        function clearTimer() {
+          if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+        }
+
+        function showLoading() {
+          state = 'loading';
+          offlineEl.style.display = 'none';
+          loadingEl.style.display = 'flex';
+        }
+
+        function showOffline(message) {
+          state = 'offline';
+          loadingEl.style.display = 'none';
+          if (message) {
+            detailEl.textContent = message;
+          }
+          offlineEl.style.display = 'flex';
+          focusIndex = 0;
+          try {
+            buttons[focusIndex].focus();
+          } catch (e) {}
+        }
+
+        function navigateNow() {
+          clearTimer();
+          probeId += 1;
+          showLoading();
+          window.location.replace(TARGET);
+        }
+
+        function checkAndOpen() {
+          clearTimer();
+          var currentProbe = ++probeId;
+          showLoading();
+
+          if (navigator.onLine === false) {
+            showOffline('El televisor no tiene conexión de red activa.');
+            return;
+          }
+
+          if (typeof window.fetch !== 'function') {
+            setTimeout(function () {
+              if (currentProbe === probeId) {
+                window.location.replace(TARGET);
+              }
+            }, 150);
+            return;
+          }
+
+          var settled = false;
+          function fail(reason) {
+            if (settled || currentProbe !== probeId) return;
+            settled = true;
+            clearTimer();
+            showOffline(reason);
+          }
+
+          timer = setTimeout(function () {
+            fail('El servidor de Kinora tardó demasiado en responder.');
+          }, PROBE_TIMEOUT_MS);
+
+          try {
+            window
+              .fetch(TARGET, { mode: 'no-cors', cache: 'no-store' })
+              .then(function () {
+                if (settled || currentProbe !== probeId) return;
+                settled = true;
+                clearTimer();
+                window.location.replace(TARGET);
+              })
+              .catch(function () {
+                fail('No se pudo contactar con kinora.com.co. Comprueba tu red e inténtalo de nuevo.');
+              });
+          } catch (err) {
+            fail('No se pudo iniciar la conexión. Pulsa Reintentar o Abrir de todos modos.');
+          }
+        }
+
+        function handleBack() {
+          if (window.webOS && typeof window.webOS.platformBack === 'function') {
+            window.webOS.platformBack();
+          } else {
+            try {
+              window.close();
+            } catch (e) {}
+          }
+        }
+
+        retryBtn.addEventListener('click', checkAndOpen);
+        openBtn.addEventListener('click', navigateNow);
+
+        window.addEventListener('online', function () {
+          if (state === 'offline') {
+            checkAndOpen();
+          }
+        });
+
+        window.addEventListener('keydown', function (event) {
+          var code = event.keyCode || event.which;
+
+          // Back en mando LG webOS (461) o Escape en pruebas de escritorio (27)
+          if (code === 461 || code === 27) {
+            event.preventDefault();
+            handleBack();
+            return;
+          }
+
+          if (state !== 'offline') return;
+
+          if (code === 37 || code === 38) {
+            event.preventDefault();
+            focusIndex = (focusIndex - 1 + buttons.length) % buttons.length;
+            buttons[focusIndex].focus();
+          } else if (code === 39 || code === 40) {
+            event.preventDefault();
+            focusIndex = (focusIndex + 1) % buttons.length;
+            buttons[focusIndex].focus();
+          } else if (code === 13) {
+            event.preventDefault();
+            buttons[focusIndex].click();
+          }
+        });
+
+        setTimeout(checkAndOpen, 150);
+      })();
+    </script>
+  </body>
+</html>
