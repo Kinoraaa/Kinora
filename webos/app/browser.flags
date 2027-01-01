@@ -1,0 +1,6 @@
+# Opciones fijas de Chromium para Kinora. run.sh lee este archivo: una por línea, comentarios solo a línea completa.
+# Pantalla completa permanente: sin pestañas, barras, avisos de arranque ni forma de salir de ella.
+--kiosk
+# Los permisos (avisos, ubicación, cámara...) se niegan sin preguntar: la pregunta taparía la página.
+--deny-permission-prompts
+--noerrdialogs
