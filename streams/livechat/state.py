@@ -82,6 +82,27 @@ def clean_position(value) -> float:
     return min(pos, 12 * 3600.0)
 
 
+_ITEM_RE = re.compile(r"^(?:movie:\d{1,12}|tv:\d{1,12}:\d{1,4}:\d{1,5})$")
+
+
+def clean_rate(value) -> float:
+    """Velocidad del video del host; cualquier cosa rara es la normal."""
+    try:
+        rate = float(value)
+    except (TypeError, ValueError):
+        return 1.0
+    return rate if 0.25 <= rate <= 4 else 1.0
+
+
+def projected_position(state: dict, now: float) -> float:
+    """Segundo por el que va el video ahora: lo último que dijo el host más lo que ha corrido desde entonces."""
+    position = float(state.get("position") or 0.0)
+    if not state.get("playing"):
+        return position
+    since = float(state.get("updatedAt") or now * 1000) / 1000.0
+    return clean_position(position + max(0.0, now - since) * clean_rate(state.get("rate")))
+
+
 class Client:
     __slots__ = ("id", "uid", "name", "avatar", "badge", "font", "provider", "wfile", "lock", "room", "voice", "alive", "seen", "stamps", "muted", "watches")
 
@@ -101,7 +122,7 @@ class Client:
         self.seen = time.time()
         self.stamps: deque[float] = deque(maxlen=MSG_BURST * 2)
         self.muted = False
-        # La app de celular puede estar en la sala solo para conversar: sin video no lleva el mando.
+        # Quien solo conversa (app de celular) o quitó la sincronización no lleva el mando.
         self.watches = True
 
     def public(self, extra: dict | None = None) -> dict:
@@ -141,6 +162,8 @@ class Hub:
         self._shares: dict[str, dict] = {}
         # Reloj de la sala: quién manda y en qué segundo va la película.
         self._playback: dict[str, dict] = {}
+        # Sala privada → cuenta que la creó. El mando vuelve a esa persona cuando regresa.
+        self._creators: dict[str, str] = {}
         self._seq = 0
         # Enganches opcionales (eventos): silencio/baneo antes de hablar y
         # copia de los mensajes para poder buscarlos después.
@@ -370,6 +393,19 @@ class Hub:
         return buf
 
     # ── reloj de la sala (solo lo mueve el host) ─────────────────────
+    def _claim_room_locked(self, room: str, uid: str, creator: str) -> bool:
+        """¿Esta cuenta creó la sala? La primera vez lo prueba con la sesión que recibió al crearla."""
+        if not is_private(room):
+            return False
+        if creator and room not in self._creators:
+            from streams.rooms import is_creator
+
+            if is_creator(room[len(PRIVATE_PREFIX):], creator):
+                if len(self._creators) >= 2000:
+                    self._creators.pop(next(iter(self._creators)))
+                self._creators[room] = uid
+        return bool(uid) and self._creators.get(room) == uid
+
     def _host_online_locked(self, room: str, uid: str) -> bool:
         return any(c.room == room and c.alive and c.watches and c.uid == uid for c in self._clients.values())
 
@@ -380,17 +416,22 @@ class Hub:
         return ""
 
     def _pick_host_locked(self, room: str, share: dict | None) -> tuple[str, str]:
-        """Quién controla: el creador del enlace o, si no hay, el primero que entró.
+        """Quién controla: en una sala privada, quien la creó mientras esté viendo; en las demás, el
+        creador del enlace o, si no hay, el primero que entró.
 
         Se conserva el host anterior mientras siga conectado para que nadie
         pierda el mando al recargar su propia pestaña.
         """
+        creator = self._creators.get(room)
+        if creator and self._host_online_locked(room, creator):
+            return creator, self._host_name_locked(room, creator)
         state = self._playback.get(room) or {}
         current = str(state.get("host") or "")
         if current and self._host_online_locked(room, current):
             return current, self._host_name_locked(room, current) or str(state.get("hostName") or "")
 
-        owner = str((share or {}).get("owner") or "")
+        # En una sala privada cualquiera puede copiar el enlace: eso no lo hace dueño del mando.
+        owner = "" if is_private(room) else str((share or {}).get("owner") or "")
         if owner and self._host_online_locked(room, owner):
             return owner, self._host_name_locked(room, owner)
         if owner:
@@ -409,9 +450,14 @@ class Hub:
             return None
         return dict(state)
 
-    def playback_control(self, client: Client, action_raw: str, position_raw) -> dict:
-        """Play, pausa o salto de minuto enviados por el host de la sala."""
+    def playback_control(self, client: Client, action_raw: str, position_raw, rate_raw=None, item_raw="") -> dict:
+        """Play, pausa o salto de minuto enviados por el host de la sala.
+
+        `follow` y `unfollow` los manda cualquiera: seguir el video de la sala o verlo por su cuenta.
+        """
         action = str(action_raw or "").strip().lower()
+        if action in ("follow", "unfollow"):
+            return self._set_following(client, action == "follow")
         if action not in ("play", "pause", "seek"):
             return {"t": "error", "error": "bad_action"}
         if not client.room:
@@ -437,13 +483,47 @@ class Hub:
                     "hostName": client.name,
                     "playing": playing,
                     "position": clean_position(position_raw),
+                    "rate": clean_rate(rate_raw),
                     "updatedAt": int(now * 1000),
                     "serverTime": int(now * 1000),
                 }
             )
+            # Qué título y capítulo tiene puesto: los invitados lo siguen al cambiar de capítulo.
+            item = str(item_raw or "")
+            if _ITEM_RE.match(item):
+                state["item"] = item
             view = dict(state)
         self._broadcast(client.room, {"t": "playback", "state": view})
         return {"t": "ok", "state": view}
+
+    def _set_following(self, client: Client, on: bool) -> dict:
+        """Con la sincronización quitada se ve por libre: no lleva el mando y, si lo llevaba, pasa a otro."""
+        with self._lock:
+            client.watches = on
+            room = client.room
+            state = self._playback.get(room) if room else None
+            changed = None
+            if state:
+                if on:
+                    host, name = self._pick_host_locked(room, None)
+                    if host and host != state.get("host"):
+                        self._give_controls_locked(state, host, name)
+                        changed = dict(state)
+                else:
+                    changed = self._hand_over_host_locked(room)
+            view = self._playback_view_locked(room) if room else None
+        if changed:
+            self._broadcast(room, {"t": "playback", "state": changed})
+        return {"t": "ok", "state": view}
+
+    @staticmethod
+    def _give_controls_locked(state: dict, host: str, name: str) -> None:
+        """Cambia quién manda sin mover el video: el minuto sigue donde iba."""
+        now = time.time()
+        state["position"] = projected_position(state, now)
+        state["host"] = host
+        state["hostName"] = name
+        state["updatedAt"] = state["serverTime"] = int(now * 1000)
 
     def _hand_over_host_locked(self, room: str) -> dict | None:
         """Si el host se va, el mando pasa al siguiente; si no queda nadie, se borra."""
@@ -458,15 +538,12 @@ class Hub:
             return None
         # Si solo quedan personas conversando, el minuto espera a quien vuelva a poner el video.
         heir = next((c for c in here if c.watches), None)
-        state["host"] = heir.uid if heir else ""
-        state["hostName"] = heir.name if heir else ""
-        state["updatedAt"] = int(time.time() * 1000)
-        state["serverTime"] = state["updatedAt"]
-        # Congelado hasta que el nuevo host pulse play.
-        state["playing"] = False
+        self._give_controls_locked(state, heir.uid if heir else "", heir.name if heir else "")
+        if not heir:
+            state["playing"] = False
         return dict(state)
 
-    def join(self, client: Client, room_raw: str, code: str = "", watches: bool = True) -> dict:
+    def join(self, client: Client, room_raw: str, code: str = "", watches: bool = True, creator: str = "") -> dict:
         now = time.time()
         code = clean_label(code, 12).lower()
         share = self.resolve_share(code) if code else None
@@ -488,9 +565,15 @@ class Hub:
             messages = [m for m in buf if now - m["ts"] <= MSG_TTL]
             voices = [self._voice_view(v) for v in self._voices.values() if v["room"] == room]
             online = sum(1 for c in self._clients.values() if c.room == room and c.alive)
+            is_creator = self._claim_room_locked(room, client.uid, clean_label(creator, 40))
             host, host_name = self._pick_host_locked(room, share)
+            returned = None
             if host:
                 state = self._playback.setdefault(room, {})
+                if state.get("host") and state["host"] != host:
+                    # Volvió quien creó la sala: recupera el mando y los demás se enteran.
+                    self._give_controls_locked(state, host, host_name)
+                    returned = dict(state)
                 state["host"] = host
                 state.setdefault("hostName", host_name)
                 if host_name:
@@ -505,6 +588,8 @@ class Hub:
         if previous and previous != room:
             self.leave_voice(client, quiet=True)
             self._broadcast(previous, {"t": "presence", "n": self.presence(previous)})
+        if returned:
+            self._broadcast(room, {"t": "playback", "state": returned}, skip=client.id)
 
         payload = {
             "t": "joined",
@@ -516,6 +601,7 @@ class Hub:
             "limits": self.limits(),
             "playback": playback,
             "isHost": is_host,
+            "isCreator": is_creator,
             "you": client.public(),
         }
         if share:

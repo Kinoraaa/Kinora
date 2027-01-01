@@ -3,27 +3,10 @@ import { Check, Link2 } from 'lucide-react';
 import ChatPanel from './ChatPanel';
 import { keyFragment } from '../lib/e2ee';
 import { createShare } from '../lib/chat';
+import { roomSession } from '../lib/roomSession';
 import { pathFor } from '../lib/routes';
 import { useT } from '../i18n';
 import './RoomPanel.css';
-
-function sessionKey(roomId) {
-  return `kinora:room-sid:${roomId || 'x'}`;
-}
-
-function getSessionId(roomId) {
-  try {
-    const k = sessionKey(roomId);
-    let sid = localStorage.getItem(k);
-    if (!sid) {
-      sid = `s_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
-      localStorage.setItem(k, sid);
-    }
-    return sid;
-  } catch {
-    return `s_${Date.now()}`;
-  }
-}
 
 async function presence(room, action, sessionId) {
   const body = {
@@ -41,11 +24,12 @@ async function presence(room, action, sessionId) {
   return res.json().catch(() => ({ ok: false }));
 }
 
-export default function RoomPanel({ room, onLeave, onBurned }) {
+export default function RoomPanel({ room, onLeave, onBurned, watching = '', onEpisode = null }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const [burned, setBurned] = useState(false);
-  const sidRef = useRef(getSessionId(room?.room_id));
+  const sidRef = useRef('');
+  if (!sidRef.current) sidRef.current = roomSession(room?.room_id);
 
   useEffect(() => {
     if (!room?.room_id || !room?.token) return undefined;
@@ -198,6 +182,9 @@ export default function RoomPanel({ room, onLeave, onBurned }) {
         compact
         showShare={false}
         onClose={closeRoom}
+        ownSession={sidRef.current}
+        watching={watching}
+        onEpisode={onEpisode}
       />
     </aside>
   );

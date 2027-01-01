@@ -209,6 +209,8 @@ def create_room(
         "title": (title or "")[:120],
         "host": (host_name or "")[:40],
         "host_session": host_session,
+        # Quien la creó, para siempre: `host_session` pasa a otra persona si se va.
+        "creator_session": host_session,
         "iat": now,
         "exp": exp,
         "max": _MAX_PARTICIPANTS,
@@ -443,6 +445,18 @@ def heartbeat(
         # Uso interno (server.py lo retira): cuentas presentes cuando la sala se llenó.
         "full_house": full_house,
     }
+
+
+def is_creator(room_id: Any, session_id: Any) -> bool:
+    """¿Esa sesión es la que recibió quien creó la sala? Las del chat llegan en minúsculas."""
+    wanted, session = str(room_id or "").lower(), str(session_id or "")
+    if not wanted or not session:
+        return False
+    with _STORE_LOCK:
+        for rid, body in _STORE.items():
+            if rid.lower() == wanted:
+                return hmac.compare_digest(str(body.get("creator_session") or "").encode(), session.encode())
+    return False
 
 
 def public_view(body: Dict[str, Any]) -> Dict[str, Any]:

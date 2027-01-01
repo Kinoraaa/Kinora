@@ -3,7 +3,7 @@ export const FEEDBACK_STATUSES = ['new', 'review', 'resolved', 'declined'];
 export const FEEDBACK_CLOSED = ['resolved', 'declined'];
 export const FEEDBACK_PATH = '/api/feedback';
 export const MOD_FEEDBACK_PATH = '/api/mod/feedback';
-/** Una conversación cambió (respuesta o estado): la bandeja de moderación se actualiza. */
+/** Una conversación cambió (respuesta o estado): la bandeja del equipo se actualiza. */
 export const FEEDBACK_CHANGED = 'kinora:feedback-changed';
 
 /** Cada envío es un chat del panel de Amigos con esta clave. */

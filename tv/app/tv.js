@@ -57,10 +57,12 @@
     }),
   });
 
-  // Todas las TV se ven como una pantalla de 1280 de ancho, tengan la densidad que tengan.
+  // Todas las TV se ven como una pantalla de 1280 de ancho, tengan la densidad que tengan. Menos Fire TV:
+  // su navegador encoge dos veces el video si la página no mide lo que la pantalla (ver index.html).
+  const width = /\bAFT[A-Z0-9]+\b/.test(navigator.userAgent) ? 'device-width' : '1280';
   const fit = () => {
     const meta = document.querySelector('meta[name="viewport"]');
-    if (meta) meta.content = 'width=1280';
+    if (meta) meta.content = `width=${width}`;
     return Boolean(meta);
   };
   if (!fit()) {

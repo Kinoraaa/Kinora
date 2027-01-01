@@ -38,7 +38,7 @@ def _dispatch(hub, client: Client, msg: dict) -> None:
     kind = str(msg.get("t") or "").strip().lower()
 
     if kind == "join":
-        hub._send(client, hub.join(client, msg.get("room"), str(msg.get("code") or ""), msg.get("watch") is not False))
+        hub._send(client, hub.join(client, msg.get("room"), str(msg.get("code") or ""), msg.get("watch") is not False, str(msg.get("own") or "")))
         return
 
     if kind == "say":
@@ -65,7 +65,7 @@ def _dispatch(hub, client: Client, msg: dict) -> None:
         return
 
     if kind == "playback":
-        reply = hub.playback_control(client, msg.get("action"), msg.get("position"))
+        reply = hub.playback_control(client, msg.get("action"), msg.get("position"), msg.get("rate"), msg.get("item"))
         if reply.get("t") == "error":
             hub._send(client, reply)
         return

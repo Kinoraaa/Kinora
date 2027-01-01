@@ -4836,7 +4836,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(503, {"ok": False, "error": "chat_full"})
             room = (p.get("room") or "")[:80]
             if room and room != client.room:
-                hub.join(client, room, (p.get("code") or "")[:12])
+                hub.join(client, room, (p.get("code") or "")[:12], body.get("watch") is not False, str(body.get("own") or ""))
 
             if u.path == "/api/chat/send":
                 reply = hub.say(client, body.get("text") or "")
@@ -4845,7 +4845,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "m": reply.get("m")})
 
             if u.path == "/api/chat/playback":
-                reply = hub.playback_control(client, p.get("action") or "", body.get("position"))
+                reply = hub.playback_control(
+                    client, p.get("action") or "", body.get("position"), body.get("rate"), body.get("item"),
+                )
                 if reply.get("t") == "error":
                     return self.send_json(200, {"ok": False, "error": reply.get("error")})
                 return self.send_json(200, {"ok": True, "state": reply.get("state")})
@@ -5420,10 +5422,12 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/mod/feedback":
                 if not self._mod_ok():
                     return self.send_json(404, {"ok": False, "error": "not_found"})
-                from streams import feedback
+                from streams import social
 
                 try:
-                    result = feedback.list_recent(p.get("category"), p.get("status"), p.get("before"))
+                    result = social.inbox(
+                        (self._session_user() or {}).get("id") or "", p.get("category"), p.get("status"), p.get("limit"),
+                    )
                 except (OSError, sqlite3.Error):
                     return self.send_json(503, {"ok": False, "error": "unavailable"})
                 return self.send_json(200, result)
@@ -5934,12 +5938,13 @@ class Handler(SimpleHTTPRequestHandler):
                 client = hub.register_virtual(session, p.get("sid") or "tab")
                 if client is None:
                     return self.send_json(503, {"ok": False, "error": "chat_full"})
-                if (p.get("first") or "") == "1":
+                # Sin sala: el servidor se reinició o la dio por ida. Se vuelve a entrar en vez de esperar en silencio.
+                if (p.get("first") or "") == "1" or not client.room:
                     # La entrada se devuelve al instante: si se esperara al
                     # long-poll, el panel pasaria 20 s en "Conectando".
                     events = [
                         {"t": "ready", "you": client.public(), "limits": hub.limits()},
-                        hub.join(client, p.get("room") or "", p.get("code") or "", p.get("watch") != "0"),
+                        hub.join(client, p.get("room") or "", p.get("code") or "", p.get("watch") != "0", p.get("own") or ""),
                     ]
                     return self.send_json(200, {"ok": True, "events": events})
                 try:

@@ -79,6 +79,7 @@ function playMessageSound() {
 
 function gotNewMessage(prev, next) {
   if (!prev.ready) return false;
+  if ((next.feedback_waiting || 0) > (prev.feedback_waiting || 0)) return true;
   const before = [...prev.friends, ...prev.tickets];
   return [...next.friends, ...next.tickets].some(friend => {
     if (!friend.last || friend.last.mine) return false;
@@ -132,8 +133,12 @@ export function useSocial(userId, { poll = false } = {}) {
   return userId ? state : EMPTY;
 }
 
+/** Para el equipo, lo que espera respuesta; para los demás, lo que Kinora les contestó. */
+export const feedbackUnread = state =>
+  state.me?.admin ? state.feedback_waiting || 0 : state.tickets.reduce((sum, chat) => sum + (chat.unread || 0), 0);
+
 export const unreadTotal = state =>
-  [...state.friends, ...state.tickets].reduce((sum, chat) => sum + (chat.unread || 0), 0) + state.incoming.length;
+  state.friends.reduce((sum, chat) => sum + (chat.unread || 0), 0) + feedbackUnread(state) + state.incoming.length;
 
 const after = promise =>
   promise.then(data => {

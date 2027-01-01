@@ -38,7 +38,7 @@ class FeedbackTests(TestCase):
         cross_origin = self.handler("/api/feedback", user=self.user, same_origin=False)
         server.Handler.do_POST(cross_origin)
         cross_origin.send_json.assert_called_once_with(403, {"ok": False, "error": "forbidden"})
-        self.assertEqual(feedback.list_recent("", "", None)["items"], [])
+        self.assertEqual(social.inbox("discord:1", "", "")["items"], [])
 
     def test_submission_uses_the_account_and_catalog_values_from_the_server(self):
         handler = self.handler("/api/feedback", {
@@ -52,15 +52,15 @@ class FeedbackTests(TestCase):
             server.Handler.do_POST(handler)
         catalog.assert_called_once_with("movie/500", language="es-MX")
         handler.send_json.assert_called_once_with(201, {"ok": True, "id": 1})
-        item = feedback.list_recent("content", "waiting", None)["items"][0]
+        item = social.inbox("discord:1", "content", "waiting")["items"][0]
         self.assertEqual(
-            [item[key] for key in ("user_id", "author", "title", "tmdb_id", "year", "audio", "message")],
-            ["discord:101", "Lucía", "Título de TMDB", 500, "2001", "es-ES", "<b>Texto guardado</b>"],
+            [item["author"]["name"], *(item[key] for key in ("title", "tmdb_id", "year", "audio", "message"))],
+            ["Lucía", "Título de TMDB", 500, "2001", "es-ES", "<b>Texto guardado</b>"],
         )
 
     def test_moderation_requires_permission_and_can_close_or_reopen_an_item(self):
         feedback.submit(self.user, {"category": "bug", "message": "Una descripción"}, lookup=Mock())
-        item = feedback.list_recent("", "waiting", None)["items"][0]
+        item = social.inbox("discord:1", "", "waiting")["items"][0]
         reader = self.handler("/api/mod/feedback?status=waiting", user=self.user)
         writer = self.handler("/api/mod/feedback", {"id": item["id"], "status": "resolved"}, user=self.user)
         server.Handler.do_GET(reader)
@@ -71,12 +71,12 @@ class FeedbackTests(TestCase):
         moderator = self.handler("/api/mod/feedback", {"id": item["id"], "status": "resolved"}, moderator=True)
         server.Handler.do_POST(moderator)
         self.assertEqual(moderator.send_json.call_args.args[0], 200)
-        self.assertEqual(feedback.list_recent("bug", "waiting", None)["items"], [])
-        self.assertEqual([row["id"] for row in feedback.list_recent("bug", "resolved", None)["items"]], [item["id"]])
+        self.assertEqual(social.inbox("discord:1", "bug", "waiting")["items"], [])
+        self.assertEqual([row["id"] for row in social.inbox("discord:1", "bug", "resolved")["items"]], [item["id"]])
         self.assertEqual(feedback.set_status(item["id"], "new"), (200, {"ok": True, "status": "new"}))
         self.assertEqual(feedback.set_status(item["id"], "otro")[0], 400)
         self.assertEqual(feedback.set_status(999, "new")[0], 404)
-        self.assertEqual(feedback.list_recent("bug", "waiting", None)["items"][0]["id"], item["id"])
+        self.assertEqual(social.inbox("discord:1", "bug", "waiting")["items"][0]["id"], item["id"])
 
     def test_content_requires_valid_audio_and_keeps_manual_requests(self):
         body = {"category": "content", "title": "Película sin ficha TMDB", "audio": "invalid"}
@@ -84,7 +84,7 @@ class FeedbackTests(TestCase):
         self.assertEqual(feedback.submit(self.user, body, lookup=lookup)[1]["error"], "invalid_audio")
         body["audio"] = "en"
         self.assertEqual(feedback.submit(self.user, body, lookup=lookup)[0], 201)
-        item = feedback.list_recent("content", "waiting", None)["items"][0]
+        item = social.inbox("discord:1", "content", "waiting")["items"][0]
         self.assertEqual(item["title"], body["title"])
         self.assertIsNone(item["tmdb_id"])
         lookup.assert_not_called()
@@ -132,10 +132,10 @@ class FeedbackTests(TestCase):
         self.assertTrue(social.send("discord:101", chat, "Sigue igual")["ok"])
         self.assertEqual(self.bell("discord:1")[0][0], "feedback_message")
         self.assertEqual(self.bell("discord:2")[0][0], "feedback_message")
-        self.assertEqual(feedback.list_recent("", "waiting", None)["waiting"], 1)
+        self.assertEqual(social.inbox("discord:1", "", "waiting")["waiting"], 1)
 
         feedback.set_status(item_id, "resolved")
-        self.assertEqual(feedback.list_recent("", "waiting", None)["items"], [])
+        self.assertEqual(social.inbox("discord:1", "", "waiting")["items"], [])
         self.assertEqual(len(self.bell("discord:101")), 1)
         feedback.set_status(item_id, "review")
         self.assertEqual(self.bell("discord:101"), [])
@@ -163,7 +163,7 @@ class FeedbackTests(TestCase):
         conn.commit()
         conn.close()
         with patch.object(comments, "_READY", False):
-            self.assertEqual(feedback.list_recent("", "resolved", None)["items"][0]["id"], 1)
+            self.assertEqual(social.inbox("discord:1", "", "resolved")["items"][0]["id"], 1)
 
     def test_old_pending_rows_can_be_answered(self):
         self.ticket()
@@ -173,7 +173,26 @@ class FeedbackTests(TestCase):
         conn.commit()
         conn.close()
         with patch.object(comments, "_READY", False):
-            self.assertEqual([row["id"] for row in feedback.list_recent("", "waiting", None)["items"]], [1])
+            self.assertEqual([row["id"] for row in social.inbox("discord:1", "", "waiting")["items"]], [1])
             self.assertTrue(social.send("discord:1", "fb:1", "¡Gracias!")["ok"])
             self.assertEqual(self.bell("discord:101")[0][0], "feedback_reply")
             self.assertEqual(social.state("discord:101")["tickets"][0]["unread"], 1)
+
+    def test_the_inbox_keeps_every_conversation_and_orders_by_activity(self):
+        first, second, third = (self.ticket() for _ in range(3))
+        feedback.set_status(first, "resolved")
+        feedback.set_status(second, "declined")
+        self.assertEqual([row["id"] for row in social.inbox("discord:1")["items"]], [third, second, first])
+        with patch.object(social.time, "time", return_value=4e9):
+            self.assertTrue(social.send("discord:1", f"fb:{first}", "¿Sigue igual?")["ok"])
+        box = social.inbox("discord:1")
+        self.assertEqual([(row["key"], row["status"], row["waiting"]) for row in box["items"]],
+                         [(f"fb:{first}", "resolved", False), (f"fb:{third}", "new", True), (f"fb:{second}", "declined", False)])
+        self.assertEqual(box["items"][0]["last"]["text"], "¿Sigue igual?")
+        self.assertEqual((box["waiting"], box["more"]), (1, False))
+        self.assertEqual(social.inbox("discord:101")["error"], "forbidden")
+
+        with patch.object(social, "INBOX_PAGE", 2):
+            box = social.inbox("discord:1")
+            self.assertEqual((len(box["items"]), box["more"]), (2, True))
+            self.assertEqual(len(social.inbox("discord:1", limit="3")["items"]), 3)

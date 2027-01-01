@@ -992,7 +992,7 @@ span.fp-msg__avatar {
   }
 
   .fp__body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .fp .fp-chat {

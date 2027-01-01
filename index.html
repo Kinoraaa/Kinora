@@ -52,8 +52,9 @@
         var ua = navigator.userAgent;
         var app = / KinoraTV\//.test(ua);
         var chrome = /Chrome\/(\d+)/.exec(ua);
-        /* La app de TV hace esto mismo, pero solo donde el navegador del televisor la deja. */
-        if (app) document.querySelector('meta[name="viewport"]').content = 'width=1280';
+        /* La app de TV hace esto mismo, pero solo donde el navegador del televisor la deja.
+           En Fire TV (AFT…) se deshace: su navegador encoge dos veces el video si la página no mide lo que la pantalla. */
+        if (app) document.querySelector('meta[name="viewport"]').content = /\bAFT[A-Z0-9]+\b/.test(ua) ? 'width=device-width' : 'width=1280';
         if (!chrome || Number(chrome[1]) >= 79) return;
         var spanish = /^es/i.test(navigator.language || 'es');
         document.addEventListener('DOMContentLoaded', function () {

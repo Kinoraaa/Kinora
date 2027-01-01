@@ -38,11 +38,22 @@ import {
   savedMicId,
   setHideIp
 } from '../lib/chat';
-import { createWatchParty, formatClock, targetPosition, withSkew } from '../lib/watchParty';
+import { isTvDevice } from '../lib/tvDevice';
+import { createWatchParty, formatClock, otherEpisode, targetPosition, withSkew } from '../lib/watchParty';
 import GifPicker, { GifImage, useGifsEnabled } from './GifPicker';
 import { nameClass, nameStyle } from '../lib/profile';
 import { reactionBody, readReaction, withReactions } from '../lib/roomReactions';
 import './ChatPanel.css';
+
+/* Por sala y pestaña: al recargar se respeta lo elegido; una sala nueva empieza sincronizada. */
+const followKey = room => `kinora:room-follow:${room}`;
+const savedFollow = room => {
+  try {
+    return sessionStorage.getItem(followKey(room)) !== '0';
+  } catch {
+    return true;
+  }
+};
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🍿'];
 const EMOJIS = [
@@ -86,6 +97,9 @@ const COPY = {
     partySync: 'Ponerme al día',
     partyPaused: 'En pausa',
     partyHint: 'Dale play y todos te siguen.',
+    partyEpisode: 'T{s} E{e}',
+    follow: 'Sincronizar con la sala',
+    followOff: 'Ves por tu cuenta: nadie mueve tu video.',
     online: '{n} en línea',
     placeholder: 'Escribe un mensaje…',
     send: 'Enviar',
@@ -171,6 +185,9 @@ const COPY = {
     partySync: 'Catch up',
     partyPaused: 'Paused',
     partyHint: 'Press play and everyone follows you.',
+    partyEpisode: 'S{s} E{e}',
+    follow: 'Sync with the room',
+    followOff: 'You watch on your own: nobody moves your video.',
     online: '{n} online',
     placeholder: 'Write a message…',
     send: 'Send',
@@ -276,7 +293,10 @@ export default function ChatPanel({
   showShare = true,
   gate = false,
   gateTarget = null,
-  onClose = null
+  onClose = null,
+  ownSession = '',
+  watching = '',
+  onEpisode = null
 }) {
   const { user, busy, signInWithGoogle, signInWithDiscord } = useAuth();
   const { locale, t } = useI18n();
@@ -317,6 +337,8 @@ export default function ChatPanel({
   const [partyHost, setPartyHost] = useState(false);
   const [partyClock, setPartyClock] = useState(0);
   const [partyStuck, setPartyStuck] = useState(false);
+  const [creator, setCreator] = useState(false);
+  const [follow, setFollow] = useState(() => savedFollow(room));
 
   const socketRef = useRef(null);
   const meshRef = useRef(null);
@@ -325,6 +347,10 @@ export default function ChatPanel({
   const codeRef = useRef('');
   const voiceIdRef = useRef('');
   const watchRef = useRef(null);
+  const followRef = useRef(follow);
+  const onEpisodeRef = useRef(onEpisode);
+  onEpisodeRef.current = onEpisode;
+  const watchingRef = useRef(watching);
   const youRef = useRef(null);
   const keyRef = useRef('');
   const [e2e, setE2e] = useState('off');
@@ -390,11 +416,19 @@ export default function ChatPanel({
     let disposed = false;
     codeRef.current = shareCode || codeRef.current;
 
+    followRef.current = savedFollow(room);
+    setFollow(followRef.current);
+    setCreator(false);
     const party = createWatchParty({
       send: payload => socketRef.current?.send(payload),
+      // En un televisor cambiar la velocidad corta el sonido: ahí solo se corrige saltando.
+      nudge: !isTvDevice(),
+      onEpisode: next => onEpisodeRef.current?.(next),
       onBlocked: () => setPartyStuck(true),
       onChange: next => setParty(current => (next ? { ...current, ...next } : current))
     });
+    party.setItem(watchingRef.current);
+    party.setFollow(followRef.current);
     watchRef.current = party;
 
     const mesh = new VoiceMesh({
@@ -426,6 +460,8 @@ export default function ChatPanel({
           token,
           room,
           code: codeRef.current,
+          watch: followRef.current,
+          own: ownSession,
           onStatus: next => !disposed && setStatus(next),
           onEvent: data => {
             if (disposed) return;
@@ -449,7 +485,8 @@ export default function ChatPanel({
               if (data.you) setYou(data.you);
               setPartyHost(Boolean(data.isHost));
               setParty(withSkew(data.playback) || null);
-              watchRef.current?.start(data.playback || null, Boolean(data.isHost));
+              setCreator(Boolean(data.isCreator));
+              if (syncable) party.start(data.playback || null, Boolean(data.isHost));
               return;
             }
             if (data.t === 'room_closed') {
@@ -462,8 +499,10 @@ export default function ChatPanel({
               const mine = Boolean(youRef.current && data.state.host === youRef.current.uid);
               setParty(withSkew(data.state));
               setPartyHost(mine);
-              watchRef.current?.setHost(mine);
-              watchRef.current?.apply(data.state);
+              if (syncable) {
+                party.setHost(mine);
+                party.apply(data.state);
+              }
               return;
             }
             if (data.t === 'msg' && data.m) {
@@ -558,6 +597,24 @@ export default function ChatPanel({
     };
     // El socket se rehace solo si cambia la sala o la cuenta.
   }, [user?.name, user?.id, user?.avatar, room, shareCode, gate, openGate]);
+
+  useEffect(() => {
+    watchingRef.current = watching;
+    watchRef.current?.setItem(watching);
+  }, [watching]);
+
+  const changeFollow = on => {
+    followRef.current = on;
+    setFollow(on);
+    setPartyStuck(false);
+    try {
+      sessionStorage.setItem(followKey(room), on ? '1' : '0');
+    } catch {
+      /* sin almacenamiento dura hasta recargar */
+    }
+    socketRef.current?.setWatch(on);
+    watchRef.current?.setFollow(on);
+  };
 
   /* ── Vencimiento de mensajes (sin tocar el servidor) ─────────────── */
   useEffect(() => {
@@ -775,6 +832,9 @@ export default function ChatPanel({
     }
   };
 
+  // La sala va por otro capítulo de la serie que el que está puesto aquí.
+  const elsewhere = partyHost ? null : otherEpisode(party?.item, watching);
+
   /* El navegador exige un clic para arrancar el vídeo con sonido. */
   const catchUp = () => {
     setPartyStuck(false);
@@ -977,9 +1037,10 @@ export default function ChatPanel({
               {formatClock(partyClock)}
               {party && !party.playing ? ` · ${copy.partyPaused}` : ''}
               {partyHost && !party ? ` · ${copy.partyHint}` : ''}
+              {elsewhere ? ` · ${copy.partyEpisode.replace('{s}', elsewhere.season).replace('{e}', elsewhere.episode)}` : ''}
             </em>
           </div>
-          {!partyHost && party ? (
+          {!partyHost && party && follow ? (
             <button
               type="button"
               className={`chatpanel__party-btn${partyStuck ? ' is-alert' : ''}`}
@@ -990,6 +1051,15 @@ export default function ChatPanel({
             </button>
           ) : null}
         </div>
+      ) : null}
+      {syncable && joinedRoom.startsWith('sala:') && !creator ? (
+        <label className="chatpanel__follow">
+          <span>
+            {copy.follow}
+            {follow ? null : <em>{copy.followOff}</em>}
+          </span>
+          <input type="checkbox" role="switch" checked={follow} onChange={event => changeFollow(event.target.checked)} />
+        </label>
       ) : null}
 
       <div className="chatpanel__voice">

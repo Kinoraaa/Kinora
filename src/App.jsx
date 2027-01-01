@@ -442,6 +442,7 @@ export default function App() {
     if (roomJoinKey.current === key) return undefined;
     roomJoinKey.current = key;
     let cancelled = false;
+    let entered = false;
     (async () => {
       try {
         const q = new URLSearchParams({ s: token, id: roomId });
@@ -481,6 +482,7 @@ export default function App() {
           /* item mínimo */
         }
         if (cancelled) return;
+        entered = true;
         applyRoute(
           {
             name: 'watch',
@@ -497,6 +499,8 @@ export default function App() {
     })();
     return () => {
       cancelled = true;
+      // Interrumpida antes de entrar: la próxima pasada tiene que poder intentarlo.
+      if (!entered) roomJoinKey.current = '';
     };
   }, [route.name, route.roomId, route.token, route.exp, applyRoute]);
 

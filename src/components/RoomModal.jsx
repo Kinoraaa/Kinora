@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, Check, KeyRound, Link2, Loader2, LogIn, Users, X } from 'lucide-react';
 import { useT } from '../i18n';
+import { rememberRoomSession } from '../lib/roomSession';
 import {
   e2eeSupported,
   inviteLogin,
@@ -119,6 +120,7 @@ export default function RoomModal({ open, onClose, item, season, episode, hostNa
         saveRoomKey(data.room_id, key);
         code = await registerInvite(data, key);
       }
+      rememberRoomSession(data?.room_id, data?.session_id);
       setInvite(code);
       setRoom(data);
     } catch (err) {

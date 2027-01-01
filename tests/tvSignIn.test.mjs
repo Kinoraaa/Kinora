@@ -58,3 +58,18 @@ test('el aviso de navegador viejo se escribe con sintaxis que ese navegador enti
   assert.ok(script);
   assert.doesNotMatch(script, /=>|`|\b(?:const|let|async|class)\b|\?\.|\?\?|catch\s*\{/);
 });
+
+test('la app de TV pide 1280 de ancho, menos en Fire TV, que usa el de su pantalla', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(code => code.includes('KinoraTV'));
+  const width = (userAgent, content = 'width=device-width') => {
+    const meta = { content };
+    new Function('navigator', 'document', script)({ userAgent, language: 'es' }, { querySelector: () => meta });
+    return meta.content;
+  };
+  const app = model => `Mozilla/5.0 (Linux; Android 9; ${model}; wv) Chrome/120.0.0.0 Safari/537.36 KinoraTV/1.0.0 (Android TV)`;
+  assert.equal(width(app('BRAVIA 4K')), 'width=1280');
+  // La app ya instalada pone 1280 antes de que corra esto.
+  assert.equal(width(app('AFTKA Build/PS7633'), 'width=1280'), 'width=device-width');
+  assert.equal(width('Mozilla/5.0 (X11; Linux x86_64) Chrome/120.0.0.0 Safari/537.36'), 'width=device-width');
+});

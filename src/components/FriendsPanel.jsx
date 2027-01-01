@@ -31,6 +31,7 @@ import {
   cancelRequest,
   chatGifUrl,
   deleteMessage,
+  feedbackUnread,
   fetchMessages,
   markRead,
   muteAuthor,
@@ -48,36 +49,14 @@ import {
 import { announceFeedbackChange, isTicketChat, setFeedbackStatus } from '../lib/feedback';
 import EmojiPicker from './EmojiPicker';
 import GifPicker, { useGifsEnabled } from './GifPicker';
-import { KinoraAvatar, QuickReplies, StatusChip, TicketCard, TicketRows, TicketStatus } from './TicketChat';
+import { Avatar, PersonName } from './ChatPerson';
+import { FeedbackSide, KinoraAvatar, QuickReplies, StatusChip, TicketCard, TicketStatus } from './TicketChat';
 import './FriendsPanel.css';
 
 const DOCK_KEY = 'kinora:friends-dock-x';
 const DOCK_WIDTH = 240;
 const MAX_TEXT = 1000;
 const sleep = ms => new Promise(resolve => window.setTimeout(resolve, ms));
-
-function Avatar({ person, size = 34, online = false }) {
-  const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [person?.avatar]);
-  return (
-    <span className="fp-avatar" style={{ width: size, height: size }} aria-hidden="true">
-      {person?.avatar && !broken ? (
-        <img src={person.avatar} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setBroken(true)} />
-      ) : (
-        <b>{String(person?.name || 'K').slice(0, 1).toUpperCase()}</b>
-      )}
-      {online ? <i className="fp-avatar__online" /> : null}
-    </span>
-  );
-}
-
-function PersonName({ person }) {
-  return (
-    <strong className={`fp-name ${nameClass(person?.badge)}`} style={nameStyle(person?.font)}>
-      {person?.name || 'Kinora'}
-    </strong>
-  );
-}
 
 function useErrorText() {
   const t = useT();
@@ -150,7 +129,7 @@ function AddFriend({ onDone }) {
   );
 }
 
-function Sidebar({ state, chat, onPick }) {
+function FriendsSide({ state, chat, onPick }) {
   const t = useT();
   const relative = useRelativeTime();
   const [adding, setAdding] = useState(false);
@@ -169,7 +148,7 @@ function Sidebar({ state, chat, onPick }) {
   };
 
   return (
-    <aside className="fp-side">
+    <>
       <button
         type="button"
         className={`fp-side__add${adding ? ' is-open' : ''}`}
@@ -196,8 +175,6 @@ function Sidebar({ state, chat, onPick }) {
           </span>
           {state.global_unread ? <em className="fp-count">{state.global_unread > 99 ? '99+' : state.global_unread}</em> : null}
         </button>
-
-        <TicketRows tickets={state.tickets} chat={chat} onPick={onPick} />
 
         {state.incoming.length ? (
           <section className="fp-section">
@@ -292,6 +269,42 @@ function Sidebar({ state, chat, onPick }) {
             ))}
           </section>
         ) : null}
+      </div>
+    </>
+  );
+}
+
+const TABS = ['friends', 'feedback'];
+
+/* Dos listas que no se mezclan: las personas y las conversaciones de Feedback. */
+function Sidebar({ state, tab, chat, tick, onTab, onPick }) {
+  const t = useT();
+  const counts = {
+    friends: state.friends.reduce((sum, item) => sum + (item.unread || 0), 0) + state.incoming.length,
+    feedback: feedbackUnread(state)
+  };
+  const move = event => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = TABS.find(name => name !== tab);
+    onTab(next);
+    document.getElementById(`fp-tab-${next}`)?.focus();
+  };
+  return (
+    <aside className="fp-side">
+      <div className="fp-tabs" role="tablist" aria-label={t('friends.title')}>
+        {TABS.map(name => (
+          <button key={name} type="button" role="tab" id={`fp-tab-${name}`} aria-controls="fp-side-list"
+            aria-selected={tab === name} tabIndex={tab === name ? 0 : -1} onClick={() => onTab(name)} onKeyDown={move}>
+            {t(`${name}.title`)}
+            {counts[name] ? <em className="fp-count">{counts[name] > 99 ? '99+' : counts[name]}</em> : null}
+          </button>
+        ))}
+      </div>
+      <div className="fp-side__list" id="fp-side-list" role="tabpanel" aria-labelledby={`fp-tab-${tab}`}>
+        {tab === 'feedback'
+          ? <FeedbackSide state={state} chat={chat} tick={tick} onPick={onPick} />
+          : <FriendsSide state={state} chat={chat} onPick={onPick} />}
       </div>
     </aside>
   );
@@ -816,7 +829,9 @@ function ChatView({ chat, friend, state, tick, visible, onBack }) {
           </>
         ) : null}
       </header>
-      {ticket?.manage ? <TicketStatus status={ticket.status} busy={statusBusy} onChange={changeStatus} /> : null}
+      {ticket?.manage ? (
+        <TicketStatus status={ticket.status} followUp={ticket.follow_up} busy={statusBusy} onChange={changeStatus} />
+      ) : null}
 
       <ol
         className="fp-chat__list"
@@ -1005,11 +1020,13 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
   const isGlobal = chat === GLOBAL_CHAT;
   const isTicket = isTicketChat(chat);
   const open = mode === 'open';
+  const [tab, setTab] = useState(isTicket ? 'feedback' : 'friends');
 
   useEffect(() => {
+    if (chat) setTab(isTicketChat(chat) ? 'feedback' : 'friends');
     if (request) setMobileChat(Boolean(chat));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [request]);
+  }, [request, chat]);
 
   // Tiempo real: long-poll mientras el panel exista (abierto o minimizado).
   useEffect(() => {
@@ -1095,8 +1112,8 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
         </button>
       </header>
       <div className="fp__body">
-        <Sidebar state={state} chat={chat} onPick={pick} />
-        {chat && (isGlobal || isTicket || friend) ? (
+        <Sidebar state={state} tab={tab} chat={chat} tick={tick} onTab={setTab} onPick={pick} />
+        {chat && isTicket === (tab === 'feedback') && (isGlobal || isTicket || friend) ? (
           <ChatView
             key={chat}
             chat={chat}
@@ -1112,7 +1129,7 @@ export default function FriendsPanel({ mode, chat, request, onChat, onMode }) {
         ) : (
           <div className="fp-chat fp-chat--empty">
             <MessageCircle size={28} />
-            <p>{t('friends.pickChat')}</p>
+            <p>{t(tab === 'feedback' ? 'feedback.pickChat' : 'friends.pickChat')}</p>
           </div>
         )}
       </div>

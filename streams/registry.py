@@ -19,6 +19,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextlib import closing
 
+from streams.episode_files import other_episode
 from streams import cancel as _cancel
 
 import os
@@ -1141,6 +1142,8 @@ def _try_one_provider(
                     # Subida propia: el dueño ya fijó el TMDB id; estrenos o copias
                     # con otro metraje no deben descartarse por duración.
                     return url, True, True, None
+                if is_tv and other_episode(content_id, season, episode, url):
+                    return url, True, False, None
                 if not subtitled_track(data, url) and _wrong_audio(pname, probe, content_id, is_tv):
                     print(f"[providers] {pname} descartado: audio {probe.audio_langs or 'original'}", flush=True)
                     return url, True, False, WRONG_LANGUAGE

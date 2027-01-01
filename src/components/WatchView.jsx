@@ -20,6 +20,7 @@ import { isUpcoming } from '../lib/release';
 import { useSagaQueue } from '../lib/sagaQueue';
 import { tmdbSize } from '../lib/tmdbImage';
 import { useTvMode } from '../lib/tvMode';
+import { itemKey } from '../lib/watchParty';
 import { useI18n } from '../i18n';
 import RoomPanel from './RoomPanel';
 import './WatchView.css';
@@ -288,6 +289,19 @@ export default function WatchView({
     // Elegir un episodio de otra temporada sí cambia lo que se reproduce.
     pendingEpisode.current = entry.number;
     setSeason(browseSeason);
+  };
+
+  // Quien lleva la sala cambió de capítulo: esta pantalla se va con él.
+  const followRoomEpisode = next => {
+    setBrowseSeason(null);
+    if (next.season === season && activeSeasonData) {
+      const entry = episodes.find(row => row.number === next.episode);
+      if (entry) setEpisode(entry);
+      return;
+    }
+    if (!seasons.some(entry => entry.number === next.season)) return;
+    pendingEpisode.current = next.episode;
+    setSeason(next.season);
   };
 
   useEffect(() => {
@@ -1078,7 +1092,13 @@ export default function WatchView({
           <aside className="watch__side">
             {/* Banners justo arriba de la tabla. Si la red no entrega nada,
                 el bloque queda a cero y la tabla no se mueve. */}
-            {room && !room.error ? <RoomPanel room={room} /> : null}
+            {room && !room.error ? (
+              <RoomPanel
+                room={room}
+                watching={itemKey({ id: streamId, media: isSeries ? 'tv' : 'movie', season, episode: episode?.number })}
+                onEpisode={followRoomEpisode}
+              />
+            ) : null}
             {isSeries ? (
               <>
                 <div className="watch__side-head">

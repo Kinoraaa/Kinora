@@ -793,9 +793,10 @@ const sleep = ms => new Promise(resolve => window.setTimeout(resolve, ms));
  * cuanto ocurren, así que la latencia sigue siendo baja y no hay sondeo loco.
  */
 export class ChatPoll {
-  constructor({ token, room = '', code = '', watch = true, onEvent, onStatus }) {
+  constructor({ token, room = '', code = '', watch = true, own = '', onEvent, onStatus }) {
     this.token = token;
     this.watch = watch;
+    this.own = own;
     this.onEvent = onEvent || (() => {});
     this.onStatus = onStatus || (() => {});
     this.closed = false;
@@ -857,6 +858,7 @@ export class ChatPoll {
         wait: '20'
       });
       if (!this.watch) params.set('watch', '0');
+      if (this.own && !this.joined) params.set('own', this.own);
       let events = [];
       try {
         const controller = new AbortController();
@@ -915,7 +917,8 @@ export class ChatPoll {
     if (kind === 'voice.state') return this.post('/api/chat/voice', { action: 'state', muted: Boolean(payload.muted) });
     if (kind === 'signal') return this.post('/api/chat/signal', { to: payload.to, data: payload.data }, false);
     if (kind === 'playback') {
-      return this.post('/api/chat/playback', { action: payload.action, position: payload.position }, false);
+      const { action, position, rate, item } = payload;
+      return this.post('/api/chat/playback', { action, position, rate, item }, false);
     }
     return false;
   }
@@ -925,7 +928,7 @@ export class ChatPoll {
       const res = await fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ s: this.token, sid: this.sid, room: this.room, ...body })
+        body: JSON.stringify({ s: this.token, sid: this.sid, room: this.room, watch: this.watch, own: this.own, ...body })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
@@ -954,8 +957,12 @@ export class ChatPoll {
  * long-polling para el resto de la sesión de la pestaña.
  */
 export class ChatClient {
-  /** `watch: false` es quien entra solo a conversar: nunca recibe el mando del video. */
-  constructor({ token, room = '', code = '', watch = true, onEvent, onStatus }) {
+  /**
+   * `watch: false` es quien entra solo a conversar: nunca recibe el mando del video.
+   * `own` es la sesión que recibió quien creó la sala: con ella el servidor sabe de quién es.
+   */
+  constructor({ token, room = '', code = '', watch = true, own = '', onEvent, onStatus }) {
+    this.own = own;
     this.token = token;
     this.room = room;
     this.code = code;
@@ -997,6 +1004,7 @@ export class ChatClient {
       room: this.room,
       code: this.code,
       watch: this.watch,
+      own: this.own,
       onEvent: this.onEvent,
       onStatus: this.onStatus
     });
@@ -1004,8 +1012,15 @@ export class ChatClient {
   }
 
   send(payload) {
-    if (payload.t === 'join' && !this.watch) payload = { ...payload, watch: false };
+    if (payload.t === 'join') payload = { ...payload, watch: this.watch, own: this.own };
     return this.transport ? this.transport.send(payload) : false;
+  }
+
+  /** Seguir el video de la sala o verlo por su cuenta. Se recuerda para cuando se reconecte. */
+  setWatch(on) {
+    this.watch = on;
+    if (this.transport) this.transport.watch = on;
+    this.send({ t: 'playback', action: on ? 'follow' : 'unfollow' });
   }
 
   close() {

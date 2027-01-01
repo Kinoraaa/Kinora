@@ -467,13 +467,9 @@ export default {
     status: 'Estado',
     statuses: { new: 'Nuevo', review: 'En revisión', resolved: 'Resuelto', declined: 'No se hará' },
     waiting: 'Por responder',
-    reply: 'Responder',
-    wroteAgain: 'Volvió a escribir',
+    pickChat: 'Elige una conversación de Feedback.',
     noReplyNeeded: 'No requiere respuesta',
-    markResolved: 'Marcar resuelto',
-    reopen: 'Reabrir',
     mine: 'Mis mensajes a Kinora',
-    showAll: 'Ver todos ({count})',
     openChat: 'Ver conversación',
     chatEmpty: 'Cuando te respondamos, lo verás aquí y en la campana.',
     chatNote: 'Solo tú y el equipo de Kinora ven esta conversación.',
@@ -487,7 +483,6 @@ export default {
       thanks: '¡Gracias por tu opinión! Nos ayuda mucho a mejorar.'
     },
     empty: 'No hay mensajes en esta vista.',
-    manual: 'Título ingresado a mano',
     media: { movie: 'Película', tv: 'Serie' },
     errors: {
       choose_title: 'Busca y elige un resultado de TMDB o usa el título escrito.',

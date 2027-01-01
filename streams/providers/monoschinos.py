@@ -19,6 +19,10 @@ from urllib.parse import quote, urljoin
 from streams import guarded_requests as requests
 
 from streams.base import BaseProvider, empty_result, ok_result
+from streams.providers.animeyt import with_romaji
+from streams.providers.season_slugs import pick_slug
+from streams.title_match import pick_search_result, search_queries
+from streams.tmdb_metadata import details
 from streams.validate import validate_stream
 
 _BASES = [
@@ -63,60 +67,40 @@ def _get(sess: requests.Session, url: str, ref: str = "") -> Optional[str]:
         return None
 
 
-def _score_slug(query: str, slug: str, title_hint: str = "") -> int:
-    q = re.sub(r"[^a-z0-9]+", " ", (query or "").lower()).split()
-    s = slug.lower().replace("-", " ")
-    if not q:
-        return 0
-    hits = sum(1 for t in q if t in s)
-    # prefer base series over -s2 -s3 when query doesn't ask season
-    if re.search(r"-s\d+", slug) and not re.search(r"\bs\d+\b|season|temporada", query.lower()):
-        hits -= 1
-    if title_hint:
-        th = re.sub(r"[^a-z0-9]+", " ", title_hint.lower()).split()
-        hits += sum(1 for t in th if t in s)
-    return hits
+_LANG_SUFFIX = re.compile(r"-(?:sub-espanol|espanol-latino|latino|castellano|sub|dub)$")
+# El sitio escribe la temporada de varias formas: se dejan en una que `pick_slug` entiende.
+_SEASON_WORDS = {"segunda": 2, "tercera": 3, "cuarta": 4, "quinta": 5}
 
 
-def _search_anime(sess: requests.Session, base: str, queries: List[str]) -> Optional[str]:
-    """La búsqueda del sitio ya filtra por título ES/JP; confiar en resultados.
+def _lang_of(slug: str):
+    """(idioma, slug sin idioma y con la temporada normalizada); None si trae otro audio."""
+    if slug.endswith(("-latino", "-castellano", "-dub")):
+        return None
+    bare = re.sub(r"-s(\d{1,2})$", r"-season-\1", _LANG_SUFFIX.sub("", slug))
+    bare = re.sub(
+        rf"-({'|'.join(_SEASON_WORDS)})-temporada$", lambda m: f"-season-{_SEASON_WORDS[m.group(1)]}", bare
+    )
+    return "sub", bare
 
-    Preferir slug base (sin -s2/-s3) salvo que el query pida temporada.
-    """
-    best_url: Optional[str] = None
-    best_score = -1
-    for q in queries:
-        if not q or len(q) < 2:
-            continue
-        url = f"{base}/buscar?q={quote(q)}"
-        html = _get(sess, url, base + "/")
-        if not html:
-            continue
-        found = re.findall(
-            r'href="((?:https?://[^"]+)?/anime/([a-z0-9\-]+))"',
-            html,
-            re.I,
-        )
-        seen_slug = set()
-        for href, slug in found:
-            if slug in ("", "page", "genero", "categoria") or slug in seen_slug or slug.endswith(("-latino", "-castellano")):
-                continue
-            seen_slug.add(slug)
-            sc = _score_slug(q, slug)
-            # Site search already matched: base boost + prefer no season suffix
-            sc += 3
-            if re.search(r"-s\d+", slug) and not re.search(
-                r"\bs\d+\b|season|temporada|2nd|3rd", q.lower()
-            ):
-                sc -= 2
-            if sc > best_score:
-                best_score = sc
-                best_url = urljoin(base + "/", href)
-        if best_url and best_score >= 3:
-            break
-    if best_url and best_score >= 0:
-        print(f"[MONOSCHINOS] search hit score={best_score} {best_url}", flush=True)
-        return best_url
+
+def _search_anime(sess: requests.Session, base: str, titles, is_tv: bool, season: int) -> Optional[str]:
+    """Ficha del título y la temporada pedidos. Se compara con TODAS las variantes: fiarse del buscador
+    del sitio servía la película 41 de Doraemon como si fuera el primer capítulo de la serie."""
+    found: Dict[str, str] = {}
+    for query in search_queries(titles, limit=4):
+        html = _get(sess, f"{base}/buscar?q={quote(query)}", base + "/") or ""
+        for href, slug in re.findall(r'href="((?:https?://[^"]+)?/anime/([a-z0-9\-]+))"', html, re.I):
+            found.setdefault(slug, urljoin(base + "/", href))
+        if is_tv:
+            slug = pick_slug(
+                titles, list(found), season=season, lang_of=_lang_of, lang="sub", year=getattr(titles, "year", None)
+            )
+        else:
+            bare = {_lang_of(slug)[1]: slug for slug in found if _lang_of(slug)}
+            slug = bare.get(pick_search_result(titles, list(bare)) or "")
+        if slug:
+            print(f"[MONOSCHINOS] search hit {found[slug]}", flush=True)
+            return found[slug]
     return None
 
 
@@ -126,18 +110,7 @@ def _episode_url(anime_url: str, episode: int) -> Optional[str]:
     if not m:
         return None
     slug = m.group(1)
-    # quitar sufijos de idioma del slug de anime
-    for suf in (
-        "-sub-espanol",
-        "-espanol-latino",
-        "-latino",
-        "-castellano",
-        "-sub",
-        "-dub",
-    ):
-        if slug.endswith(suf):
-            slug = slug[: -len(suf)]
-            break
+    slug = _LANG_SUFFIX.sub("", slug)
     base = anime_url.split("/anime/")[0]
     return f"{base}/ver/{slug}-episodio-{int(episode)}"
 
@@ -224,44 +197,23 @@ def _resolve_from_episode(sess: requests.Session, ep_url: str, anime_url: str) -
     )
 
 
-def _resolve_tv(
-    content_id: str, season: int, episode: int, title_hint: str = ""
-) -> Dict[str, Any]:
-    titles: List[str] = []
-    if title_hint:
-        titles.append(title_hint)
-    titles.extend(MonosChinosProvider.titles(content_id, is_tv=True))
-    # dedupe
-    seen = set()
-    queries = []
-    for t in titles:
-        t = (t or "").strip()
-        if t and t.lower() not in seen:
-            seen.add(t.lower())
-            queries.append(t)
-    if not queries:
+def _resolve(content_id: str, is_tv: bool, season: int = 1, episode: int = 1) -> Dict[str, Any]:
+    titles = MonosChinosProvider.titles(content_id, is_tv=is_tv)
+    if not titles:
         return empty_result("monoschinos", error="monoschinos_needs_title", ref_url=_BASES[0] + "/")
-
-    print(
-        f"[MONOSCHINOS] resolve tv tmdb={content_id} S{season}E{episode} q={queries!r}",
-        flush=True,
-    )
+    # Las fichas usan el nombre japonés en letras latinas.
+    titles = with_romaji(titles, details(content_id, "tv" if is_tv else "movie"))
+    print(f"[MONOSCHINOS] resolve tmdb={content_id} tv={is_tv} S{season}E{episode}", flush=True)
     sess = _session()
-    anime_url = None
-    used_base = _BASES[0]
     for base in _BASES:
-        anime_url = _search_anime(sess, base, queries)
+        anime_url = _search_anime(sess, base, titles, is_tv, season)
         if anime_url:
-            used_base = base
             break
-    if not anime_url:
+    else:
         return empty_result("monoschinos", error="not_in_catalog", ref_url=_BASES[0] + "/")
-
-    # Episodios suelen ser flat (no por temporada en el slug)
     ep_url = _episode_url(anime_url, episode)
     if not ep_url:
         return empty_result("monoschinos", error="bad_slug", ref_url=anime_url)
-    print(f"[MONOSCHINOS] anime={anime_url} ep={ep_url}", flush=True)
     return _resolve_from_episode(sess, ep_url, anime_url)
 
 
@@ -271,9 +223,9 @@ class MonosChinosProvider(BaseProvider):
     langs = ("sub",)
 
     def resolve_movie(self, content_id: str) -> Dict[str, Any]:
-        # Anime movies a veces están como episodio 1
+        # Las películas están como episodio 1 de su ficha.
         try:
-            return _resolve_tv(str(content_id), 1, 1)
+            return _resolve(str(content_id), False)
         except Exception as exc:  # noqa: BLE001
             return empty_result(self.name, error=f"monoschinos_exc:{type(exc).__name__}")
 
@@ -281,7 +233,7 @@ class MonosChinosProvider(BaseProvider):
         self, content_id: str, season: int = 1, episode: int = 1
     ) -> Dict[str, Any]:
         try:
-            return _resolve_tv(str(content_id), int(season or 1), int(episode or 1))
+            return _resolve(str(content_id), True, int(season or 1), int(episode or 1))
         except Exception as exc:  # noqa: BLE001
             print(f"[MONOSCHINOS] exc: {type(exc).__name__}: {exc}", flush=True)
             return empty_result(self.name, error=f"monoschinos_exc:{type(exc).__name__}")

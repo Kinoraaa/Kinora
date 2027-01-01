@@ -639,6 +639,39 @@ def state(uid: str) -> Dict[str, Any]:
         conn.close()
 
 
+INBOX_PAGE = 30
+INBOX_MAX = 600
+
+
+def inbox(uid: str, category: Any = "", status: Any = "", limit: Any = None) -> Dict[str, Any]:
+    """Bandeja de Feedback del equipo: cada envío es un chat más, también los ya cerrados."""
+    conn = _connect()
+    try:
+        if not db.is_admin(uid):
+            return {"ok": False, "error": "forbidden"}
+        try:
+            limit = max(INBOX_PAGE, min(INBOX_MAX, int(limit)))
+        except (TypeError, ValueError):
+            limit = INBOX_PAGE
+        rows = feedback.inbox(conn, category, status, limit + 1)
+        people: Dict[str, Dict[str, Any]] = {}
+        items = []
+        for row in rows[:limit]:
+            owner = row["user_id"]
+            if owner not in people:
+                user = _user(conn, owner)
+                people[owner] = _public_user(conn, user)
+                if user is None:
+                    people[owner]["name"] = row["author_name"] or "Kinora"
+            items.append({
+                **feedback.ticket_view(row), "key": f"fb:{row['id']}", "author": people[owner],
+                "waiting": bool(row["waiting"]), "last": _summary(conn, uid, f"fb:{row['id']}")[1],
+            })
+        return {"ok": True, "items": items, "more": len(rows) > limit, "waiting": feedback.waiting_count(conn)}
+    finally:
+        conn.close()
+
+
 # ── mensajes ────────────────────────────────────────────────────────────
 
 def _message(conn, uid: str, row, authors: Dict[str, Dict[str, Any]], admin: bool, own_ticket: bool = False) -> Dict[str, Any]:
@@ -718,6 +751,8 @@ def messages(uid: str, target: Any, before: Any = None) -> Dict[str, Any]:
             **({"ticket": {
                 **feedback.ticket_view(ticket),
                 "manage": admin,
+                # Volvió a escribir después de atendida: se puede dar por vista sin contestar.
+                "follow_up": admin and bool(ticket["follow_up"]),
                 "author": None if own_ticket else _public_user(conn, _user(conn, other)),
             }} if ticket is not None else {}),
             "muted_until": _muted_until(conn, uid) if conv == GLOBAL else 0,

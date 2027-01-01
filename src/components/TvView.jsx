@@ -198,6 +198,8 @@ export default function TvView({ slug = '', onSelectChannel }) {
   const guide = !phone || (tvMode && (isTvDevice() || isTvAppOnTv()));
   // El video mide 46vh (máx. 520 px): solo en pantallas altas cabe el 300×250 bajo el versículo.
   const tallScreen = useMediaQuery('(min-height: 1000px)');
+  // En un Fire TV (960 × 540) el anuncio se sale del escenario y tapa la guía.
+  const lowScreen = useMediaQuery('(max-height: 640px)');
   // Tras pulsar «Reproducir» una vez, los demás canales arrancan solos y en vez
   // de la portada se muestra un versículo junto al video.
   const [everStarted, setEverStarted] = useState(false);
@@ -604,7 +606,7 @@ export default function TvView({ slug = '', onSelectChannel }) {
                 </p>
               ) : null}
               {/* Con la sala abierta el chat necesita el espacio. */}
-              {!roomOpen ? (
+              {!roomOpen && !lowScreen ? (
                 tallScreen ? (
                   <AdPanel key="square" className="tv__side-ad tv__side-ad--square" creative={AD_CREATIVES.square}
                     fallbacks={[AD_CREATIVES.mobile]} label={t('ads.label')} />

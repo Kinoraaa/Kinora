@@ -17,7 +17,6 @@ CLOSED = ("resolved", "declined")
 _WAITING = "(f.status = 'new' OR f.follow_up = 1)"
 MESSAGE_LIMIT = 1200
 TITLE_LIMIT = 160
-PAGE_SIZE = 25
 
 
 def _text(value, limit):
@@ -123,37 +122,6 @@ def submit(user, body, *, lookup):
     return 201, {"ok": True, "id": item_id}
 
 
-def list_recent(category, status, before):
-    clauses = []
-    params = []
-    if category in CATEGORIES:
-        clauses.append("f.category = ?")
-        params.append(category)
-    if status == "waiting":
-        clauses.append(_WAITING)
-    elif status in STATUSES:
-        clauses.append("f.status = ?")
-        params.append(status)
-    cursor = _positive_id(before)
-    if cursor:
-        clauses.append("f.id < ?")
-        params.append(cursor)
-    where = "WHERE " + " AND ".join(clauses) if clauses else ""
-    with closing(_connect()) as conn:
-        rows = conn.execute(
-            f"""SELECT f.id, f.category, f.message, f.title, f.media, f.tmdb_id, f.year, f.audio,
-                       f.created_at, f.status, f.follow_up, f.user_id, COALESCE(u.username, '') AS username,
-                       COALESCE(NULLIF(u.alias, ''), NULLIF(u.name, ''), NULLIF(f.author_name, ''), f.user_id) AS author
-                FROM feedback f LEFT JOIN users u ON u.id = f.user_id
-                {where} ORDER BY f.id DESC LIMIT ?""",
-            (*params, PAGE_SIZE + 1),
-        ).fetchall()
-        waiting = waiting_count(conn)
-    items = [dict(row) for row in rows[:PAGE_SIZE]]
-    return {"ok": True, "items": items, "waiting": waiting,
-            "next": items[-1]["id"] if len(rows) > PAGE_SIZE else None}
-
-
 def waiting_count(conn):
     return conn.execute(f"SELECT COUNT(*) FROM feedback f WHERE {_WAITING}").fetchone()[0]
 
@@ -184,6 +152,26 @@ def set_status(item_id, status):
     return 200, {"ok": True, "status": status}
 
 
+def inbox(conn, category, status, limit):
+    """Todas las conversaciones para moderación, cerradas incluidas: primero la de actividad más reciente."""
+    clauses, params = [], []
+    if category in CATEGORIES:
+        clauses.append("f.category = ?")
+        params.append(category)
+    if status == "waiting":
+        clauses.append(_WAITING)
+    elif status in STATUSES:
+        clauses.append("f.status = ?")
+        params.append(status)
+    where = "WHERE " + " AND ".join(clauses) if clauses else ""
+    return conn.execute(
+        f"""SELECT f.*, {_WAITING} AS waiting, COALESCE(
+                       (SELECT MAX(m.created_at) FROM social_messages m WHERE m.conv = 'fb:' || f.id), f.created_at) AS active_at
+            FROM feedback f {where} ORDER BY active_at DESC, f.id DESC LIMIT ?""",
+        (*params, limit),
+    ).fetchall()
+
+
 # ── conversación (la usa streams/social.py) ─────────────────────────────
 
 def ticket_for(conn, uid, item_id):
@@ -198,7 +186,7 @@ def ticket_view(row):
         "id", "category", "message", "title", "media", "tmdb_id", "year", "audio", "created_at", "status")}
 
 
-def own_tickets(conn, uid, limit=20):
+def own_tickets(conn, uid, limit=50):
     return conn.execute("SELECT * FROM feedback WHERE user_id = ? ORDER BY id DESC LIMIT ?", (uid, limit)).fetchall()
 
 

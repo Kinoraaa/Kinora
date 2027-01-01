@@ -1,4 +1,36 @@
 /* Conversaciones de feedback dentro del panel de Amigos. */
+.fp-tabs {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 4px 10px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(2, 8, 24, 0.5);
+}
+.fp-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: rgba(207, 224, 255, 0.72);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.fp-tabs button:hover { color: #fff; }
+.fp-tabs button[aria-selected="true"] { background: rgba(120, 175, 255, 0.24); color: #fff; }
+.fp-tabs button:focus-visible { outline: 2px solid #9fc4ff; outline-offset: 1px; }
+.fp-side__list { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.tk-filters { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 4px 8px; }
+.tk-waiting { flex: none; width: 9px; height: 9px; margin-inline-end: 4px; border-radius: 50%; background: #ff4d6d; }
 .fp-avatar.tk-avatar { background: rgba(8, 22, 60, 0.9); box-shadow: inset 0 0 0 1px rgba(140, 190, 255, 0.35); }
 .fp-avatar.tk-avatar img { width: 66%; height: 66%; border-radius: 0; object-fit: contain; }
 
@@ -20,7 +52,9 @@
 .tk-chip.is-resolved { background: rgba(70, 215, 160, 0.2); color: #a5f3d0; }
 .tk-chip.is-declined { background: rgba(160, 175, 205, 0.18); color: #c9d4e8; }
 
-.fp-row__copy > strong.tk-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-row__copy > .tk-row__top { justify-content: space-between; gap: 8px; }
+.tk-row__top > strong { min-width: 0; color: #fff; font-size: 13px; }
+.tk-row__top > strong.tk-row__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fp-row__copy > .tk-row__line { gap: 6px; }
 .tk-row__line em { min-width: 0; overflow: hidden; font-style: normal; text-overflow: ellipsis; }
 .tk-more {
@@ -49,6 +83,7 @@
 .tk-status .tk-chip { padding: 5px 11px; font-size: 11.5px; cursor: pointer; }
 .tk-status .tk-chip[aria-pressed="false"] { background: rgba(120, 160, 255, 0.09); color: rgba(207, 224, 255, 0.72); }
 .tk-status .tk-chip[aria-pressed="false"]:hover { background: rgba(120, 160, 255, 0.2); color: #fff; }
+.tk-status .tk-seen { display: inline-flex; align-items: center; gap: 4px; }
 .tk-status .tk-chip[aria-pressed="true"] { box-shadow: inset 0 0 0 1px currentColor; }
 
 .tk-card {
@@ -99,5 +134,5 @@
 
 @media (pointer: coarse) {
   .tk-status .tk-chip { min-height: 36px; }
-  .tk-more { min-height: 40px; }
+  .tk-more, .fp-tabs button { min-height: 40px; }
 }

@@ -7,9 +7,6 @@ import { useRelativeTime } from '../lib/relativeTime';
 import { GifImage } from './GifPicker';
 import AdminUsers from './AdminUsers';
 import AdminDownloads from './AdminDownloads';
-import { useAuth } from '../lib/auth';
-import { useSocial } from '../lib/social';
-import AdminFeedback from './AdminFeedback';
 import MissingTitles from './MissingTitles';
 import './ModerationControls.css';
 import './ModerationPanel.css';
@@ -57,8 +54,6 @@ const leaves = (view, action) =>
 export default function ModerationPanel({ open, onClose }) {
   const t = useT();
   const relative = useRelativeTime();
-  const { user } = useAuth();
-  const waiting = useSocial(user?.id).feedback_waiting;
   const [panel, setPanel] = useState('comments');
   const [view, setView] = useState('all');
   const [query, setQuery] = useState('');
@@ -262,8 +257,7 @@ export default function ModerationPanel({ open, onClose }) {
             </p>
             <h2 id="mod-title">{t({
               missing: 'mod.missingTitles',
-              downloads: 'announcements.admin.title',
-              feedback: 'feedback.title'
+              downloads: 'announcements.admin.title'
             }[panel] || 'mod.title')}</h2>
           </div>
           <button type="button" className="mod__close" onClick={onClose} aria-label={t('mod.close')}>
@@ -312,12 +306,6 @@ export default function ModerationPanel({ open, onClose }) {
           >
             {t('announcements.admin.title')}
           </button>
-          <button type="button" id="mod-feedback-tab" role="tab" aria-controls="mod-feedback-panel"
-            aria-selected={panel === 'feedback'} className={panel === 'feedback' ? 'is-on' : ''}
-            onClick={() => setPanel('feedback')}>
-            {t('feedback.title')}
-            {waiting ? <span className="mod__chip mod__count">{waiting > 99 ? '99+' : waiting}</span> : null}
-          </button>
         </div>
 
         {panel === 'users' ? (
@@ -326,8 +314,6 @@ export default function ModerationPanel({ open, onClose }) {
           <MissingTitles />
         ) : panel === 'downloads' ? (
           <AdminDownloads />
-        ) : panel === 'feedback' ? (
-          <AdminFeedback />
         ) : (
           <>
 
