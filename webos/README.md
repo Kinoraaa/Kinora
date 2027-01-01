@@ -35,6 +35,20 @@ El televisor necesita el modo desarrollador de LG (o root) y unos 200 MB libres,
 La sesión de desarrollador caduca y LG borra entonces las apps instaladas así: hay que renovarla desde Developer Mode.
 Kinora y Chromium Browser pueden estar instalados a la vez, cada uno con sus datos.
 
+## Actualizaciones
+
+La web que abre la app es la de siempre, así que sus cambios llegan con cada despliegue. Para la app y su navegador:
+
+1. `python desktop/publicar.py --webos 1.0.1 "Novedades"` compila, firma la ficha con la clave de las otras apps y deja en
+   `desktop/build/subir/` el `.ipk` y `kinora-webos.json`. Se suben a R2 en ese orden.
+2. Al abrirse, Kinora lee la ficha en segundo plano y comprueba la firma (`app/kinora/update.js`).
+3. La próxima vez que se abre, pide a Homebrew Channel que la instale (`app/update.sh`) y lo dice en pantalla. El televisor
+   cierra la app al terminar y hay que abrirla otra vez. La sesión se conserva.
+
+LG no deja que una app se instale a sí misma: el televisor necesita
+[Homebrew Channel](https://github.com/webosbrew/webos-homebrew-channel), que no pide root. Sin él, Kinora avisa de la versión
+nueva y se instala a mano. Como mucho hay un intento al día por versión.
+
 ## Mando
 
 | Tecla | Qué hace |
@@ -86,7 +100,8 @@ La extensión conserva su carpeta y su id porque el navegador los lleva fijos en
 
 - `start.html`, `start.js`: primera página. Espera a que esté puesto el User-Agent de TV y abre la web; también es la pantalla de «sin conexión».
 - `page.js`: dentro de Kinora, traduce «Atrás» a la tecla `GoBack`, como hace la app de Android.
-- `background.js`: cierre de la app, falta de conexión y ventanas de publicidad.
+- `background.js`: cierre de la app, falta de conexión y que nada abra ventanas ni saque al televisor de Kinora.
+- `update.js`: busca versiones nuevas. La clave pública (`key.js`) la pone `build.py` desde `desktop/clave-publica.xml`.
 - `frames.js`: quita el menú contextual.
 
 El User-Agent termina en ` KinoraTV/<versión> (webOS)`, que es como la web reconoce su app de TV (`src/lib/tvDevice.js`).
@@ -110,6 +125,7 @@ Solo en un televisor se puede comprobar:
 - [ ] Vídeo con sonido, dentro de la página y a pantalla completa, y que «Atrás» salga de ella.
 - [ ] Cambio de calidad, avance y TV en vivo durante más de 30 minutos.
 - [ ] Inicio de sesión con QR, y que la sesión siga tras reiniciar el televisor.
+- [ ] Actualización con Homebrew Channel (el resultado queda en `/tmp/co.com.kinora.tv/kinora-update.log`), y el aviso sin él.
 
 Si algo falla, los registros están en `/tmp/co.com.kinora.tv/` (`browser.log`, `media.log`) y los de la sesión anterior, en
 `data/lastlog.prev/` dentro de la carpeta de la app. Las opciones de diagnóstico de
@@ -118,7 +134,7 @@ Por ejemplo, si la pantalla queda negra: `echo gpu=off >> /tmp/co.com.kinora.tv/
 
 ## Mantenimiento
 
-- **Versión de Kinora:** súbela en `version.txt` antes de publicar.
+- **Versión de Kinora:** la pone `desktop/publicar.py --webos` en `version.txt`.
 - **Motor nuevo:** cambia `version`, `chromium`, `url` y `sha256` en `chromium.json` y compila. Si el original cambió en algo
   que se adapta, la compilación se detiene y dice dónde. La 1.2.37 es una versión de pruebas (*pre-release*); la tienda de
   webOS Homebrew ofrecía a 1 de enero de 2027 la 1.1.39, con Chromium 151.

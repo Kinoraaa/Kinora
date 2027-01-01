@@ -821,7 +821,7 @@ class StreamEfficiencyTests(TestCase):
                  patch.object(registry, '_ranked_chain', side_effect=lambda x: x), \
                  patch.object(registry, '_record_outcome'), patch.object(registry, '_lang_mismatch', return_value=False), \
                  patch.object(registry, '_run_provider', side_effect=run), \
-                 patch.dict('os.environ', {'STREAM_PROVIDER_GRACE_SEC': '0.05', 'STREAM_PROVIDER_DEADLINE_SEC': '2', 'STREAM_FIRST_WAVE': '2'}):
+                 patch.dict('os.environ', {'STREAM_PROVIDER_GRACE_SEC': '0.05', 'STREAM_QUALITY_GRACE_SEC': '0.05', 'STREAM_PROVIDER_DEADLINE_SEC': '2', 'STREAM_FIRST_WAVE': '2'}):
                 import time
                 start = time.monotonic()
                 result = registry.resolve_with_chain(lang='fr', content_type='movie', content_id='123')

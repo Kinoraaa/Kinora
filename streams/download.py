@@ -337,7 +337,8 @@ def _download_media(handler, query, sess, url, ref, grant):
                 return _json(handler, 502, {"ok": False, "error": f"upstream_{upstream.status_code}"})
 
             ctype = (upstream.headers.get("Content-Type") or "video/mp4").lower()
-            ext = "webm" if "webm" in ctype else "mp4"
+            # Solo el MPEG-TS admite http (ver `stream_type`): como .mp4 no abre en muchos reproductores.
+            ext = "webm" if "webm" in ctype else "ts" if "mp2t" in ctype or url.startswith("http://") else "mp4"
             filename = f"{name}.{ext}"
             handler.send_response(200)
             handler.send_header("Content-Type", ctype if ctype.startswith("video/") else "video/mp4")

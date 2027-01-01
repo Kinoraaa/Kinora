@@ -207,6 +207,7 @@ class SubtitleQuotaTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for target, value in (("_DISK", Path(folder.name) / "subs"), ("_SUB_CACHE", {}), ("_DL_TIMESTAMPS", []),
+                              ("_SEARCH_CACHE", {}), ("_SEEN", {}), ("_token", None),
                               ("_quota_until", 0.0), ("_ensure_login", lambda: None),
                               ("_cfg", lambda: {"key": "k", "ua": "u", "user": "", "password": ""})):
             patcher = patch.object(subtitles, target, value)
@@ -223,6 +224,62 @@ class SubtitleQuotaTests(unittest.TestCase):
             second = subtitles.download_sub(7)
         self.assertEqual(post.call_count, 1)
         self.assertEqual(first["vtt"], second["vtt"])
+
+    def _search(self, **kwargs):
+        return subtitles.search_subs(tmdb_id="550", languages="es,en", **kwargs)
+
+    def _found(self, *files, tmdb=550):
+        return Mock(status_code=200, **{"json.return_value": {"data": [
+            {"id": "1", "attributes": {"language": lang, "download_count": count, "files": [{"file_id": number}],
+                                       "feature_details": {"tmdb_id": tmdb}}}
+            for number, lang, count in files
+        ]}})
+
+    def _use_database(self, folder):
+        from streams import comments
+
+        self.enterContext(patch.multiple(comments, DB_PATH=str(Path(folder) / "k.db"), _READY=False))
+
+    def test_saved_subtitles_come_first_and_survive_an_outage(self):
+        self._use_database(self.enterContext(tempfile.TemporaryDirectory()))
+        link = Mock(status_code=200, **{"json.return_value": {"link": "https://dl.invalid/1"}})
+        with patch.object(subtitles.requests, "post", return_value=link), \
+             patch.object(subtitles.requests, "get") as get:
+            get.return_value = self._found((1, "es", 900), (2, "es", 10))
+            self.assertEqual([sub["file_id"] for sub in self._search()["subs"]], [1, 2])
+            get.return_value = Mock(status_code=200, content=self.SRT)
+            subtitles.download_sub(2)
+            again = self._search()["subs"]
+            subtitles._SEARCH_CACHE.clear()
+            get.return_value = Mock(status_code=503, text="")
+            outage = self._search()
+            other = subtitles.search_subs(tmdb_id="551", languages="es")
+        self.assertEqual([(sub["file_id"], sub.get("saved")) for sub in again], [(2, True), (1, None)])
+        self.assertEqual((outage["ok"], [sub["file_id"] for sub in outage["subs"]]), (True, [2]))
+        self.assertFalse(other["ok"])
+
+    def test_a_subtitle_is_filed_under_its_own_title_not_the_one_asked(self):
+        self._use_database(self.enterContext(tempfile.TemporaryDirectory()))
+        subtitles._write_disk(5, "WEBVTT\n\n00:00 --> 00:01\nx\n")
+        with patch.object(subtitles.requests, "get", return_value=self._found((5, "es", 1), tmdb=999)):
+            self._search()
+        self.assertEqual(subtitles._saved_subs(("movie", "550", 0, 0), "es"), [])
+        self.assertEqual(len(subtitles._saved_subs(("movie", "999", 0, 0), "es")), 1)
+
+    def test_an_expired_session_is_renewed_before_giving_up(self):
+        link = Mock(status_code=200, **{"json.return_value": {"link": "https://dl.invalid/1"}})
+        with patch.object(subtitles, "_token", "vieja"), \
+             patch.object(subtitles.requests, "post", side_effect=[Mock(status_code=401), link]) as post, \
+             patch.object(subtitles.requests, "get", return_value=Mock(status_code=200, content=self.SRT)):
+            self.assertTrue(subtitles.download_sub(9)["ok"])
+        self.assertEqual(post.call_count, 2)
+
+    def test_an_error_page_is_not_saved_as_a_subtitle(self):
+        link = Mock(status_code=200, **{"json.return_value": {"link": "https://dl.invalid/1"}})
+        with patch.object(subtitles.requests, "post", return_value=link), \
+             patch.object(subtitles.requests, "get", return_value=Mock(status_code=200, content=b"<html>error</html>")):
+            self.assertEqual(subtitles.download_sub(9)["error"], "empty_subtitle")
+        self.assertIsNone(subtitles._read_disk(9))
 
     def test_with_the_quota_spent_it_stops_asking(self):
         spent = Mock(status_code=406)

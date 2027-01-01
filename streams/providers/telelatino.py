@@ -791,12 +791,11 @@ def _resolve(tmdb: str, *, is_tv: bool, season: int = 1, episode: int = 1) -> Di
         if not cdns:
             return empty_result("telelatino", error="telelatino_no_cdn")
 
-        urls: List[str] = []
+        heights: Dict[str, str] = {}
         for variant in variants[:2]:
             for cdn in cdns[:2]:
-                url = _cdn_url(variant["code"], cdn)
-                if url not in urls:
-                    urls.append(url)
+                heights.setdefault(_cdn_url(variant["code"], cdn), variant["quality"])
+        urls = list(heights)
         if not urls:
             last_error = "telelatino_no_url"
             continue
@@ -812,6 +811,9 @@ def _resolve(tmdb: str, *, is_tv: bool, season: int = 1, episode: int = 1) -> Di
             candidates=urls,
             ref_url="",
             quality=variants[0]["quality"],
+            heights=heights,
+            # Un navegador sin H.265 lo pondría en negro: el reproductor pasa a la siguiente fuente.
+            codec="hevc",
             lang="es",
         )
     return empty_result("telelatino", error=last_error)

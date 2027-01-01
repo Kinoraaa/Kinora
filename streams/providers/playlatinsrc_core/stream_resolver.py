@@ -269,6 +269,16 @@ def _scrape_hoster(
                 print(f"[PLAYLATIN] dood {dood[:90]}")
                 return dood, "mp4", cdn_ref
 
+        from streams.providers import supervideo as supervideo_resolver
+
+        if supervideo_resolver.is_supervideo_url(final) or supervideo_resolver.is_supervideo_url(embed_url):
+            streams = supervideo_resolver.parse_streams(html, final)
+            if streams:
+                # El CDN de SuperVideo exige el Referer del reproductor, no el del portal.
+                cdn_ref = supervideo_resolver.REFERER
+                print(f"[PLAYLATIN] supervideo hls {streams[0][:90]} ref={cdn_ref}")
+                return streams[0], "hls", cdn_ref
+
         for pat, kind in (
             (r'https?://[^"\'\s<>]+?\.m3u8[^"\'\s<>]*', "hls"),
             (r'https?://[^"\'\s<>]+?\.mp4[^"\'\s<>]*', "mp4"),

@@ -284,6 +284,7 @@ def _resolve(
         quality=top["quality"],
         audio="pt-BR",
         audio_by_url=dict.fromkeys(urls, "pt-BR"),
+        heights={item["url"]: item["quality"] for item in candidates},
     )
 
 

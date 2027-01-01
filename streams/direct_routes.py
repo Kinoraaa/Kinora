@@ -103,6 +103,7 @@ class Race:
         # Provider de la fuente "primary" ya enviada: el log de la búsqueda la
         # cuenta como éxito aunque luego no aparezca respaldo.
         self.primary_provider = None
+        self.primary_height = None
 
     def rank(self, names):
         return rank_providers(names, self.ip)
@@ -125,6 +126,7 @@ class Race:
                     break
                 if not self.hosts:
                     self.primary_provider = payload.get("provider")
+                    self.primary_height = by_url[url].get("height")
                 self.hosts.add(host)
                 self.primary_lang = lang
                 if len(self.hosts) >= 2:

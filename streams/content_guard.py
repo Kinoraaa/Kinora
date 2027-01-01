@@ -22,7 +22,7 @@ import time
 from typing import Dict, Optional, Tuple
 from urllib.parse import urljoin
 
-from streams import tmdb_metadata
+from streams import quality, tmdb_metadata
 from streams.cancel import check as _cancel_check
 from streams.http_client import get
 from streams.stream_type import stream_type_for
@@ -104,6 +104,21 @@ def _mvhd_duration(data: bytes) -> Optional[float]:
     return float(duration) / float(timescale)
 
 
+def _tkhd_height(data: bytes) -> int:
+    """Calidad de la primera pista con imagen que salga en el comienzo de 'moov'."""
+    idx = data.find(b"tkhd")
+    while idx >= 0:
+        # Ancho y alto (16.16) cierran la caja: 76 bytes tras la versión, 88 en la 1.
+        at = idx + 4 + (88 if data[idx + 4:idx + 5] == b"\x01" else 76)
+        if len(data) < at + 8:
+            return 0
+        width, height = (value >> 16 for value in struct.unpack(">II", data[at : at + 8]))
+        if width and height:
+            return quality.step(width, height)
+        idx = data.find(b"tkhd", idx + 4)
+    return 0
+
+
 def _mp4_duration(url: str, ref: str, timeout: float) -> Optional[float]:
     """Recorre las cajas de primer nivel hasta 'moov' y lee su 'mvhd'.
 
@@ -130,6 +145,8 @@ def _mp4_duration(url: str, ref: str, timeout: float) -> Optional[float]:
             if kind == b"moov":
                 # mvhd es el primer hijo de moov: basta con leer su comienzo.
                 body = _read_range(url, ref, pos, pos + header + 511, min(timeout, left))
+                # La resolución suele ir en esos mismos bytes: no cuesta otra petición.
+                quality.remember(url, _tkhd_height(body))
                 return _mvhd_duration(body)
             if size < header:
                 return None
@@ -191,6 +208,13 @@ def probe_duration(
     if st in ("hls", "m3u8") or ".m3u8" in url.lower():
         return _hls_duration(url, ref, timeout)
     return None
+
+
+def measure_mp4(url: str, ref: str = "", timeout: float = 1.5) -> int:
+    """Calidad de un MP4 que nadie declara; 0 si no se pudo leer a tiempo."""
+    if not quality.measured(url):
+        _mp4_duration(url, ref, timeout)
+    return quality.measured(url)
 
 
 def duration_matches(found: Optional[float], runtime: Optional[float]) -> bool:

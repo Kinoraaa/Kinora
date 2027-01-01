@@ -21,6 +21,7 @@ from streams.audio import track_langs
 from streams.cancel import check as _cancel_check, verified_links
 from streams.concurrent_lookup import probes
 from streams.http_client import browser_headers, get
+from streams.quality import playlist_heights
 from streams.referers import referer_for
 from streams.stream_type import is_extensionless_mp4, is_mp4_body, remember_mp4, stream_type_for  # noqa: F401
 
@@ -41,6 +42,8 @@ class MediaProbe:
     # Pistas que declara el master (streams/audio.py); vacías si no dice nada.
     audio_langs: tuple = ()
     sub_langs: tuple = ()
+    # Calidades que declara el master, de mejor a peor (streams/quality.py).
+    heights: tuple = ()
 
 
 def _ref_headers(ref: str) -> dict:
@@ -461,6 +464,7 @@ def _validate_hls(
         if probe is not None:
             probe.audio_langs = track_langs(playlist, "AUDIO")
             probe.sub_langs = track_langs(playlist, "SUBTITLES")
+            probe.heights = playlist_heights(playlist)
         # El GET completo sustituye el Range de la variante y sirve al guardia de metraje.
         variant_url = target
         playlist, variant_base, error = _load_playlist(variant_url, headers, timeout)

@@ -1,4 +1,4 @@
-import { t } from './idioma.js?v=4';
+import { t } from './idioma.js?v=5';
 
 document.addEventListener('click', async evento => {
   const boton = evento.target.closest('[data-copiar]');

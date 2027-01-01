@@ -9,7 +9,7 @@ OTHER = {"provider": "cuevana", "stream_url": "https://otro.invalid/v.m3u8", "st
 
 class LinkCacheTests(unittest.TestCase):
     def setUp(self):
-        for name in ("_cache", "_inflight", "_PROVIDER_MAP"):
+        for name in ("_cache", "_alternates", "_inflight", "_PROVIDER_MAP"):
             patcher = patch.object(service, name, {})
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -42,6 +42,59 @@ class LinkCacheTests(unittest.TestCase):
         key = self._save("videoapi")
         self._ask(exclude=["videoapi"], origin="switch")
         self.assertEqual(service._cache_get(key)["provider"], "videoapi")
+
+    def _link(self, provider, height=0, **extra):
+        url = f"https://{provider}.invalid/v.m3u8"
+        return {"ok": True, "provider": provider, "lang": "en", "streams": [{"url": url, "height": height}], **extra}
+
+    def _remember(self, *links):
+        key = service._cache_key("movie", "123", "en", 1, 1)
+        for link in links:
+            service._alternate_set(key, link, 60)
+
+    def test_changing_provider_uses_what_others_already_found(self):
+        self._ask()
+        result, chain = self._ask(exclude=["videoapi"], origin="switch")
+        chain.assert_not_called()
+        self.assertEqual((result["provider"], result["cached"]), ("cuevana", True))
+        # El que ya se está viendo no cuenta: ahí sí hay que buscar.
+        _, chain = self._ask(exclude=["cuevana"], origin="switch")
+        chain.assert_called_once()
+
+    def test_the_best_saved_quality_comes_first_and_ts_last(self):
+        self._remember(self._link("telelatino", 1080), self._link("vidsrc", 720), self._link("cinemaos", 1080))
+        seen = []
+        for _ in range(3):
+            result, _chain = self._ask(exclude=["videoapi", *seen], origin="switch")
+            seen.append(result["provider"])
+        self.assertEqual(seen, ["cinemaos", "vidsrc", "telelatino"])
+
+    def test_a_failed_provider_is_forgotten_but_the_rest_stay(self):
+        self._remember(self._link("videoapi"), self._link("vidsrc"))
+        result, chain = self._ask(exclude=["videoapi"], skip_cache=True, origin="retry")
+        chain.assert_not_called()
+        self.assertEqual(result["provider"], "vidsrc")
+        key = service._cache_key("movie", "123", "en", 1, 1)
+        self.assertEqual(set(service._alternates[key]), {"vidsrc"})
+
+    def test_only_the_requested_audio_over_https_is_saved(self):
+        plain = self._link("vidsrc")
+        plain["streams"][0]["url"] = "http://vidsrc.invalid/v.m3u8"
+        self._remember(self._link("cinemaos", lang_fallback=True), self._link("videoapi", lang_mismatch=True), plain)
+        self.assertEqual(service._alternates, {})
+
+    def test_the_backup_also_comes_from_what_is_saved(self):
+        from streams.direct_routes import Race
+
+        sent = []
+        self._save("videoapi")
+        key = service._cache_key("movie", "123", "en", 1, 1)
+        service._cache_set(key, self._link("videoapi"))
+        self._remember(self._link("vidsrc"))
+        race = Race(lambda event, data: sent.append((event, data["provider"])) or True, lambda url: True, ip="127.0.0.1")
+        _, chain = self._ask(race=race)
+        chain.assert_not_called()
+        self.assertEqual(sent, [("primary", "videoapi"), ("backup", "vidsrc")])
 
     def test_the_log_says_how_many_searches_run_at_once(self):
         import io

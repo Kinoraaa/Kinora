@@ -119,6 +119,37 @@ class PortedHosterFamilyTests(TestCase):
     def test_dooodster_is_a_dood_mirror(self):
         self.assertEqual(hosters._host_family("https://dooodster.com/e/hlz96er8ljfl"), "dood")
 
+    def test_vidmoly_reads_sources_and_registers_family(self):
+        html = (
+            '<script>sources: [{file: "https://prx-1.vmpx.online/hls2/03/01904/demo_n/master.m3u8"}];</script>'
+            + " " * 600
+        )
+        self.assertEqual(hosters._host_family("https://vidmoly.biz/embed-demo.html"), "vidmoly")
+        self.assertEqual(hosters._host_family("https://vidmoly.to/e/demo"), "vidmoly")
+        with patch.object(hosters, "_get", return_value=html) as fetch:
+            streams = hosters.resolve_hoster_url(
+                "https://vidmoly.biz/embed-demo.html", "https://embed69.org/"
+            )
+        self.assertEqual(
+            streams,
+            ["https://prx-1.vmpx.online/hls2/03/01904/demo_n/master.m3u8"],
+        )
+        self.assertEqual(fetch.call_args[0][1], "https://embed69.org/")
+        self.assertTrue(hls_local._host_allowed("prx-1.vmpx.online"))
+
+    def test_vidmoly_dead_mirror_falls_back_to_biz_embed(self):
+        html = '<script>sources: [{file: "https://prx-1.vmpx.online/hls2/demo/master.m3u8"}];</script>' + " " * 600
+        seen = []
+
+        def fetch(url, referer=""):
+            seen.append(url)
+            return html if "vidmoly.biz" in url else ""
+
+        with patch.object(hosters, "_get", side_effect=fetch):
+            streams = hosters.resolve_hoster_url("https://vidmoly.to/embed-demo.html")
+        self.assertEqual(streams, ["https://prx-1.vmpx.online/hls2/demo/master.m3u8"])
+        self.assertTrue(any("vidmoly.biz/embed-demo.html" in url for url in seen))
+
     def test_ported_hosts_pass_the_proxy_allowlist(self):
         for url in (
             "https://cdn.vidoza.net/stream/1080/video.mp4",

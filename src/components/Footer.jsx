@@ -106,7 +106,7 @@ export default function Footer({ onHome, onList, onBrowse, onTv }) {
         <div className="foot__bottom">
           <span className="foot__logo">
             <img src="/assets/kinora-logo.svg" alt="" width={18} height={18} />
-            {t('footer.rights')}
+            {t('footer.rights', { year: new Date().getFullYear() })}
           </span>
           <div className="foot__end">
             <span className="foot__tagline">{t('footer.tagline')}</span>

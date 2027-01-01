@@ -23,6 +23,7 @@ from urllib.parse import quote, urljoin, urlparse
 
 import requests
 
+from streams import quality
 from streams.http_client import aether_media_headers, is_aether_cdn
 from streams.playback_access import CAST_PATH, LIVE_LINK_SECONDS, MAX_AGE_SECONDS, is_cast, keep_alive, open_media
 from streams.session_cache import SessionCache
@@ -159,7 +160,9 @@ _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
     ("filemoon", "https://filemoon.sx/"),
     ("mp4upload", "https://www.mp4upload.com/"),
     ("fastream", "https://fastream.to/"),
+    ("supercdn.ws", "https://superplayer.ws/"),
     ("voe.sx", "https://voe.sx/"),
+    ("vmpx.online", "https://vidmoly.biz/"),
     ("brightpathsignals", "https://vidsrc.to/"),
     ("stellarconductor", "https://vidsrc.to/"),
     ("nextgencloudfabric", "https://vidsrc.to/"),
@@ -212,6 +215,7 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "streamwish",
     "vidhide",
     "filemoon",
+    "q2f77zys.com",
     "mp4upload.com",
     "mp4upload",
     # SendVid y YourUpload (RetroTVE y catálogos retro).
@@ -219,8 +223,10 @@ _DEFAULT_ALLOW_SUFFIXES = (
     "vidcache.net",
     "fastream.to",
     "fastream",
+    "supercdn.ws",
     "voe.sx",
     "voe-network",
+    "vmpx.online",
     # CDN real de VOE (dominio rotativo detrás de voe.sx/e/…)
     "latencywriter-uplink.com",
     "streamtape.com",
@@ -596,18 +602,6 @@ def _direct_segment(url: str) -> bool:
     return any(host == suffix or host.endswith("." + suffix) for suffix in suffixes)
 
 
-def _proxy_max_height() -> int:
-    """Altura máxima de las variantes que sirve el proxy (0 = sin tope).
-
-    Solo afecta a lo que pasa por esta caja: en entrega directa el navegador ve
-    todas las calidades y el ancho de banda no es nuestro.
-    """
-    try:
-        return max(0, int(os.environ.get("STREAM_PROXY_MAX_HEIGHT", "1080")))
-    except ValueError:
-        return 1080
-
-
 def _cap_variants(text: str, max_height: int) -> str:
     """Quita del master las variantes por encima de `max_height`.
 
@@ -626,7 +620,7 @@ def _cap_variants(text: str, max_height: int) -> str:
         if uri is None:
             continue
         match = _RESOLUTION.search(line)
-        variants.append((index, uri, int(match[2]) if match else None))
+        variants.append((index, uri, quality.step(match[1], match[2]) if match else None))
     sized = [v for v in variants if v[2] is not None]
     over = [v for v in sized if v[2] > max_height]
     if not over:
@@ -657,7 +651,7 @@ def _rewrite_playlist(
     prefix = (origin or "").rstrip("/") + path
     mode = (mode or "full").lower()
     # Cada byte por proxy lo paga la VM: 1440p/4K cuestan 2-4 veces más que 1080p.
-    text = _cap_variants(text, _proxy_max_height())
+    text = _cap_variants(text, quality.max_height())
 
     def prox(u: str, *, manifest: bool = False) -> str:
         if grant and not u.startswith("https://") and not (allow_http and u.startswith("http://")):

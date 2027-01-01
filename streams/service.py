@@ -19,7 +19,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlparse
 
-from streams import cancel, host_headers, provider_metrics, tmdb_metadata
+from streams import cancel, host_headers, provider_metrics, quality, tmdb_metadata
 from streams.audio import ORIGINAL, SPANISH, SUBTITLE_LANGS, fallback_for, family, original_language
 from streams.iframes import iframe_fallbacks
 from streams.referers import referer_for
@@ -82,6 +82,7 @@ _REFERER_REQUIRED = (
     "hexload",
     "hexupload",
     "filemoon",
+    "q2f77zys",
     "luluvdo",
     "lulustream",
     "luplaylu",
@@ -90,6 +91,7 @@ _REFERER_REQUIRED = (
     "hqq",
     "mp4upload",
     "vmpx.online",
+    "supercdn.ws",
     # Pobreflix (watchplay.shop): 403 con cualquier otro Referer.
     "hclod.qzz.io",
 )
@@ -102,6 +104,8 @@ _TRACE_ID = re.compile(r"[0-9a-f]{16}")
 
 _cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _cache_lock = threading.Lock()
+# Enlaces vivos de cada título, uno por proveedor: «Buscar otro proveedor» sale de aquí.
+_alternates: Dict[str, Dict[str, Tuple[float, Dict[str, Any]]]] = {}
 
 # Coalesce: si play y prefetch piden el mismo key, solo 1 resolve real
 _inflight: Dict[str, threading.Event] = {}
@@ -329,9 +333,42 @@ def _cache_drop_failed(key: str, failed: List[str]) -> None:
         hit = _cache.get(key)
         if hit and hit[1].get("provider") in failed:
             del _cache[key]
+        for name in failed:
+            _alternates.get(key, {}).pop(name, None)
+
+
+def _alternate_set(key: str, payload: Dict[str, Any], ttl: float) -> None:
+    """Recuerda el enlace de un proveedor. Solo los del audio pedido: una reserva no le gana a una búsqueda."""
+    provider = payload.get("provider")
+    if (not payload.get("ok") or not provider or payload.get("lang_mismatch") or payload.get("lang_fallback")
+            # El último recurso por http tampoco se adelanta a una búsqueda de verdad.
+            or not payload["streams"][0]["url"].startswith("https://")):
+        return
+    with _cache_lock:
+        known = dict(_alternates.get(key) or {})
+        known[provider] = (time.time() + ttl, dict(payload))
+        _store(_alternates, key, known, _MAX_CACHE_SIZE)
+
+
+def _alternates_get(key: str, excluded: List[str]) -> List[Dict[str, Any]]:
+    """Enlaces guardados de otros proveedores, el de más calidad primero."""
+    now = time.time()
+    with _cache_lock:
+        live = [dict(payload) for name, (until, payload) in (_alternates.get(key) or {}).items()
+                if until > now and name not in excluded]
+    from streams.registry import _NO_SEEK_PROVIDERS
+
+    return sorted(live, reverse=True, key=lambda payload: (
+        payload["provider"] not in _NO_SEEK_PROVIDERS, quality.rank(payload["streams"][0].get("height")),
+    ))
 
 
 _MAX_CACHE_SIZE = 1000
+
+
+def _link_ttl(streams: List[Dict[str, Any]]) -> float:
+    """Un token volátil (?t=/?expires=) caduca pronto: no se guarda 20 min."""
+    return min(_CACHE_TTL, 90) if any(_is_volatile(s.get("url") or "") for s in streams) else _CACHE_TTL
 
 
 def _inflight_done(key: str) -> None:
@@ -406,10 +443,13 @@ def resolve_stream(
             reason=result.get("error") if result and not result.get("ok") else None,
             provider=result.get("provider") if result and result.get("ok") else None,
             served_lang=result.get("lang") if result and result.get("ok") else None,
+            height=result.get("height") if result and result.get("ok") else None,
         )
         # Respuesta progresiva: si ya salió una fuente "primary" y lo que falló
         # fue la búsqueda del respaldo, el usuario sí recibió video.
         primary = getattr(race, "primary_provider", None) if race is not None else None
+        if primary and status == "ok":
+            log.update(provider=primary, height=getattr(race, "primary_height", None) or 0)
         if primary and status != "ok":
             log.update(
                 outcome="ok", provider=primary, served_lang=race.primary_lang,
@@ -573,8 +613,32 @@ def _stream_items(urls, raw, *, force_proxy):
             continue
         if audio_by_url.get(url):
             item["audio"] = audio_by_url[url]
+        if raw.get("codec"):
+            item["codec"] = raw["codec"]
+        picture = (raw.get("quality_by_url") or {}).get(url) or {}
+        if picture.get("height"):
+            item["height"] = picture["height"]
+        if picture.get("options"):
+            item["qualities"] = _quality_options(picture["options"], stype, ref, headers, force_proxy=force_proxy)
         streams.append(item)
     return streams
+
+
+def _quality_options(options, stype, ref, headers, *, force_proxy):
+    """El mismo video en otras calidades, para el menú del reproductor."""
+    found = []
+    for option in options:
+        url = option["url"]
+        if is_bad_stream_url(url, stype or ""):
+            continue
+        item = _annotate(
+            url, stype, ref, force_proxy=force_proxy,
+            headers=headers or host_headers.headers_for(url) or None,
+        )
+        # El MPEG-TS no deja adelantar: al cambiar de calidad empezaría desde el principio.
+        if item is not None and url.startswith("https://") and item["type"] != "ts":
+            found.append(dict(item, height=option["height"]))
+    return found
 
 
 def refresh_direct_backup(provider, params):
@@ -679,7 +743,7 @@ def _resolve_stream(
             excluded = []
     if excluded:
         # Cada combinación de exclusiones da un resultado distinto: ni leer ni
-        # escribir la caché compartida del episodio.
+        # escribir la caché compartida del episodio. Los enlaces por proveedor sí valen.
         skip_cache = True
 
     effective_prefer = valid_prefer or (_get_mapped_provider(media, cid) if race is None else None)
@@ -689,6 +753,11 @@ def _resolve_stream(
         # No se pudo reproducir: que el siguiente visitante no reciba el mismo
         # enlace. «Cambiar de proveedor» (switch) no borra nada: ahí funcionaba.
         _cache_drop_failed(ck, excluded)
+    if excluded and race is None and log["origin"] in ("switch", "retry"):
+        known = _alternates_get(ck, excluded)
+        if known:
+            log["resolution"] = "cache"
+            return dict(known[0], cached=True)
     # Un solo líder por clave. Los seguidores esperan dentro de su propio
     # plazo y comprueban la caché antes de ocupar otra plaza de proveedores.
     leader = False
@@ -711,6 +780,9 @@ def _resolve_stream(
                 return cached
             if race.hosts and cached.get("provider"):
                 excluded.append(cached["provider"])
+                # El respaldo también puede estar guardado: sin esto se buscaba en cada visita.
+                if any(race.offer(known) for known in _alternates_get(ck, excluded)):
+                    return cached
             break
         now = time.monotonic()
         if not waited:
@@ -745,7 +817,7 @@ def _resolve_stream(
         def on_candidate(raw):
             urls = raw.get("candidates") or [raw["stream_url"]]
             streams = _stream_items(urls, raw, force_proxy=force_proxy)
-            return race.offer({
+            found = {
                 "ok": bool(streams),
                 "lang": raw["lang"],
                 "requested_lang": lang,
@@ -756,7 +828,9 @@ def _resolve_stream(
                 "lang_fallback": bool(raw.get("lang_fallback")),
                 "subs_lang": raw.get("subs_lang") or "",
                 "streams": streams,
-            })
+            }
+            _alternate_set(ck, found, _link_ttl(streams))
+            return race.offer(found)
 
         # Reproductores embebibles que vaya encontrando la cadena del audio pedido.
         embeds: List[str] = []
@@ -771,6 +845,8 @@ def _resolve_stream(
                     season=season, episode=episode, prefer=prefer_arg, alt_id=imdb_id,
                     exclude=excluded, deadline=deadline, prefetch=prefetch, secondary=secondary,
                     **({"accept_url": accept_url} if accept_url is not None else {}),
+                    # El proveedor recordado solo va delante; el pedido a propósito, manda.
+                    **({"insist": False} if prefer_arg and not valid_prefer else {}),
                     **({
                         "on_candidate": on_candidate if lang_arg == chain_lang else None,
                         "stopped": race.stopped if lang_arg == chain_lang else lambda: race.finished,
@@ -892,6 +968,7 @@ def _resolve_stream(
             "available_langs": list(AUDIO_LANGS),
             "provider": raw.get("provider") if streams else None,
             "stream_type": streams[0]["type"] if streams else stype,
+            "height": streams[0].get("height") or 0 if streams else 0,
             "streams": streams,
             "expires_in": _SIGN_TTL,
             "ref_url": ref if streams else "",
@@ -920,10 +997,9 @@ def _resolve_stream(
             # El último recurso por http no se recuerda: la próxima vez iría el primero.
             if raw.get("provider") and streams[0]["url"].startswith("https://"):
                 _set_mapped_provider(media, cid, raw["provider"])
+            _alternate_set(ck, payload, _link_ttl(streams))
             if not prefer and not excluded:
-                # Token volátil (?t=/?expires=) caduca: no cachear 20 min.
-                short_ttl = volatile or raw.get("lang_fallback")
-                _cache_set(ck, payload, ttl=min(_CACHE_TTL, 90) if short_ttl else None)
+                _cache_set(ck, payload, ttl=min(_CACHE_TTL, 90) if raw.get("lang_fallback") else _link_ttl(streams))
         elif (
             not prefetch and not prefer and not excluded and raw.get("error") == "no_stream" and not sibling_cut
             and (race is None or not race.finished)

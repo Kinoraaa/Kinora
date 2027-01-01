@@ -3,6 +3,7 @@ import StableStreamPlayer from './StableStreamPlayer';
 import EmbedPlayer from './EmbedPlayer';
 import SiteGate from './SiteGate';
 import { api, isPlaybackVerificationError, reportPlaybackStarted } from '../lib/media';
+import { createNextSource } from '../lib/nextSource';
 import { AUDIO_LANGS, normalizeAudioLang, labelForLang } from '../lib/audioLangs';
 import { embedText, parseEmbedPath } from '../lib/embedRoute';
 import { isUpcoming } from '../lib/release';
@@ -98,6 +99,7 @@ export default function EmbedApp() {
   const streamRequest = useRef(null);
   const providerSeq = useRef(0);
   const providerRenewal = useRef(null);
+  const [nextSource] = useState(createNextSource);
   const playbackTrace = useRef(null);
 
   const getPlaybackTrace = useCallback(() => {
@@ -281,12 +283,13 @@ export default function EmbedApp() {
 
     return () => {
       streamToken.current += 1;
+      nextSource.drop();
       clearTimeout(deadline);
       controller.abort();
     };
   }, [
     gateReady, route, sandboxed, canResolve, streamId, imdbId, isSeries, season, episodeNumber,
-    audioLang, lookupKey, retryLookup, freshLookup, t, getPlaybackTrace
+    audioLang, lookupKey, retryLookup, freshLookup, t, getPlaybackTrace, nextSource
   ]);
 
   const beginPlayback = () => {
@@ -299,24 +302,27 @@ export default function EmbedApp() {
   };
 
   // «Cambiar de proveedor»: mismo título e idioma, otro servidor.
+  const lastToken = providerSlots[providerSlots.length - 1]?.data.alt_token || streamData?.alt_token;
+  const findNext = signal => api('/api/stream', {
+    id: streamId,
+    media: isSeries ? 'tv' : 'movie',
+    lang: audioLang,
+    trace: getPlaybackTrace(),
+    imdb: imdbId || undefined,
+    season: isSeries ? season : undefined,
+    episode: isSeries ? episodeNumber : undefined,
+    alt: lastToken,
+    auto: '1',
+  }, signal);
+  const prepareSwitch = () => {
+    if (canResolve && !providerBusy) nextSource.prepare(lastToken, findNext);
+  };
   const switchProvider = async () => {
     if (providerBusy || providerRenewal.current || !streamId) return false;
     const token = streamToken.current;
     setProviderBusy(true);
     try {
-      const params = {
-        id: streamId,
-        media: isSeries ? 'tv' : 'movie',
-        lang: audioLang,
-        trace: getPlaybackTrace(),
-        imdb: imdbId || undefined,
-        alt: streamData?.alt_token || undefined
-      };
-      if (isSeries && season !== null && episodeNumber !== null) {
-        params.season = season;
-        params.episode = episodeNumber;
-      }
-      const data = await api('/api/stream', params);
+      const data = await nextSource.take(lastToken, findNext);
       if (token !== streamToken.current) return false;
       const next = data?.ok ? data.streams || [] : [];
       const current = streamData?.streams || [];
@@ -336,6 +342,52 @@ export default function EmbedApp() {
     }
   };
 
+  /** Enlaces nuevos del mismo proveedor, sin buscar otra vez en todos. null si ya no los da. */
+  const renewSource = async data => {
+    if (!data?.alt_token || providerRenewal.current) return null;
+    const token = streamToken.current;
+    const controller = new AbortController();
+    providerRenewal.current = controller;
+    let timer;
+    const startDeadline = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), STREAM_REQUEST_TIMEOUT);
+    };
+    startDeadline();
+    try {
+      const result = await api('/api/stream', {
+        id: streamId,
+        media: isSeries ? 'tv' : 'movie',
+        lang: audioLang,
+        trace: getPlaybackTrace(),
+        imdb: imdbId || undefined,
+        season: isSeries ? season : undefined,
+        episode: isSeries ? episodeNumber : undefined,
+        renew: data.alt_token
+      }, controller.signal, {
+        onRequest: startDeadline,
+        onVerification: () => clearTimeout(timer)
+      });
+      if (controller.signal.aborted || token !== streamToken.current
+          || !result?.ok || !result.streams?.length) return null;
+      return { ...data, ...result };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      if (providerRenewal.current === controller) providerRenewal.current = null;
+    }
+  };
+
+  // El mismo proveedor con enlace nuevo, sin avisar a `streamData`: cambiarlo reiniciaría el video.
+  const renewLink = async () => {
+    const slot = providerSlots.find(entry => entry.id === activeSlot);
+    const renewed = slot ? await renewSource(slot.data) : null;
+    if (!renewed) return null;
+    setProviderSlots(slots => slots.map(entry => (entry.id === slot.id ? { ...entry, data: renewed, at: Date.now() } : entry)));
+    return renewed.streams;
+  };
+
   // Volver a un proveedor ya cargado, renovando el permiso si caducó.
   const selectProvider = async slotId => {
     const slot = providerSlots.find(entry => entry.id === slotId);
@@ -344,42 +396,11 @@ export default function EmbedApp() {
     const stale = Date.now() - slot.at > Math.max(15_000, ttl - 10_000);
     let data = slot.data;
     if (stale) {
-      if (!data.alt_token) return false;
-      const token = streamToken.current;
-      const controller = new AbortController();
-      providerRenewal.current = controller;
-      let timer;
-      const startDeadline = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => controller.abort(), STREAM_REQUEST_TIMEOUT);
-      };
-      startDeadline();
-      try {
-        const result = await api('/api/stream', {
-          id: streamId,
-          media: isSeries ? 'tv' : 'movie',
-          lang: audioLang,
-          trace: getPlaybackTrace(),
-          imdb: imdbId || undefined,
-          season: isSeries ? season : undefined,
-          episode: isSeries ? episodeNumber : undefined,
-          renew: data.alt_token
-        }, controller.signal, {
-          onRequest: startDeadline,
-          onVerification: () => clearTimeout(timer)
-        });
-        if (controller.signal.aborted || token !== streamToken.current
-            || !result?.ok || !result.streams?.length) return false;
-        data = { ...data, ...result };
-        setProviderSlots(slots => slots.map(entry => (
-          entry.id === slotId ? { id: slotId, data, at: Date.now() } : entry
-        )));
-      } catch {
-        return false;
-      } finally {
-        clearTimeout(timer);
-        if (providerRenewal.current === controller) providerRenewal.current = null;
-      }
+      data = await renewSource(data);
+      if (!data) return false;
+      setProviderSlots(slots => slots.map(entry => (
+        entry.id === slotId ? { id: slotId, data, at: Date.now() } : entry
+      )));
     }
     setStreamError('');
     setActiveSlot(slotId);
@@ -529,6 +550,8 @@ export default function EmbedApp() {
           episode={isSeries && episode ? episode.number : null}
           audioLang={audioLang}
           onSwitchProvider={streamData?.ok ? switchProvider : null}
+          onPrepareSwitch={streamData?.ok ? prepareSwitch : null}
+          onRenewLink={streamData?.ok ? renewLink : null}
           providers={providerSlots.map((slot, index) => ({
             id: slot.id,
             label: t('player.providerN', { n: index + 1 })

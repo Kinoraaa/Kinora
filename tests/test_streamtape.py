@@ -16,12 +16,24 @@ document.getElementById('robotlink').innerHTML = part + '&stream=1';
 
 PLAIN = """<div id="robotlink" style="display:none">//streamtape.com/get_video?id=zz9&expires=1&ip=1.2.3.4&token=Q</div>"""
 
+# El div trae un token señuelo (`...cde`); el bueno sale de la asignación JS.
+ROBOT_JS = """
+<div id="robotlink" style="display:none;">/streamtape.com/get_video?id=YVYB&amp;expires=1&amp;ip=1&amp;token=señuelo_cde</div>
+<script>document.getElementById('robotlink').innerHTML = '//stream'+ ('xcdtape.com/get_video?id=YVYB&expires=1&ip=1&token=valido').substring(2).substring(1);</script>
+"""
+
 
 class ParseTests(TestCase):
     def test_builds_the_direct_url_from_the_repeated_chunk(self):
         link = hosters.streamtape_url(EMBED)
         self.assertTrue(link.startswith("https://streamtape.com/get_video?id=abc123"))
         self.assertIn("ip=", link)
+
+    def test_prefers_the_js_robotlink_assignment_over_the_decoy_div(self):
+        self.assertEqual(
+            hosters.streamtape_url(ROBOT_JS),
+            "https://streamtape.com/get_video?id=YVYB&expires=1&ip=1&token=valido",
+        )
 
     def test_falls_back_to_the_robotlink_text(self):
         self.assertEqual(

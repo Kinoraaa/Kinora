@@ -39,7 +39,7 @@ class Ipk(unittest.TestCase):
         with tarfile.open(fileobj=io.BytesIO(self.members["data.tar.gz"])) as tar:
             modes = {m.name: m.mode for m in tar}
         self.assertEqual(modes[BASE + "/data"], 0o1777)
-        for name in ("bin/run", "bin/run.sh", "browser/chrome"):
+        for name in ("bin/run", "bin/run.sh", "bin/kinora-update", "browser/chrome"):
             self.assertEqual(modes[f"{BASE}/{name}"], 0o755, name)
         self.assertFalse([n for n in modes if PIN["app_id"] in n])
 
@@ -66,7 +66,7 @@ class Ipk(unittest.TestCase):
             self.assertIn("ext/tvtools/" + name, self.files)
 
     def test_shell_files_have_no_cr(self):
-        for name in ("bin/run.sh", "browser.flags", "fonts.conf"):
+        for name in ("bin/run.sh", "bin/kinora-update", "browser.flags", "fonts.conf"):
             self.assertNotIn(b"\r", self.files[name][0], name)
 
 

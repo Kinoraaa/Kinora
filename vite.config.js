@@ -2,6 +2,7 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import oldTvCss from './scripts/old-tv-css.mjs';
 import adsDemo from './scripts/ads-demo.mjs';
+import brotliAssets from './scripts/brotli-assets.mjs';
 
 const PUBLIC_OAUTH_ENV = ['VITE_GOOGLE_CLIENT_ID', 'VITE_DISCORD_CLIENT_ID', 'VITE_DISCORD_REDIRECT_URI'];
 
@@ -47,7 +48,7 @@ const embedRoute = {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), PUBLIC_OAUTH_ENV);
   return {
-    plugins: [react(), preloadLocale, embedRoute, process.env.KINORA_ADS_DEMO === '1' && adsDemo()],
+    plugins: [react(), preloadLocale, embedRoute, brotliAssets(), process.env.KINORA_ADS_DEMO === '1' && adsDemo()],
     envPrefix: [],
     define: Object.fromEntries(PUBLIC_OAUTH_ENV.map(key => [
       `import.meta.env.${key}`,

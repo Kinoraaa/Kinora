@@ -3,10 +3,11 @@
     python desktop/publicar.py 2.1.1 "Arreglamos el buscador"
     python desktop/publicar.py --proveedores        # después de cambiar streams/ o engine/
     python desktop/publicar.py --tv 1.0.0 "Primera versión"      # la app de TV (tv/)
+    python desktop/publicar.py --webos 1.0.0 "Primera versión"   # la app de LG (webos/)
     python desktop/publicar.py --crear-clave        # solo la primera vez
 
 Deja en `desktop/build/subir/` los dos archivos que van a R2 (app.kinora.com.co): primero
-el programa y al final su ficha (kinora-windows.json o kinora-tv.json), que es la que hace que
+el programa y al final su ficha (kinora-windows.json o kinora-tv.json o kinora-webos.json), que es la que hace que
 las apps se actualicen. La de TV lleva la misma clave y los mismos proveedores que la de Windows.
 
 Los proveedores no van a R2: `--proveedores` los deja firmados en `public/motor/`, salen con el
@@ -40,6 +41,8 @@ UPLOAD = build.OUT / "subir"
 MANIFEST = "kinora-windows.json"
 TV = build.ROOT / "tv"
 TV_MANIFEST = "kinora-tv.json"
+WEBOS = build.ROOT / "webos"
+WEBOS_MANIFEST = "kinora-webos.json"
 TV_CERTIFICATE = TV / "certificado.pem"  # público: Android exige que todas las versiones lleven el mismo
 PROVIDERS = build.ROOT / "public/motor"
 PYTHON = build.HERE / "python.txt"  # el Python que llevan las apps publicadas
@@ -186,6 +189,20 @@ def publish_tv(version: str, notes: str):
     print(f"\nSube a R2 en este orden:\n  1. {apk}\n  2. {UPLOAD / TV_MANIFEST}")
 
 
+def publish_webos(version: str, notes: str):
+    current = (WEBOS / "version.txt").read_text(encoding="utf-8").strip()
+    if as_number(version) < as_number(current):
+        sys.exit(f"La versión actual es {current}: la nueva tiene que ser mayor.")
+    key = load_key()
+    UPLOAD.mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, str(WEBOS / "build.py"), "--version", version, "--out", str(WEBOS / "dist")], check=True)
+    ipk = UPLOAD / f"Kinora-LG-{version}.ipk"
+    shutil.copy(WEBOS / "dist" / f"co.com.kinora.tv_{version}_arm.ipk", ipk)
+    (UPLOAD / WEBOS_MANIFEST).write_text(sign(key, ipk, {"tipo": "webos", "version": version, "notas": notes}), encoding="utf-8")
+    (WEBOS / "version.txt").write_text(version + "\n", encoding="utf-8")
+    print(f"\nSube a R2 en este orden:\n  1. {ipk}\n  2. {UPLOAD / WEBOS_MANIFEST}")
+
+
 def as_number(text: str) -> tuple:
     return tuple(map(int, text.split(".")))
 
@@ -196,8 +213,8 @@ def main():
         return create_key()
     if sys.argv[1:] == ["--proveedores"]:
         return publish_providers()
-    tv = "--tv" in sys.argv
-    given = [arg for arg in sys.argv[1:] if arg != "--tv"]
+    tv, webos = "--tv" in sys.argv, "--webos" in sys.argv
+    given = [arg for arg in sys.argv[1:] if arg not in ("--tv", "--webos")]
     if not 1 <= len(given) <= 2 or not re.fullmatch(r"\d{1,3}\.\d{1,2}\.\d{1,2}", given[0]):
         sys.exit(__doc__)
     version, notes = given[0], (given[1:] or [""])[0].strip()
@@ -205,6 +222,8 @@ def main():
         sys.exit("El texto de novedades es muy largo: máximo 160 letras.")
     if tv:
         return publish_tv(version, notes)
+    if webos:
+        return publish_webos(version, notes)
     if as_number(version) < as_number(build.version()):
         sys.exit(f"La versión actual es {build.version()}: la nueva tiene que ser mayor.")
     key = load_key()

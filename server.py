@@ -127,6 +127,8 @@ def _request_url(raw_path):
 
 # Vite pone la huella del contenido en el nombre: ese archivo no cambia nunca.
 _HASHED_ASSET = re.compile(r"/assets/[\w.-]+-[\w-]{8}\.(?:js|css|woff2?)")
+# El navegador (o Cloudflare) acepta Brotli; «br;q=0» significa que no.
+_TAKES_BROTLI = re.compile(r"(?:^|,)\s*br\s*(?:;\s*q=(?!0(?:\.0*)?\s*(?:,|$))[\d.]+\s*)?(?:,|$)", re.I)
 
 
 def _is_public_asset(path):
@@ -297,6 +299,18 @@ def _provider_choice_token(used, result, content, binding):
     return sign_blob(payload)
 
 
+def _grant_sources(items):
+    """Lo que autoriza el permiso: cada fuente y sus otras calidades, en ese orden."""
+    from streams.playback_access import MAX_SOURCES
+    from streams.quality import with_options
+
+    return [
+        (item["url"], item.get("ref") or "", item["headers"]) if item.get("headers")
+        else (item["url"], item.get("ref") or "")
+        for item in with_options(items, MAX_SOURCES)
+    ]
+
+
 def _playable_streams(result):
     from streams.playback_access import MAX_SOURCES
 
@@ -335,7 +349,8 @@ def _public_stream_payload(result, grant, *, allow_direct=True, direct_only=Fals
     solo por el proxy. No hay un "todo directo" global que rompa títulos.
     """
     from streams.direct_routes import direct_usable
-    from streams.playback_access import START_SECONDS, root_url
+    from streams.playback_access import MAX_SOURCES, START_SECONDS, root_url
+    from streams.quality import max_height, with_options
     from streams.service import direct_delivery_allowed
 
     if not isinstance(result, dict):
@@ -353,10 +368,12 @@ def _public_stream_payload(result, grant, *, allow_direct=True, direct_only=Fals
         value = out.get(key)
         if value and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", str(value)):
             out[key] = "unavailable"
-    streams = []
-    for index, s in enumerate(_playable_streams(result) if grant or direct_only else []):
-        if direct_only and not _direct_source_url(s["url"]):
-            continue
+    playable = _playable_streams(result) if grant or direct_only else []
+    position = {id(s): index for index, s in enumerate(with_options(playable, MAX_SOURCES))}
+
+    def public(s):
+        if direct_only and not _direct_source_url(s["url"]) or id(s) not in position:
+            return None
         direct = direct_only or (
             allow_direct
             and _direct_source_url(s["url"])
@@ -365,14 +382,25 @@ def _public_stream_payload(result, grant, *, allow_direct=True, direct_only=Fals
         )
         item = {"type": s.get("type"), "direct": bool(direct)}
         if grant:
-            item["proxy_url"] = root_url(grant, index)
+            item["proxy_url"] = root_url(grant, position[id(s)])
         if direct:
             item["url"] = s["url"]
+            # En directo el navegador ve todas las calidades del CDN: el tope lo pone él.
+            item["max_height"] = max_height()
+        if s.get("height"):
+            item["height"] = s["height"]
+        if s.get("codec"):
+            item["codec"] = s["codec"]
         # FR: "vf" (doblado) vs "vostfr" (VO subtitulada). Sin esto el usuario
         # pone la peli, oye inglés y cree que el proveedor está roto.
         if s.get("audio"):
             item["audio"] = s.get("audio")
-        streams.append(item)
+        options = [option for option in map(public, s.get("qualities") or ()) if option]
+        if options:
+            item["qualities"] = options
+        return item
+
+    streams = [item for item in map(public, playable) if item]
     out["streams"] = streams
     if grant and streams:
         out["playback_ttl"] = START_SECONDS
@@ -497,7 +525,8 @@ def _tmdb_fetch(path, key, params):
     raise RuntimeError("TMDB no respondio")
 
 
-def _record_playback_miss(media, mid, lang, result, season=None, episode=None):
+def _record_playback_miss(media, mid, lang, result, season=None, episode=None, *, user=None, browser=""):
+    from streams import play_stats
     from streams.catalog_misses import record_playback
     from streams.registry import NO_SOURCE, normalize_audio_lang
 
@@ -518,6 +547,7 @@ def _record_playback_miss(media, mid, lang, result, season=None, episode=None):
         record_playback(
             media, mid, normalize_audio_lang(lang), lambda: tmdb(f"{media}/{mid}", language="es-MX"),
             season=number(season), episode=number(episode),
+            who=play_stats.person((user or {}).get("id", ""), browser, "sin-fuente"),
         )
     except (OSError, sqlite3.Error, RuntimeError) as exc:
         print(f"[playback-misses] Error al guardar: {type(exc).__name__}", flush=True)
@@ -3179,7 +3209,7 @@ class Handler(SimpleHTTPRequestHandler):
                         "public, max-age=31536000, immutable" if _HASHED_ASSET.fullmatch(path)
                         else "public, max-age=86400"
                     )
-                return super().send_head()
+                return self._brotli_copy(path, target) or super().send_head()
             return self.send_error(404)
 
         parts = path.strip("/").split("/")
@@ -3206,6 +3236,23 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         return io.BytesIO(raw)
 
+    def _brotli_copy(self, path, target):
+        """El JS o CSS que `scripts/brotli-assets.mjs` dejó comprimido al compilar, o None."""
+        if not _HASHED_ASSET.fullmatch(path) or not _TAKES_BROTLI.search(self.headers.get("Accept-Encoding") or ""):
+            return None
+        try:
+            body = open(f"{target}.br", "rb")
+        except OSError:
+            return None
+        info = os.fstat(body.fileno())
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(str(target)))
+        self.send_header("Content-Encoding", "br")
+        self.send_header("Content-Length", str(info.st_size))
+        self.send_header("Last-Modified", self.date_time_string(info.st_mtime))
+        self.end_headers()
+        return body
+
     # Ocultar la versión de Python en el header Server.
     server_version = "Kinora"
     sys_version = ""
@@ -3216,6 +3263,9 @@ class Handler(SimpleHTTPRequestHandler):
         cache, self._file_cache = getattr(self, "_file_cache", ""), ""
         if cache and code in (200, 304):
             self.send_header("Cache-Control", cache)
+            if "immutable" in cache:
+                # El mismo archivo sale con o sin Brotli: que nadie guarde uno por el otro.
+                self.send_header("Vary", "Accept-Encoding")
 
     def end_headers(self):
         if getattr(self, "_media_document", False):
@@ -4177,11 +4227,7 @@ class Handler(SimpleHTTPRequestHandler):
                     data,
                     issue(
                         self.headers, "vod", ip=ip, origin=origin,
-                        sources=[
-                            (item["url"], item.get("ref") or "", item["headers"]) if item.get("headers")
-                            else (item["url"], item.get("ref") or "")
-                            for item in candidates
-                        ],
+                        sources=_grant_sources(candidates),
                         user_id=user_id,
                     ),
                     ip=ip,
@@ -5435,10 +5481,10 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/mod/catalog-misses":
                 if not self._mod_ok():
                     return self.send_json(404, {"ok": False, "error": "not_found"})
-                from streams.catalog_misses import list_recent
+                from streams.catalog_misses import list_playback, list_recent
 
                 try:
-                    data = list_recent(p.get("before"), playback=p.get("kind") == "playback")
+                    data = (list_playback if p.get("kind") == "playback" else list_recent)(p.get("before"))
                 except (OSError, sqlite3.Error):
                     return self.send_json(503, {"ok": False, "error": "unavailable"})
                 return self.send_json(200, data, headers={"Cache-Control": "no-store"})
@@ -5701,7 +5747,8 @@ class Handler(SimpleHTTPRequestHandler):
                             user_id=user_id, direct_only=direct_only, content=content,
                         )
                         if result and p.get("report_missing") == "1" and not alt_raw and not p.get("provider"):
-                            _record_playback_miss(media, mid, lang, result, p.get("season"), p.get("episode"))
+                            _record_playback_miss(media, mid, lang, result, p.get("season"), p.get("episode"),
+                                                  user=media_user, browser=media_browser)
                         return
                     else:
                         result = resolve_stream(**params)
@@ -5719,11 +5766,7 @@ class Handler(SimpleHTTPRequestHandler):
                 sources = _playable_streams(result) if result.get("ok") else []
                 grant = (issue(
                     self.headers, "vod", ip=media_ip,
-                    origin=media_origin, sources=[
-                        (s["url"], s.get("ref") or "", s["headers"]) if s.get("headers")
-                        else (s["url"], s.get("ref") or "")
-                        for s in sources
-                    ],
+                    origin=media_origin, sources=_grant_sources(sources),
                     user_id=(media_user or {}).get("id", ""),
                 ) if sources and not direct_only else "")
                 payload = _public_stream_payload(
@@ -5751,7 +5794,8 @@ class Handler(SimpleHTTPRequestHandler):
                         payload["alt_token"] = None
                 self.send_json(200, payload)
                 if p.get("report_missing") == "1" and not renewal and not alt_raw and not p.get("provider"):
-                    _record_playback_miss(media, mid, lang, result, p.get("season"), p.get("episode"))
+                    _record_playback_miss(media, mid, lang, result, p.get("season"), p.get("episode"),
+                                          user=media_user, browser=media_browser)
                 return
 
             if u.path == "/api/prefetch":

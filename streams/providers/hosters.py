@@ -147,6 +147,7 @@ DOOD_MIRRORS = (
     "dood.li",
     "dooodster.com",
     "playmogo.com",
+    "my3cloud.com",
     "dood.sh",
     "dood.stream",
     "doodstream.co",
@@ -213,6 +214,14 @@ FILEMOON_MIRRORS = (
 )
 # Dominio del player nuevo (rutas /es|en/<code>/embed y endpoint /stream).
 FILEMOON_NEW_HOSTS = ("filemoon.org",)
+# Filemoon y byse.sx ahora usan el frontend Byse (API details/settings/playback).
+# Solo se resuelven por ahí con `STREAM_BYSE=1`; apagado, siguen la ruta de siempre.
+FILEMOON_BYSE_HOSTS = (
+    "filemoon.sx",
+    "filemoon.to",
+    "byselapuix.com",
+    "byse.sx",
+)
 
 # Red Byse (sucesora de Filemoon): byseraguci y los byse*.com. Su API exige
 # atestación + proof of work antes de devolver el playback cifrado.
@@ -250,8 +259,8 @@ _BYSE_POW_SECONDS = 30.0
 def byse_enabled() -> bool:
     """Resolver Byse en el servidor está apagado (dic-2026): ocupa la CPU de la VM.
 
-    El código se conserva para pruebas: `STREAM_BYSE=1` lo enciende. Apagado no se
-    pide nada a sus dominios; el título se ofrece con su reproductor (`streams.iframes`).
+    El código se conserva, también el de Filemoon: `STREAM_BYSE=1` lo enciende. Apagado
+    no se pide nada a sus dominios; el título se ofrece con su reproductor (`streams.iframes`).
     """
     return os.environ.get("STREAM_BYSE", "").strip().lower() in ("1", "true", "yes")
 
@@ -322,6 +331,16 @@ LULU_MIRRORS = (
     "lulu.st",
     "d00ds.site",
     "732eg54de642sa.sbs",
+)
+
+# VidMoly: .to y .me fallan seguido; .biz/.net/.org sirven el embed con
+# `sources: [{file: "…vmpx.online/hls2/…/master.m3u8"}]`. Rutas: /embed-CODE.html y /w/CODE.
+VIDMOLY_MIRRORS = (
+    "vidmoly.biz",
+    "vidmoly.net",
+    "vidmoly.org",
+    "vidmoly.to",
+    "vidmoly.me",
 )
 
 STREAMVID_MIRRORS = ("streamvid.net", "streamvid.cc", "streamvid.co", "vidstreamz.online")
@@ -496,6 +515,8 @@ def is_lulu_host(host: str) -> bool:
 
 def _host_family(url: str) -> str:
     h = (urlparse(url).hostname or "").lower()
+    if _on(h, ("supervideo.cc", "superplayer.ws")):
+        return "supervideo"
     if _on(h, SAVEFILES_MIRRORS):
         return "savefiles"
     if _on(h, HEXLOAD_MIRRORS) or "hexload" in h or "hexupload" in h:
@@ -504,6 +525,8 @@ def _host_family(url: str) -> str:
         return "streamwish"
     if _on(h, VIDHIDE_MIRRORS):
         return "vidhide"
+    if _on(h, VIDMOLY_MIRRORS) or "vidmoly" in h:
+        return "vidmoly"
     if h == "sendvid.com" or h.endswith(".sendvid.com"):
         return "sendvid"
     if h == "yourupload.com" or h.endswith(".yourupload.com"):
@@ -955,15 +978,46 @@ def _with_filemoon_mp4(streams: List[str]) -> List[str]:
     return out
 
 
+def _streamtape_robotlink(text: str) -> str:
+    """URL armada por la asignación JS de `robotlink`.
+
+    El div `robotlink` trae un token señuelo (`…cde`); el válido se construye con
+    `'//stream…' + ('xcd<code>&…&token=…').substring(2).substring(1)`.
+    """
+    match = re.search(
+        r"""getElementById\(['"]robotlink['"]\)\.innerHTML\s*=\s*(.+?);""", text, re.I
+    )
+    if not match:
+        return ""
+    expr = match.group(1)
+    payload = re.search(r"""\(\s*['"]([^'"]+)['"]\s*\)((?:\s*\.substring\(\d+\))*)""", expr)
+    if not payload:
+        return ""
+    value = payload.group(1)
+    for start in re.findall(r"\.substring\((\d+)\)", payload.group(2)):
+        value = value[int(start):]
+    prefix = "".join(re.findall(r"""['"]([^'"]*)['"]""", expr[: payload.start()]))
+    link = (prefix + value).strip()
+    if link.startswith("//"):
+        return "https:" + link
+    if link.startswith("/"):
+        return "https://" + link.lstrip("/")
+    return link if link.startswith("http") else ""
+
+
 def streamtape_url(html: str) -> str:
     """Enlace directo del embed de Streamtape.
 
-    El player esconde la URL en `id="robotlink"`, partida en trozos de JS. La
+    El player esconde la URL en `id="robotlink"`, partida en trozos de JS. Se
+    prefiere la asignación JS, que lleva el token válido. Como respaldo, la
     parte útil aparece repetida y lleva `ip=`, así que se toma ese trozo tal
     cual y se le antepone `/get_video?`. Si el mirror ya sirve el enlace armado,
     se usa el texto del propio `robotlink`.
     """
     text = unescape(html or "")
+    js_link = _streamtape_robotlink(text)
+    if js_link:
+        return js_link
     found = re.findall(r"id=[^']*", text)
     for previous, current in zip(found, found[1:]):
         if previous == current and "ip=" in current:
@@ -973,6 +1027,8 @@ def streamtape_url(html: str) -> str:
         link = match.group(1).strip()
         if link.startswith("//"):
             return "https:" + link
+        if link.startswith("/"):
+            return "https://" + link.lstrip("/")
         if link.startswith("http"):
             return link
     return ""
@@ -1066,7 +1122,10 @@ def on_byse_network(url: str) -> bool:
 
 
 def _is_byse_host(url: str) -> bool:
-    return byse_enabled() and on_byse_network(url)
+    if not byse_enabled():
+        return False
+    host = (urlparse(url).hostname or "").lower()
+    return on_byse_network(url) or _on(host, FILEMOON_BYSE_HOSTS)
 
 
 def resolve_filemoon(url: str, referer: str = "https://embed69.org/") -> List[str]:
@@ -1200,6 +1259,8 @@ def resolve_byse_source(url: str, referer: str = "https://embed69.org/") -> tupl
     settings = get_json(f"{base}/embed/settings")
     if not settings:
         settings = get_json(f"{base}/settings")
+    if not details and not settings:
+        return [], {}
     captcha_required = bool(settings.get("captcha_required"))
 
     def attested_fingerprint() -> Optional[Dict[str, Any]]:
@@ -1273,6 +1334,14 @@ def resolve_byse_source(url: str, referer: str = "https://embed69.org/") -> tupl
     }
     for stream in streams:
         host_headers.remember(stream, stream_headers)
+        host = (urlparse(stream).hostname or "").lower()
+        if host:
+            try:
+                from streams.hls_local import trust_host
+
+                trust_host(host)
+            except Exception:
+                pass
     return streams, stream_headers
 
 
@@ -1370,9 +1439,11 @@ def resolve_uqload(url: str, referer: str = "https://embed69.org/") -> List[str]
 
 
 def _dood_wall(html: str) -> bool:
-    """¿dood devolvió el cascarón con Turnstile en vez del player?"""
+    """¿dood devolvió el cascarón con Turnstile o «Not Found» en vez del player?"""
     low = (html or "").lower()
-    return "turnstile" in low and "/pass_md5" not in low
+    if "/pass_md5" in low:
+        return False
+    return "turnstile" in low or "video you are looking for is not found" in low
 
 
 def _dood_page(page: str, referer: str) -> tuple[List[str], bool]:
@@ -1393,6 +1464,17 @@ def _dood_page(page: str, referer: str) -> tuple[List[str], bool]:
                 return [], False
             landed = str(getattr(response, "url", "") or page)
             html = response.text or ""
+            # /d/CODE es la página de descarga: muestra el player en /e/CODE.
+            if (urlparse(landed).path or "").startswith("/d/"):
+                code = _file_code_from_url(landed)
+                if code:
+                    parts = urlparse(landed)
+                    embed = f"{parts.scheme}://{parts.netloc}/e/{code}"
+                    headers["Referer"] = landed
+                    retry = http_client.get(embed, headers=headers, timeout=_TIMEOUT, session=session)
+                    if retry.status_code == 200:
+                        landed = str(getattr(retry, "url", "") or embed)
+                        html = retry.text or ""
             if len(html) < 500 or "just a moment" in html.lower():
                 return [], False
             match = re.search(r"(/pass_md5/[^\s\"']+)", html)
@@ -1449,7 +1531,7 @@ def resolve_dood(url: str, referer: str = "https://embed69.org/") -> List[str]:
             # que con dos basta para no probar el resto.
             walls += wall
             if walls >= 2:
-                print("[DOOD] muro Turnstile sin pass_md5 (IP marcada)", flush=True)
+                print("[DOOD] muro/Not Found sin pass_md5 (IP marcada o archivo no disponible)", flush=True)
                 break
     return []
 
@@ -1647,6 +1729,70 @@ def resolve_lulu(url: str, referer: str = "https://lulustream.com/") -> List[str
             return list(dict.fromkeys(streams))
     return []
 
+
+def _vidmoly_code(url: str) -> Optional[str]:
+    code = _file_code_from_url(url)
+    if code:
+        return code
+    match = re.search(r"/w/([A-Za-z0-9]+)", urlparse(url).path or "")
+    return match.group(1) if match else None
+
+
+def resolve_vidmoly(url: str, referer: str = "https://embed69.org/") -> List[str]:
+    """VidMoly: /embed-CODE.html o /w/CODE → master.m3u8 en `*.vmpx.online`.
+
+    Prueba la URL dada y luego los mirrors; el HTML trae `sources: [{file:"…"}]`
+    (a veces dentro de un packer). El CDN rota de subdominio, así que se marca
+    con `trust_host()` para que el proxy lo acepte.
+    """
+    page, inline = _split_referer(url)
+    code = _vidmoly_code(page)
+    targets = [page]
+    if code:
+        for host in VIDMOLY_MIRRORS:
+            for path in (f"/embed-{code}.html", f"/w/{code}"):
+                alt = f"https://{host}{path}"
+                if alt not in targets:
+                    targets.append(alt)
+    ref = inline or referer or page
+
+    def try_one(target: str) -> List[str]:
+        try:
+            html = _get(target, ref)
+        except Exception:
+            return []
+        if not html or len(html) < 500:
+            return []
+        streams: List[str] = []
+        for blob in (html, unpack_packer(html) or ""):
+            if not blob:
+                continue
+            for match in re.finditer(
+                r'sources\s*:\s*\[\s*\{\s*file\s*:\s*["\']([^"\']+)["\']',
+                blob,
+                re.I,
+            ):
+                candidate = _absolute(match.group(1), target)
+                if candidate.startswith("http") and candidate not in streams:
+                    streams.append(candidate)
+            if streams:
+                break
+        if not streams:
+            streams = [
+                candidate
+                for candidate in extract_stream_urls(html, target)
+                if looks_like_stream(candidate)
+            ]
+        if streams:
+            from streams.hls_local import trust_host
+
+            for stream in streams:
+                host = (urlparse(stream).hostname or "").lower()
+                if host == "vmpx.online" or host.endswith(".vmpx.online"):
+                    trust_host(host)
+        return list(dict.fromkeys(streams))
+
+    return discovery.first(try_one, targets) or []
 
 
 def resolve_hydrax(url: str, referer: str = "") -> List[str]:
@@ -2020,9 +2166,17 @@ def resolve_yourupload(url: str, referer: str = "https://www.yourupload.com/") -
     return streams
 
 
+def resolve_supervideo(url: str, referer: str = "https://embed69.org/") -> List[str]:
+    """SuperVideo / SuperPlayer: página empaquetada → master.m3u8 de supercdn.ws/dropcdn.io."""
+    from streams.providers.supervideo import resolve_supervideo as resolve
+
+    return resolve(url, referer)
+
+
 # Familia de `_host_family` → función que la resuelve. Se guarda el nombre para que
 # las pruebas puedan sustituir la función.
 _RESOLVERS = {
+    "supervideo": "resolve_supervideo",
     "vimeos": "resolve_vimeos",
     "streamwish": "resolve_streamwish",
     "vidhide": "resolve_vidhide",
@@ -2040,6 +2194,7 @@ _RESOLVERS = {
     "hexload": "resolve_hexload",
     "savefiles": "resolve_savefiles",
     "lulu": "resolve_lulu",
+    "vidmoly": "resolve_vidmoly",
     "streamtape": "resolve_streamtape",
     "vidoza": "resolve_vidoza",
     "streamvid": "resolve_streamvid",

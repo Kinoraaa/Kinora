@@ -55,6 +55,12 @@ def _who(identity: str, month: str) -> str:
     return hmac.new(_secret(), f"{month}|{identity}".encode("utf-8"), "sha256").hexdigest()[:32]
 
 
+def person(user_id: str = "", browser: str = "", scope: str = "") -> str:
+    """Huella de quien pide algo, distinta en cada `scope`. Vacía si no se sabe quién es."""
+    identity = f"u:{user_id}" if user_id else f"g:{browser}" if browser else ""
+    return _who(identity, scope) if identity else ""
+
+
 def _connect() -> sqlite3.Connection:
     global _READY
     conn = db._connect()

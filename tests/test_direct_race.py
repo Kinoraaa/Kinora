@@ -51,7 +51,8 @@ class DirectRaceTests(TestCase):
             patch.object(registry, "_run_provider", side_effect=resolve),
             patch.object(registry, "_record_outcome"),
             patch.object(registry, "_save_rank"),
-            patch.dict("os.environ", {"STREAM_FIRST_WAVE": "3", "STREAM_PROVIDER_PER_LOOKUP": "3"}),
+            patch.dict("os.environ", {"STREAM_FIRST_WAVE": "3", "STREAM_PROVIDER_PER_LOOKUP": "3",
+                                      "STREAM_QUALITY_GRACE_SEC": "0"}),
         ):
             registry.resolve_with_chain(
                 lang="es-MX", content_type="movie", content_id="42",

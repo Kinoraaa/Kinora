@@ -387,6 +387,7 @@ def _resolve(
         ref_url="",
         audio="en",
         audio_by_url=dict.fromkeys(urls, "en"),
+        heights={row["url"]: row.get("height") for row in rows},
         # curl_cffi añade Sec-Fetch-Dest: document y el CDN de VidBolt lo rechaza.
         stream_headers={"Sec-Fetch-Dest": "empty"},
     )

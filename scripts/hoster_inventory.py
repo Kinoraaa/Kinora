@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 # Familias cubiertas por streams/providers/hosters.py (resolve_hoster_url).
 _FAMILIES = (
     "streamwish", "vidhide (+morencius, filelions)", "voe", "filemoon", "fembed",
-    "fastream", "uqload", "dood", "mp4upload", "mixdrop", "lulu", "generic/packer",
+    "fastream", "uqload", "dood", "mp4upload", "mixdrop", "lulu", "vidmoly", "generic/packer",
 )
 
 # Hosts cuyo nombre no coincide con el del provider registrado.

@@ -319,6 +319,77 @@
   font-weight: 650;
 }
 
+/* Lo corto (episodio, año, audio, personas) ocupa lo justo y nunca se parte; el resto es del título. */
+.mod__missing-table--playback :is(th, td) {
+  padding-inline: 8px;
+}
+
+.mod__missing-table--playback td:first-child {
+  width: 100%;
+}
+
+.mod__missing-table--playback :is(th, td):not(:first-child) {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.mod__missing-table--playback :is(th, td):last-child {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.mod__missing-table--playback td:last-child {
+  color: #fff;
+  font-weight: 700;
+}
+
+/* En el celular no caben cinco columnas: el título arriba, sus datos debajo y las personas a la derecha. */
+@media (max-width: 560px) {
+  .mod__missing-table--playback thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .mod__missing-table--playback tbody tr {
+    display: grid;
+    grid-template-columns: auto auto 1fr auto;
+    align-items: center;
+    gap: 3px 10px;
+    padding: 11px 4px;
+    border-bottom: 1px solid rgba(140, 190, 255, 0.15);
+  }
+
+  .mod__missing-table--playback tbody td {
+    padding: 0;
+    border: 0;
+    color: #aabfea;
+  }
+
+  .mod__missing-table--playback tbody td:first-child {
+    grid-column: 1 / 4;
+    width: auto;
+    color: #eaf2ff;
+  }
+
+  .mod__missing-table--playback tbody td:last-child {
+    grid-area: 1 / 4 / 3;
+    display: grid;
+    justify-items: center;
+    color: #fff;
+    font-size: 16px;
+  }
+
+  .mod__missing-table--playback tbody td:last-child::after {
+    content: attr(data-label);
+    color: #aabfea;
+    font-size: 11px;
+    font-weight: 500;
+  }
+}
+
 /* ── Panel de usuarios ──────────────────────────────────────────── */
 .mod__admin {
   display: flex;

@@ -7,6 +7,12 @@
   // Si Cloudflare obligara a quitar el User-Agent de TV, el modo TV sigue puesto.
   try { localStorage.setItem('kinora:tv-mode', 'on'); } catch { /* sin almacenamiento */ }
 
+  // Un anuncio no puede llevarse la pantalla a otra web: se cancela antes de salir y la película sigue donde estaba.
+  window.navigation?.addEventListener('navigate', event => {
+    const { origin, hostname } = new URL(event.destination.url);
+    if (origin !== location.origin && hostname !== 'www.kinora.com.co' && event.cancelable) event.preventDefault();
+  });
+
   const TEXT = {
     es: 'Pulsa «Atrás» otra vez para salir',
     en: 'Press Back again to exit',

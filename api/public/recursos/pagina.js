@@ -1,6 +1,6 @@
 /** Lo común a todas las páginas: idioma, barra de scroll de Kinora y pie. */
-import { desplegable } from './desplegable.js?v=4';
-import { cambiarIdioma, idiomaActual, t } from './idioma.js?v=4';
+import { desplegable } from './desplegable.js?v=5';
+import { cambiarIdioma, idiomaActual, t } from './idioma.js?v=5';
 
 const GLOBO = '<svg class="globo" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4M12 2.8c2.5 2.6 3.8 5.8 3.8 9.2s-1.3 6.6-3.8 9.2c-2.5-2.6-3.8-5.8-3.8-9.2S9.5 5.4 12 2.8z"/></svg>';
 const lengua = document.getElementById('lengua');
@@ -68,6 +68,11 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
   despertar();
 }
 
+// El año del pie es el de hoy. Traducir la frase la escribe de nuevo, así que se repite.
+const ponerAnio = () => document.querySelectorAll('.anio').forEach(hueco => { hueco.textContent = new Date().getFullYear(); });
+ponerAnio();
+document.addEventListener('kinora:idioma', ponerAnio);
+
 // Igual que en Kinora: el correo todavía no se guarda en ninguna parte.
 document.querySelector('.foot__news')?.addEventListener('submit', evento => {
   evento.preventDefault();
@@ -84,7 +89,7 @@ document.querySelector('.foot__news')?.addEventListener('submit', evento => {
 let donar;
 document.querySelector('[data-donar]')?.addEventListener('click', async () => {
   if (!donar) {
-    const { MONEDAS } = await import('./donaciones.js?v=4');
+    const { MONEDAS } = await import('./donaciones.js?v=5');
     if (!donar) donar = panelDonar(MONEDAS);
   }
   if (!donar.open) donar.showModal();

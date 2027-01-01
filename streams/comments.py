@@ -193,8 +193,15 @@ CREATE TABLE IF NOT EXISTS playback_misses (
     year TEXT NOT NULL,
     season INTEGER NOT NULL DEFAULT 0,
     episode INTEGER NOT NULL DEFAULT 0,
+    people INTEGER NOT NULL DEFAULT 1,
     UNIQUE (media, tmdb_id, language, season, episode)
 );
+-- `who` es una huella sin vuelta atrás (play_stats.person): solo sirve para no contar dos veces.
+CREATE TABLE IF NOT EXISTS playback_miss_people (
+    miss_id INTEGER NOT NULL,
+    who TEXT NOT NULL,
+    PRIMARY KEY (miss_id, who)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS feedback (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,
@@ -333,6 +340,9 @@ def init_db() -> None:
                     DROP TABLE playback_misses;
                     ALTER TABLE playback_misses_v2 RENAME TO playback_misses;"""
                 )
+            if "people" not in miss_cols:
+                # Lo anotado antes de contar personas lo buscó, al menos, una.
+                conn.execute("ALTER TABLE playback_misses ADD COLUMN people INTEGER NOT NULL DEFAULT 1")
             feedback_cols = {row[1] for row in conn.execute("PRAGMA table_info(feedback)")}
             if "status" not in feedback_cols:
                 conn.execute("ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'new'")

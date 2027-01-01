@@ -49,6 +49,15 @@ def _urls(payload: Any) -> List[str]:
     return out
 
 
+def _heights(payload: Any) -> Dict[str, Any]:
+    """Calidad que declara cada enlace de `qualities`."""
+    rows = payload.get("qualities") if isinstance(payload, dict) else None
+    return {
+        str(item.get("url") or "").strip(): item.get("quality") or item.get("label") or item.get("height")
+        for item in rows or [] if isinstance(item, dict)
+    }
+
+
 def _resolve(imdb: str) -> Dict[str, Any]:
     if not _IMDB.fullmatch(imdb):
         return empty_result("vpn84", error="vpn84_needs_imdb", ref_url=_EMBED)
@@ -81,6 +90,7 @@ def _resolve(imdb: str) -> Dict[str, Any]:
         urls[0],
         stream_type="hls",
         candidates=urls,
+        heights=_heights(payload),
         ref_url=_EMBED + imdb,
     )
 

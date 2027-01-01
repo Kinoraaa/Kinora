@@ -472,6 +472,7 @@ def _resolve(
         ref_url="",
         audio=want,
         audio_by_url=dict.fromkeys(cand_urls, want),
+        heights={row["url"]: row["height"] for row in rows},
     )
 
 

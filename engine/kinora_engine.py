@@ -89,6 +89,7 @@ def grant_sources(streams) -> tuple:
 def public_result(result: dict, base: str, exclude) -> dict:
     """Respuesta con la misma forma que `/api/stream`, con los enlaces de este equipo."""
     from streams.playback_access import CAST_PATH, MAX_SOURCES
+    from streams.quality import with_options
 
     out = {key: result.get(key) for key in ("ok", "error", "error_class", "lang", "lang_fallback", "sibling_es", "subs_lang", "external_subs", "embeds")
            if result.get(key) is not None}
@@ -97,13 +98,18 @@ def public_result(result: dict, base: str, exclude) -> dict:
     if not out["ok"]:
         out.setdefault("error", "not_found")
         return out
-    grant, ttl = grant_sources(streams)
-    for index, source in enumerate(streams):
-        item = {"type": source.get("type"), "direct": False,
-                "proxy_url": f"{base}{CAST_PATH}?{urlencode({'p': grant, 'k': index})}"}
-        if source.get("audio"):
-            item["audio"] = source["audio"]
-        out["streams"].append(item)
+    sources = with_options(streams, MAX_SOURCES)
+    grant, ttl = grant_sources(sources)
+    position = {id(source): index for index, source in enumerate(sources)}
+
+    def public(source):
+        query = urlencode({"p": grant, "k": position[id(source)]})
+        item = {"type": source.get("type"), "direct": False, "proxy_url": f"{base}{CAST_PATH}?{query}"}
+        item.update({key: source[key] for key in ("audio", "height", "codec") if source.get(key)})
+        options = [public(option) for option in source.get("qualities") or () if id(option) in position]
+        return dict(item, qualities=options) if options else item
+
+    out["streams"] = [public(source) for source in streams]
     provider = str(result.get("provider") or "")
     out["playback_ttl"] = ttl
     out["used"] = [name for name in dict.fromkeys([*(exclude or []), provider]) if _NAME.fullmatch(name)][-12:]

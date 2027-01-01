@@ -182,6 +182,8 @@ test('las traducciones conservan enlaces y código, y ninguna queda vacía', asy
     for (const texto of traducciones) {
       assert.ok(texto.trim(), `vacía: ${frase}`);
       assert.deepEqual(piezas(texto), piezas(frase), texto);
+      // El navegador escribe `<b dato>` como `<b dato="">`: esa clave no se encontraría nunca.
+      assert.doesNotMatch(frase.replace(/"[^"]*"/g, '""'), /<\w[^>]* [\w-]+(?=[ >])/, frase);
     }
   }
 });

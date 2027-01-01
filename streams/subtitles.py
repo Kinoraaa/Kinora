@@ -9,8 +9,10 @@ Env:
 from __future__ import annotations
 
 import datetime
+import json
 import os
 import re
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -31,7 +33,23 @@ _MAX_SUB_CACHE = 500
 # La cuenta gratuita da 20 descargas al día para todo el sitio: lo ya bajado se
 # guarda en disco, y con el cupo agotado no se insiste hasta que se renueva.
 _DISK = Path(__file__).resolve().parents[1] / "data" / "subs-cache"
-_MAX_DISK_FILES = 1000
+_MAX_DISK_FILES = 10_000  # ~65 KB cada uno
+# Un cerrojo por archivo (repartidos): dos personas que piden el mismo gastan una sola descarga.
+_FILE_LOCKS = tuple(threading.Lock() for _ in range(32))
+# De qué título es cada archivo visto en una búsqueda, para anotarlo cuando se descargue.
+_SEEN: Dict[int, tuple] = {}
+_MAX_SEEN = 5000
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS saved_subtitles (
+    file_id INTEGER PRIMARY KEY,
+    media TEXT NOT NULL,
+    tmdb_id TEXT NOT NULL,
+    season INTEGER NOT NULL,
+    episode INTEGER NOT NULL,
+    info TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS saved_subtitles_title ON saved_subtitles (media, tmdb_id, season, episode);
+"""
 _quota_until = 0.0
 
 # Caché de búsquedas (10 min): /api/subs se llama al abrir el selector
@@ -128,7 +146,91 @@ def _norm_imdb(imdb: Optional[str]) -> Optional[str]:
     return s if s.isdigit() else None
 
 
+def _db():
+    from streams import comments
+
+    conn = comments._connect()
+    conn.executescript(_SCHEMA)
+    return conn
+
+
+def _title_of(attrs: Dict[str, Any], is_tv: bool) -> Optional[tuple]:
+    """Título al que pertenece según OpenSubtitles: lo que pide el navegador no sirve para guardarlo."""
+    feature = attrs.get("feature_details") or {}
+    try:
+        if is_tv:
+            return ("tv", str(int(feature["parent_tmdb_id"])), int(feature["season_number"]), int(feature["episode_number"]))
+        return ("movie", str(int(feature["tmdb_id"])), 0, 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _save_index(rows) -> None:
+    rows = [(sub["file_id"], *title, json.dumps(sub, ensure_ascii=False)) for title, sub in rows]
+    if not rows:
+        return
+    try:
+        conn = _db()
+        try:
+            with conn:
+                conn.executemany("INSERT OR IGNORE INTO saved_subtitles VALUES (?, ?, ?, ?, ?, ?)", rows)
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as exc:
+        print(f"[subs] no se pudo anotar: {type(exc).__name__}", flush=True)
+
+
+def _saved_subs(title: tuple, languages: str) -> List[Dict[str, Any]]:
+    """Los que ya están en el servidor para ese título: no gastan cupo."""
+    wanted = {code.strip().lower() for code in languages.split(",")}
+    try:
+        conn = _db()
+        try:
+            rows = conn.execute(
+                "SELECT info FROM saved_subtitles WHERE media = ? AND tmdb_id = ? AND season = ? AND episode = ?", title,
+            ).fetchall()
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error):
+        return []
+    subs = [json.loads(row[0]) for row in rows]
+    return [dict(sub, saved=True) for sub in subs
+            if sub["language"] in wanted and (_DISK / f"{sub['file_id']}.vtt").exists()]
+
+
 def search_subs(
+    *,
+    tmdb_id: Optional[str] = None,
+    media: str = "movie",
+    season: Optional[int] = None,
+    episode: Optional[int] = None,
+    languages: str = "es,en",
+    page: int = 1,
+    **rest,
+) -> Dict[str, Any]:
+    """Los guardados en el servidor primero; si OpenSubtitles falla, al menos esos."""
+    result = _search_remote(
+        tmdb_id=tmdb_id, media=media, season=season, episode=episode, languages=languages, page=page, **rest,
+    )
+    if page != 1 or not str(tmdb_id or "").isdigit() or result.get("error") == "missing_opensubtitles_api_key":
+        return result
+    is_tv = (media or "").lower() in ("tv", "serie", "series", "anime")
+    if is_tv and (season is None or episode is None):
+        return result
+    saved = _saved_subs(
+        ("tv", str(int(tmdb_id)), int(season), int(episode)) if is_tv else ("movie", str(int(tmdb_id)), 0, 0), languages,
+    )
+    if not saved:
+        return result
+    saved.sort(key=lambda sub: -(sub.get("downloads") or 0))
+    known = {sub["file_id"] for sub in saved}
+    return {
+        "languages": LANG_OPTIONS, "total": None, **(result if result.get("ok") else {}), "ok": True,
+        "subs": (saved + [sub for sub in result.get("subs") or [] if sub["file_id"] not in known])[:40],
+    }
+
+
+def _search_remote(
     *,
     tmdb_id: Optional[str] = None,
     imdb_id: Optional[str] = None,
@@ -209,6 +311,7 @@ def search_subs(
         return {"ok": False, "error": f"os_request:{exc}", "subs": []}
 
     out: List[Dict[str, Any]] = []
+    titles: Dict[int, tuple] = {}
     for item in data.get("data") or []:
         attrs = item.get("attributes") or {}
         files = attrs.get("files") or []
@@ -216,6 +319,9 @@ def search_subs(
             continue
         f0 = files[0]
         lang = (attrs.get("language") or "").lower()
+        title = _title_of(attrs, is_tv)
+        if title and isinstance(f0.get("file_id"), int):
+            titles[f0["file_id"]] = title
         out.append(
             {
                 "id": str(item.get("id") or ""),
@@ -242,6 +348,16 @@ def search_subs(
         seen.add(k)
         unique.append(s)
 
+    listed = [(titles[sub["file_id"]], sub) for sub in unique[:40] if sub["file_id"] in titles]
+    # Lo descargado antes de llevar este índice se anota al volver a verlo.
+    _save_index(row for row in listed if (_DISK / f"{row[1]['file_id']}.vtt").exists())
+    with _SUB_CACHE_LOCK:
+        for row in listed:
+            _SEEN.pop(row[1]["file_id"], None)
+            _SEEN[row[1]["file_id"]] = row
+        while len(_SEEN) > _MAX_SEEN:
+            del _SEEN[next(iter(_SEEN))]
+
     result = {
         "ok": True,
         "subs": unique[:40],
@@ -257,8 +373,11 @@ def search_subs(
 
 
 def _read_disk(fid: int) -> Optional[str]:
+    path = _DISK / f"{fid}.vtt"
     try:
-        return (_DISK / f"{fid}.vtt").read_text(encoding="utf-8") or None
+        text = path.read_text(encoding="utf-8") or None
+        os.utime(path)  # al llenarse la carpeta se borra lo que hace más que nadie usa
+        return text
     except (OSError, ValueError):
         return None
 
@@ -297,6 +416,20 @@ def download_sub(file_id: int) -> Dict[str, Any]:
     except (TypeError, ValueError):
         return {"ok": False, "error": "invalid_file_id"}
 
+    with _FILE_LOCKS[fid % len(_FILE_LOCKS)]:
+        return _download(fid)
+
+
+def _request_link(fid: int):
+    return requests.post(
+        f"{_API}/download",
+        headers=_headers(auth=True),
+        json={"file_id": fid},
+        timeout=25,
+    )
+
+
+def _download(fid: int) -> Dict[str, Any]:
     # 1. Chequeo de caché en memoria (ahorra cuota de descarga y sirve inmediato)
     with _SUB_CACHE_LOCK:
         hit = _SUB_CACHE.get(fid)
@@ -308,7 +441,7 @@ def download_sub(file_id: int) -> Dict[str, Any]:
 
     if not _cfg()["key"]:
         return {"ok": False, "error": "missing_opensubtitles_api_key"}
-    global _quota_until
+    global _quota_until, _token
     if time.time() < _quota_until:
         return {"ok": False, "error": "subs_quota"}
 
@@ -326,12 +459,12 @@ def download_sub(file_id: int) -> Dict[str, Any]:
 
     _ensure_login()
     try:
-        r = requests.post(
-            f"{_API}/download",
-            headers=_headers(auth=True),
-            json={"file_id": fid},
-            timeout=25,
-        )
+        r = _request_link(fid)
+        if r.status_code == 401 and _token:
+            # La sesión caducó antes de tiempo: sin esto fallaban todas hasta el día siguiente.
+            _token = None
+            _ensure_login()
+            r = _request_link(fid)
         if r.status_code == 406:
             _quota_until = _quota_reset(r)
             print(f"[subs] cupo diario agotado; se reintenta en {int(_quota_until - time.time())} s", flush=True)
@@ -352,6 +485,8 @@ def download_sub(file_id: int) -> Dict[str, Any]:
         vtt = srt_to_vtt(text) if _looks_srt(text) else (
             text if text.lstrip().startswith("WEBVTT") else srt_to_vtt(text)
         )
+        if "-->" not in vtt:
+            return {"ok": False, "error": "empty_subtitle"}
         res = {
             "ok": True,
             "vtt": vtt,
@@ -365,6 +500,9 @@ def download_sub(file_id: int) -> Dict[str, Any]:
                     _SUB_CACHE.pop(k, None)
             _SUB_CACHE[fid] = dict(res)
         _write_disk(fid, vtt)
+        with _SUB_CACHE_LOCK:
+            seen = _SEEN.get(fid)
+        _save_index([seen] if seen else [])
         return res
     except Exception as exc:
         return {"ok": False, "error": f"download:{exc}"}

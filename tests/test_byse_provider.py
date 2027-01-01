@@ -105,7 +105,8 @@ class ByseSwitchedOffTests(unittest.TestCase):
             hosters.resolve_hoster_source(EMBED)
             hosters.resolve_hoster_source("https://bysekoze.com/e/abc12345")
             with patch.object(hosters, "_get", return_value="<title>Byse Frontend</title>"):
-                hosters.resolve_hoster_source("https://filemoon.sx/e/abc12345")
+                for host in ("filemoon.sx", "filemoon.to", "byselapuix.com", "byse.sx"):
+                    hosters.resolve_hoster_source(f"https://{host}/e/abc12345")
             for unused in (post, pow_, attest):
                 unused.assert_not_called()
 
@@ -115,6 +116,31 @@ class ByseSwitchedOffTests(unittest.TestCase):
             self.assertEqual(hosters._host_family("https://bysekoze.com/e/abc12345"), "filemoon")
             self.assertEqual(hosters._host_family(EMBED), "generic")
 
+    def test_the_switch_also_turns_it_on_for_filemoon(self):
+        with patch.dict("os.environ", {"STREAM_BYSE": "1"}):
+            for url in (
+                "https://filemoon.sx/d/abc12345",
+                "https://filemoon.to/e/abc12345",
+                "https://byselapuix.com/d/abc12345",
+                "https://byse.sx/embed-abc12345.html",
+            ):
+                self.assertEqual(hosters._host_family(url), "filemoon", url)
+                self.assertTrue(hosters._is_byse_host(url), url)
+            with patch.object(
+                hosters, "resolve_byse_source",
+                return_value=([SOURCE], {"User-Agent": hoster_gate.BYSE_UA}),
+            ) as source:
+                streams, headers = hosters.resolve_hoster_source("https://filemoon.sx/d/abc12345")
+            self.assertEqual(streams, [SOURCE])
+            self.assertEqual(headers["User-Agent"], hoster_gate.BYSE_UA)
+            source.assert_called_once()
+
+    def test_filemoon_stays_off_without_the_switch(self):
+        for value in ("", "0"):
+            with patch.dict("os.environ", {"STREAM_BYSE": value}):
+                self.assertFalse(hosters._is_byse_host("https://filemoon.sx/d/abc12345"))
+                self.assertFalse(hosters._is_byse_host("https://byselapuix.com/d/abc12345"))
+
 
 class ByseSourceTests(unittest.TestCase):
     def setUp(self):
@@ -122,6 +148,11 @@ class ByseSourceTests(unittest.TestCase):
         switch.start()
         self.addCleanup(switch.stop)
         host_headers.clear()
+
+    def test_stream_cdn_passes_the_proxy_allowlist(self):
+        from streams import hls_local
+
+        self.assertTrue(hls_local._host_allowed("edge.q2f77zys.com"))
 
     def test_extracts_codes_from_byse_routes(self):
         self.assertEqual(hosters._byse_code(EMBED), "abc12345")

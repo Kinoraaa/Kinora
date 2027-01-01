@@ -9,6 +9,7 @@ Solo usa la biblioteca estándar. Cada cambio sobre el original comprueba que en
 nueva de WebOS-Chromium lo cambia, la compilación falla aquí y no en el televisor.
 """
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -24,6 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 APP_ID = "co.com.kinora.tv"
+PUBLIC_KEY = HERE.parent / "desktop/clave-publica.xml"  # la misma con la que se firman las otras apps
 TITLE = "Kinora"
 MTIME = 1760000000
 EXT = "ext/tvtools/"  # el navegador y run.sh llevan fijos esta carpeta y el id de la extensión
@@ -136,7 +138,18 @@ def adapt_run_sh(text):
          '"credentials_enable_service":false,"autofill":{"profile_enabled":false,"credit_card_enabled":false}}')
     line = '\tCOUNTRY=--search-engine-choice-country=$CC\n'
     swap(line, line + own("app/language.sh").decode())
+    line = '\t[ "$L1" = "$NMJ" ] || echo "$NMJ" 2>/dev/null > "$NMH/io.github.sarahahzub.tvtools.json"\n'
+    swap(line, line + own("app/update-host.sh").decode())
     return text
+
+
+def public_key_js():
+    """La clave pública de las apps, en el formato que entiende el navegador (JWK)."""
+    def number(tag):
+        raw = base64.b64decode(re.search(f"<{tag}>([^<]+)</{tag}>", PUBLIC_KEY.read_text(encoding="ascii"))[1])
+        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    key = {"kty": "RSA", "n": number("Modulus"), "e": number("Exponent")}
+    return f"'use strict';\nvar KINORA_KEY = {json.dumps(key)};\n".encode()
 
 
 def adapt_strings(pak):
@@ -220,6 +233,8 @@ def adapt(files, version, pin):
         fail("settings.js: el User-Agent no lleva la versión de Chromium")
     for path in sorted((HERE / "app/kinora").iterdir()):
         files[EXT + "kinora/" + path.name] = (own(path.relative_to(HERE)), 0o644)
+    files[EXT + "kinora/key.js"] = (public_key_js(), 0o644)
+    files["bin/kinora-update"] = (own("app/update.sh"), 0o755)
 
     for name in ("icon.png", "largeIcon.png", "splash.png"):
         files[name] = ((HERE / "assets" / name).read_bytes(), 0o644)
@@ -290,11 +305,12 @@ def main():
     ap.add_argument("--chromium-repo", type=Path, default=HERE.parent.parent / "WebOS-Chromium", help="clon de WebOS-Chromium")
     ap.add_argument("--out", type=Path, default=HERE / "dist")
     ap.add_argument("--unpacked", type=Path, help="carpeta nueva donde dejar la extensión suelta")
+    ap.add_argument("--version", help="número de esta compilación (por defecto, el de version.txt)")
     args = ap.parse_args()
 
-    version = own("version.txt").decode().strip()
+    version = args.version or own("version.txt").decode().strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        fail("version.txt debe ser x.y.z")
+        fail("la versión debe ser x.y.z")
     pin = json.loads(own("chromium.json"))
     files = read_app(original(pin, args.ipk), pin["app_id"])
     compare_with_clone(files, pin, args.chromium_repo)

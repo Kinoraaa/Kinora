@@ -24,7 +24,7 @@ class FilemoonMp4Tests(TestCase):
     def test_mp4_is_added_last_when_the_cdn_serves_it(self):
         with patch.object(hosters, "_filemoon_api", return_value=[HLS]), \
                 patch.object(hosters, "_filemoon_mp4_ok", return_value=True):
-            streams = hosters.resolve_filemoon("https://filemoon.sx/e/abc123")
+            streams = hosters.resolve_filemoon("https://kerapoxy.cc/e/abc123")
         self.assertEqual(streams[0], HLS)
         self.assertEqual(len(streams), 2)
         self.assertTrue(streams[1].split("?")[0].endswith("master.mp4"))
@@ -33,5 +33,5 @@ class FilemoonMp4Tests(TestCase):
         # SprintCDN rechaza /download/ (dic-2026): el manifiesto queda solo.
         with patch.object(hosters, "_filemoon_api", return_value=[HLS]), \
                 patch.object(hosters, "_filemoon_mp4_ok", return_value=False):
-            streams = hosters.resolve_filemoon("https://filemoon.sx/e/abc123")
+            streams = hosters.resolve_filemoon("https://kerapoxy.cc/e/abc123")
         self.assertEqual(streams, [HLS])

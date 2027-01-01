@@ -39,7 +39,7 @@ export async function cambiarIdioma(idioma, { guardar = false } = {}) {
   const mio = ++turno;
   if (idioma in COLUMNA && !textos) {
     try {
-      const { TEXTOS } = await import('./textos.js?v=4');
+      const { TEXTOS } = await import('./textos.js?v=5');
       textos = TEXTOS;
     } catch {
       idioma = actual; // sin red: se queda como estaba

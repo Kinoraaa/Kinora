@@ -226,7 +226,8 @@ class LookMovieProvider(BaseProvider):
         else:
             access = _ACCESS_MOVIE.format(id=storage["id"], hash=storage["hash"], exp=storage["expires"])
 
-        urls = best_streams(_get(access, json_body=True))
+        payload = _get(access, json_body=True)
+        urls = best_streams(payload)
         if not urls:
             return empty_result(self.name, error="lookmovie_no_stream", ref_url=page)
         # El CDN rota de subdominio por título (srv329.<palabra>.shop): el proxy
@@ -240,4 +241,7 @@ class LookMovieProvider(BaseProvider):
             pass
         label = f"s{season:02d}e{episode:02d}" if is_tv else "movie"
         print(f"[LOOKMOVIE] {label} {found['slug'][:40]} ok={len(urls)}", flush=True)
-        return ok_result(self.name, urls[0], stream_type="hls", candidates=urls)
+        return ok_result(
+            self.name, urls[0], stream_type="hls", candidates=urls,
+            heights={url: label for label, url in payload["streams"].items() if isinstance(url, str)},
+        )

@@ -1,14 +1,25 @@
 // Parte de Kinora en el service worker de la extensión. Se carga después de bg.js (TV Tools), del que usa
 // tvLoad() y applyUserAgent().
 'use strict';
+importScripts('kinora/key.js', 'kinora/update.js');
 (() => {
+  const SITE = 'https://kinora.com.co/';
   const START = chrome.runtime.getURL('kinora/start.html');
   const HOME = { url: [{ schemes: ['https'], hostEquals: 'kinora.com.co' }] };
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (message?.kinora === 'ready') {
       tvLoad().then(state => applyUserAgent(state.settings)).catch(error => console.warn('Kinora: user agent', error))
-        .then(() => reply(true));
+        .then(() => kinoraUpdate.pending()).catch(() => null)
+        .then(update => {
+          reply({ update });
+          // Se busca con Kinora ya abriéndose: lo que haya se instala la próxima vez, sin retrasar el arranque.
+          kinoraUpdate.check().catch(error => console.warn('Kinora: actualización', error));
+        });
+      return true;
+    }
+    if (message?.kinora === 'install') {
+      kinoraUpdate.install().catch(() => false).then(ok => reply({ ok }));
       return true;
     }
     // Al cerrarse la última ventana, Chromium avisa al lanzador y este termina la app.
@@ -35,8 +46,26 @@
     chrome.tabs.update(tabId, { url: `${START}?failed#${encodeURIComponent(url)}` });
   }, HOME);
 
-  // Las ventanas que abren los marcos incrustados (publicidad) taparían Kinora entera. La app de Android tampoco las abre.
-  chrome.webNavigation.onCreatedNavigationTarget.addListener(({ tabId, sourceFrameId }) => {
-    if (sourceFrameId !== 0) chrome.tabs.remove(tabId).catch(() => {});
+  // Nada saca al televisor de Kinora, igual que en la app de Android: a pantalla completa no se vería en qué web se está.
+  // page.js ya para lo que empieza en la propia página; esto es para los marcos de otros sitios y las redirecciones.
+  async function stayHome({ tabId, frameId, url }) {
+    if (frameId !== 0 || !/^https?:/.test(url) || url.startsWith(SITE)) return;
+    const { hostname, pathname, search, hash } = new URL(url);
+    let back = SITE;
+    if (/^(www\.)?kinora\.com\.co$/.test(hostname)) back = SITE.slice(0, -1) + pathname + search + hash;
+    else {
+      const tab = await chrome.tabs.get(tabId);
+      if (tab.url?.startsWith(SITE)) back = tab.url;
+    }
+    await chrome.tabs.update(tabId, { url: back });
+  }
+  const guard = details => { stayHome(details).catch(() => {}); };
+  chrome.webNavigation.onBeforeNavigate.addListener(guard);
+  chrome.webNavigation.onCommitted.addListener(guard);
+
+  // Tampoco se abren ventanas: taparían Kinora entera. Un enlace propio sigue en la misma pantalla.
+  chrome.webNavigation.onCreatedNavigationTarget.addListener(({ tabId, sourceTabId, sourceFrameId, url }) => {
+    chrome.tabs.remove(tabId).catch(() => {});
+    if (sourceFrameId === 0 && url.startsWith(SITE)) chrome.tabs.update(sourceTabId, { url }).catch(() => {});
   });
 })();

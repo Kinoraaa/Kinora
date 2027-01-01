@@ -304,7 +304,7 @@ class PublicSecurityTests(TestCase):
         with patch.dict("os.environ", {"DIRECT_HOST_SUFFIXES": "vimeos.net"}):
             media = server._public_stream_payload(result, "permit")["streams"]
             self.assertEqual(media[0], {
-                "type": "hls", "direct": True, "proxy_url": "/api/hls?p=permit&k=0", "url": allowed,
+                "type": "hls", "direct": True, "max_height": 1080, "proxy_url": "/api/hls?p=permit&k=0", "url": allowed,
             })
             self.assertEqual(media[1], {
                 "type": "hls", "direct": False, "proxy_url": "/api/hls?p=permit&k=1",
@@ -683,7 +683,7 @@ class PublicSecurityTests(TestCase):
             handler.do_GET()
             code, payload = handler.send_json.call_args.args
             self.assertEqual(code, 200)
-            self.assertEqual(payload["streams"], [{"url": url, "type": "hls", "direct": True}])
+            self.assertEqual(payload["streams"], [{"url": url, "type": "hls", "direct": True, "max_height": 1080}])
             self.assertTrue(payload["direct_only"])
 
             _, bootstrap = prepare()

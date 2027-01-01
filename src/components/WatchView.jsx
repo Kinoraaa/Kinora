@@ -12,6 +12,7 @@ import SagaQueue from './SagaQueue';
 import { api, audioFilter, isPlaybackVerificationError, reportPlaybackStarted } from '../lib/media';
 import { requestLogin } from '../lib/auth';
 import { trackPlaybackBackup } from '../lib/playbackBackup';
+import { createNextSource } from '../lib/nextSource';
 import { getProgress, lastAudioLang, resumePoint } from '../lib/history';
 import { AD_CREATIVES } from '../lib/ads';
 import { normalizeAudioLang, labelForLang, AUDIO_LANGS, STREAM_LANG_CODES } from '../lib/audioLangs';
@@ -126,6 +127,7 @@ export default function WatchView({
   const [settledLookup, setSettledLookup] = useState(null);
   const [providerBusy, setProviderBusy] = useState(false);
   const providerRenewal = useRef(null);
+  const [nextSource] = useState(createNextSource);
   // Cada proveedor que se encuentra queda guardado para poder volver al
   // anterior desde el panel del reproductor ("Proveedor 1, Proveedor 2…").
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -426,6 +428,7 @@ export default function WatchView({
         })
         .finally(() => {
           clearTimeout(deadline);
+          race.settled = true;
           if (token === streamToken.current) {
             setSettledLookup(lookupKey);
             setStreamLoading(false);
@@ -439,9 +442,10 @@ export default function WatchView({
       clearTimeout(deadline);
       streamRequest.current?.abort();
       backupController.abort();
+      nextSource.drop();
       providerRenewal.current?.abort();
     };
-  }, [streamId, imdbId, isSeries, season, episodeNumber, audioLang, lookupKey, retryLookup, t, getPlaybackTrace, canResolve]);
+  }, [streamId, imdbId, isSeries, season, episodeNumber, audioLang, lookupKey, retryLookup, t, getPlaybackTrace, canResolve, nextSource]);
 
   const beginPlayback = () => {
     setStartedKey(playKey);
@@ -501,6 +505,15 @@ export default function WatchView({
     }
   };
 
+  // El mismo proveedor con enlace nuevo, sin avisar a `streamData`: cambiarlo reiniciaría el video.
+  const renewLink = async () => {
+    const slot = providerSlots.find(entry => entry.id === activeSlot);
+    const renewed = slot ? await renewSource(slot.data) : null;
+    if (!renewed) return null;
+    setProviderSlots(slots => slots.map(entry => (entry.id === slot.id ? { ...entry, data: renewed, at: Date.now() } : entry)));
+    return renewed.streams;
+  };
+
   const retrySource = async ({ reason } = {}) => {
     if (isSeries && !episodeNumber) {
       if (activeSeasonData?.error) setSeasonRetry(value => value + 1);
@@ -517,7 +530,7 @@ export default function WatchView({
     const slot = providerSlots.find(entry => entry.id === activeSlot);
     if (reason === 'mid_play_exhaust' && slot && Date.now() - slot.at > LINK_AGE) {
       const token = streamToken.current;
-      const renewed = await renewSource(streamData);
+      const renewed = await renewSource(slot.data);
       if (token !== streamToken.current) return false;
       if (renewed) {
         setProviderSlots(slots => slots.map(entry => (entry.id === slot.id ? { ...entry, data: renewed, at: Date.now() } : entry)));
@@ -595,27 +608,33 @@ export default function WatchView({
   // "Cambiar de proveedor": mismo título y mismo idioma, otro servidor.
   // El token `alt` viaja firmado desde el backend y acumula los proveedores ya
   // usados. Si no hay reemplazo se devuelve false y el reproductor sigue igual.
+  const lastToken = providerSlots[providerSlots.length - 1]?.data.alt_token || streamData?.alt_token;
+  const findNext = signal => api('/api/stream', {
+    id: streamId,
+    media: isSeries ? 'tv' : 'movie',
+    lang: audioLang,
+    trace: getPlaybackTrace(),
+    imdb: imdbId,
+    season: isSeries ? season : undefined,
+    episode: isSeries ? episodeNumber : undefined,
+    alt: lastToken,
+    auto: '1',
+  }, signal);
+  const prepareSwitch = () => {
+    const race = playbackRace.current;
+    // La carrera del principio sigue buscando, o ya dejó un proveedor listo.
+    if (!canResolve || providerBusy || (race?.managed && !race.usedBackup && (race.backup || !race.settled))) return;
+    nextSource.prepare(lastToken, findNext);
+  };
   const switchProvider = async () => {
     if (providerBusy || providerRenewal.current) return false;
-    if (playbackRace.current?.managed) return useBackup();
-    const id = detail?.id ?? item?.id;
-    if (!id) return false;
+    const race = playbackRace.current;
+    if (race?.managed && !race.usedBackup && await useBackup()) return true;
+    if (!canResolve || race !== playbackRace.current) return false;
     const token = streamToken.current;
     setProviderBusy(true);
     try {
-      const params = {
-        id,
-        media: isSeries ? 'tv' : 'movie',
-        lang: audioLang,
-        trace: getPlaybackTrace(),
-        imdb: detail?.imdb_id || item?.imdb_id || undefined,
-        alt: streamData?.alt_token || undefined,
-      };
-      if (isSeries && season !== null && episode?.number) {
-        params.season = season;
-        params.episode = episode.number;
-      }
-      const data = await api('/api/stream', params);
+      const data = await nextSource.take(lastToken, findNext);
       if (token !== streamToken.current) return false;
       const next = data?.ok ? data.streams || [] : [];
       const current = streamData?.streams || [];
@@ -627,6 +646,8 @@ export default function WatchView({
       setActiveSlot(slotId);
       setStreamError('');
       setStreamData(data);
+      // Ya manda lo elegido a mano, no la carrera del principio.
+      playbackRace.current = null;
       return true;
     } catch (err) {
       console.warn('[watch] cambiar proveedor falló', err);
@@ -880,6 +901,8 @@ export default function WatchView({
               episode={isSeries && episode ? episode.number : null}
               audioLang={audioLang}
               onSwitchProvider={streamData?.ok ? switchProvider : null}
+              onPrepareSwitch={streamData?.ok ? prepareSwitch : null}
+              onRenewLink={streamData?.ok ? renewLink : null}
               providers={providerSlots.map((slot, index) => ({
                 id: slot.id,
                 label: t('player.providerN', { n: index + 1 })

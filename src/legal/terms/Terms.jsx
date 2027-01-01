@@ -275,7 +275,7 @@ export default function Terms() {
       </div>
 
       <footer className="terms__foot">
-        <span>© 2026 Kinora</span>
+        <span>© {new Date().getFullYear()} Kinora</span>
         <span>
           <a href="/privacy.html">Política de privacidad</a>
           <a href="/">Inicio</a>

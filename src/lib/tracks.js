@@ -34,7 +34,9 @@ export function pickSubtitle(subs, lang) {
   const score = sub =>
     (String(sub.language).toLowerCase() === want ? 4 : 0) +
     (sub.ai_translated || sub.machine_translated ? 0 : 2) +
-    (sub.hearing_impaired ? 0 : 1);
+    (sub.hearing_impaired ? 0 : 1) +
+    // Ya está en el servidor: sale al momento y no gasta el cupo diario.
+    (sub.saved ? 1 : 0);
   return (subs || [])
     .filter(sub => family(sub.language) === family(want))
     .reduce((best, sub) => (!best || score(sub) > score(best) ? sub : best), null);

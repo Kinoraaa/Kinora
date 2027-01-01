@@ -1,7 +1,7 @@
-import { codigoIframe, idValido, rutaVideo } from './codigo.js?v=4';
-import { contador } from './contador.js?v=4';
-import { desplegable } from './desplegable.js?v=4';
-import { t } from './idioma.js?v=4';
+import { codigoIframe, idValido, rutaVideo } from './codigo.js?v=5';
+import { contador } from './contador.js?v=5';
+import { desplegable } from './desplegable.js?v=5';
+import { t } from './idioma.js?v=5';
 
 const BASE = 'https://api.kinora.com.co';
 const $ = id => document.getElementById(id);

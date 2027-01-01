@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowUpRight, Check } from 'lucide-react';
 
-const VERSION = '3.2';
-const UPDATED = '27 de diciembre de 2026';
+const VERSION = '3.3';
+const UPDATED = '29 de diciembre de 2026';
 
 const SECTIONS = [
   {
@@ -264,7 +264,8 @@ const VERSIONS = [
   ['2.1', '26/10/2026', 'Publicidad contextual sin consentimiento de cookies no esenciales; la personalización sigue siendo opcional'],
   ['3.0', '09/12/2026', 'Texto en español; cuentas con Google y Discord, perfiles, comentarios, salas cifradas, chat de voz, eventos y logros; cookies de sesión, visita y reproducción; IPs para moderación; código abierto; derecho a borrar la cuenta'],
   ['3.1', '09/12/2026', 'Amigos, mensajes privados y chat global automoderado; cifrado de los mensajes en el servidor; GIFs servidos por Kinora; conservación de chats; anuncios para visitantes sin cuenta'],
-  ['3.2', '27/12/2026', 'Conversaciones privadas de feedback entre quien escribe y los moderadores']
+  ['3.2', '27/12/2026', 'Conversaciones privadas de feedback entre quien escribe y los moderadores'],
+  ['3.3', '29/12/2026', 'Copia del catálogo y de los canales en el navegador; canales de TV favoritos']
 ];
 
 const AnnexTable = ({ title, head, rows }) => (
@@ -403,7 +404,7 @@ export default function Privacy() {
       </div>
 
       <footer className="terms__foot">
-        <span>© 2026 Kinora</span>
+        <span>© {new Date().getFullYear()} Kinora</span>
         <span>
           <a href="/terms.html">Términos y condiciones</a>
           <a href="/">Inicio</a>

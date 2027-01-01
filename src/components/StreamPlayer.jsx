@@ -35,7 +35,10 @@ import Psalm91 from './Psalm91';
 import CastPanel from './CastPanel';
 import { castControls, castSupported, connectCast, loadOnCast, useCast } from '../lib/cast';
 import { getCachedSub, setCachedSub } from '../lib/subCache';
-import { preferredOption, qualityOptions, savedQuality, saveQuality } from '../lib/qualityLevels';
+import {
+  levelsOver, preferredOption, qualityOptions, savedQuality, saveQuality, sourceOptions, standardHeight, withQuality
+} from '../lib/qualityLevels';
+import { capController, fitDevice, smoothHeight, smoothTop } from '../lib/deviceQuality';
 import { canShowPersonalizedAds } from '../lib/cookies.js';
 import { PREROLL_VAST, fireAdPixel, loadVastPreroll } from '../lib/ads';
 import { useT } from '../i18n';
@@ -44,6 +47,7 @@ import { pickSubtitle, pickTrack } from '../lib/tracks';
 import { useTvMode } from '../lib/tvMode';
 import { prepareHlsPlayback } from '../lib/hlsStartup';
 import { continuityLoader } from '../lib/fmp4Continuity';
+import { renewedUrl, swapHlsLink } from '../lib/linkRenewal';
 import {
   bufferedAhead, bufferedTrack, holeJumpTarget, liveResumeTarget, needsVodBufferReserve, VOD_BUFFER_IDLE, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
 } from '../lib/playbackBuffer';
@@ -66,6 +70,8 @@ const HOLE_STALL_MS = 1_500;
 // reintentando cada pocos segundos en vez de descartar la fuente al instante.
 const NETWORK_WAIT_MS = 60_000;
 const NETWORK_RETRY_MS = 3_000;
+// Pasado este tiempo, un fallo de red suele ser el enlace caducado (una pausa larga).
+const LINK_OLD_MS = 180_000;
 const LIVE_BUSY_TRIES = 10;
 // Un canal que se cortó en automático no vuelve a probar más calidad hasta pasado este tiempo.
 const LIVE_CALM_MS = 180_000;
@@ -76,6 +82,10 @@ if (typeof window !== 'undefined') {
   // Lanzar la carga en background para que esté lista cuando el usuario pulse Play
   setTimeout(() => loadHls().catch(() => {}), 0);
 }
+// Altura que este equipo mueve sin tirones; 0 mientras no se sepa o si puede con todas.
+let deviceHeight = 0;
+smoothHeight().then(height => { deviceHeight = height; });
+const forDevice = entry => fitDevice(entry, deviceHeight);
 
 function loadHls() {
   if (hlsPromise) return hlsPromise;
@@ -186,6 +196,10 @@ export default function StreamPlayer({
    * (en ese caso el vídeo actual sigue reproduciéndose sin tocar nada).
    */
   onSwitchProvider = null,
+  /** Se abre el panel de proveedores: buen momento para ir buscando el siguiente. */
+  onPrepareSwitch = null,
+  /** () => Promise<streams|null>: enlaces nuevos del mismo proveedor, sin reiniciar el video. */
+  onRenewLink = null,
   /** Proveedores ya cargados: [{ id, label }] para el panel desplegable. */
   providers = [],
   /** id del proveedor que se está viendo ahora mismo */
@@ -213,6 +227,10 @@ export default function StreamPlayer({
   const trackLangs = useRef({});
   trackLangs.current = { audio: live || subsLang ? '' : audioLang, subs: externalSubs ? '' : subsLang };
   useEffect(() => { reResolve.current = onReResolve; }, [onReResolve]);
+  const renewLink = useRef(onRenewLink);
+  useEffect(() => { renewLink.current = onRenewLink; }, [onRenewLink]);
+  const prepareSwitch = useRef(onPrepareSwitch);
+  useEffect(() => { prepareSwitch.current = onPrepareSwitch; }, [onPrepareSwitch]);
   // Aviso de si la señal cargó (true) o se agotaron las fuentes (false).
   const outcome = useRef(onOutcome);
   useEffect(() => { outcome.current = onOutcome; }, [onOutcome]);
@@ -321,6 +339,12 @@ export default function StreamPlayer({
   // Calidad adaptativa (niveles de hls.js)
   const [levels, setLevels] = useState([]);
   const [quality, setQuality] = useState(-1);
+  // Calidades en enlaces aparte: cambiar de una a otra vuelve a cargar en el mismo minuto.
+  const [variants, setVariants] = useState({ options: [], height: 0 });
+  const pickedHeightRef = useRef(0);
+  // Mejor calidad automática para este equipo; null si puede con todas.
+  const deviceTopRef = useRef(null);
+  const reloadSourceRef = useRef(null);
   const [videoHeight, setVideoHeight] = useState(0);
 
   // Doble toque para saltar ±10 s
@@ -445,7 +469,7 @@ export default function StreamPlayer({
   const pickSrc = useCallback(list => {
     const { index, fallback } = attemptRef.current;
     if (index >= list.length) return null;
-    const entry = list[index];
+    const entry = withQuality(list[index], pickedHeightRef.current);
     // Worker resolve: el player pide JSON y luego usa la URL limpia
     if (entry.resolve_url && !entry.url && !entry.proxy_url) {
       return { src: entry.resolve_url, type: 'resolve', entry };
@@ -461,9 +485,13 @@ export default function StreamPlayer({
 
   const advance = useCallback(list => {
     const { index, fallback } = attemptRef.current;
-    const entry = list[index];
+    const entry = withQuality(list[index], pickedHeightRef.current);
     if (!fallback && entry?.proxy_url && entry.direct !== false && entry.url && entry.url !== entry.proxy_url) {
       attemptRef.current = { index, fallback: true };
+    } else if (entry?.picked) {
+      // La calidad pedida no cargó: se vuelve a la que trae la fuente antes de dejarla.
+      pickedHeightRef.current = 0;
+      attemptRef.current = { index, fallback: false };
     } else {
       attemptRef.current = { index: index + 1, fallback: false };
     }
@@ -480,7 +508,10 @@ export default function StreamPlayer({
   useEffect(() => {
     const pendingNative = !loading && pendingNativeRef.current?.key === key ? pendingNativeRef.current : null;
     pendingNativeRef.current = null;
-    if (!pendingNative) attemptRef.current = { index: 0, fallback: false };
+    if (!pendingNative) {
+      attemptRef.current = { index: 0, fallback: false };
+      pickedHeightRef.current = 0;
+    }
     setFailedSource(null);
     setReady(false);
     setPlaying(false);
@@ -491,6 +522,7 @@ export default function StreamPlayer({
     setBufferTrack('none');
     setLevels([]);
     setQuality(-1);
+    setVariants({ options: [], height: 0 });
     setAudioTag('');
     destroyHls();
 
@@ -503,10 +535,12 @@ export default function StreamPlayer({
     if (!streams?.length || loading || !video) return undefined;
 
     let cancelled = false;
-    const list = pendingNative?.list || [...streams];
+    const list = pendingNative?.list || streams.map(forDevice);
     let disposeSource = () => {};
+    // Cada aviso vale una vez, aunque se vuelva a la misma fuente al cambiar de calidad.
+    const reported = new Set();
 
-    const tryLoad = async native => {
+    const tryLoad = async (native, paused = false) => {
       if (cancelled) return;
       disposeSource();
       const chosen = native?.chosen || pickSrc(list);
@@ -543,9 +577,12 @@ export default function StreamPlayer({
         return;
       }
 
+      // Al cambiar de calidad en pausa, sigue en pausa.
+      const wantsPlay = () => !paused && (autoPlay || userStartedRef.current);
       setReady(false);
-      if (autoPlay || userStartedRef.current) setBuffering(true);
+      if (wantsPlay()) setBuffering(true);
       setAudioTag(chosen.entry?.audio || '');
+      setVariants({ options: sourceOptions(list[attemptRef.current.index]), height: chosen.entry?.height || 0 });
 
       let active = true;
       let deadline;
@@ -567,23 +604,36 @@ export default function StreamPlayer({
         window.clearTimeout(deadline);
         deadline = undefined;
       };
-      let reported = false;
       const report = played => {
-        if (reported || !chosen.entry?.feedback) return;
-        reported = true;
-        reportDirectRoute(chosen.entry.feedback, played);
+        const ticket = chosen.entry?.feedback;
+        if (!ticket || reported.has(ticket)) return;
+        reported.add(ticket);
+        reportDirectRoute(ticket, played);
       };
-      const failSource = () => {
-        if (!canContinue()) return;
-        report(false);
+      const unloadSource = () => {
         resumePosRef.current = seekTargetRef.current ?? (video.currentTime || resumePosRef.current);
         disposeSource();
         destroyHls();
         destroyMpegts();
+        setLevels([]);
+        setQuality(-1);
         video.removeAttribute('src');
         video.load();
+      };
+      const failSource = () => {
+        if (!canContinue()) return;
+        report(false);
+        unloadSource();
         advance(list);
         tryLoad();
+      };
+      reloadSourceRef.current = height => {
+        if (!canContinue()) return;
+        const stopped = video.paused;
+        unloadSource();
+        pickedHeightRef.current = height;
+        attemptRef.current = { ...attemptRef.current, fallback: false };
+        tryLoad(undefined, stopped);
       };
       const armDeadline = (delay = SOURCE_TIMEOUT) => {
         if (deadline === undefined) deadline = window.setTimeout(failSource, delay);
@@ -737,7 +787,7 @@ export default function StreamPlayer({
         video.src = playSrc;
         video.load();
         setReady(true);
-        if (autoPlay || userStartedRef.current) video.play().catch(() => {});
+        if (wantsPlay()) video.play().catch(() => {});
       };
 
       if (!native && isMpegTs(playSrc, playType)) {
@@ -749,16 +799,23 @@ export default function StreamPlayer({
             failSource();
             return;
           }
-          // Aviso útil: sin decodificador H.265 el vídeo entra en negro.
+          // Sin decodificador H.265 el vídeo entra en negro y con sonido: si se sabe que
+          // la fuente es H.265, se pasa a la siguiente.
           if (Mpegts.getFeatureList?.().mseH265Playback === false) {
             console.warn('[mpegts] este navegador no decodifica H.265');
+            if (chosen.entry?.codec === 'hevc') {
+              failSource();
+              return;
+            }
           }
           destroyHls();
           destroyMpegts();
           const player = Mpegts.createPlayer(
             { type: 'mpegts', url: playSrc, isLive: live, cors: true },
             {
-              enableWorker: true,
+              // Un worker no resuelve «/api/…» ni manda el Referer con el que el servidor
+              // abre el permiso: lo que sale de nuestro proxy se pide desde la página.
+              enableWorker: !isLocalMedia(playSrc),
               isLive: live,
               enableStashBuffer: !live,
               lazyLoad: !live,
@@ -803,7 +860,7 @@ export default function StreamPlayer({
           player.load();
           setReady(true);
           setBuffering(false);
-          if (autoPlay || userStartedRef.current) player.play().catch(() => {});
+          if (wantsPlay()) player.play().catch(() => {});
           return;
         } catch (err) {
           console.warn('[mpegts] load', err);
@@ -825,7 +882,10 @@ export default function StreamPlayer({
             destroyHls();
             // URL exacta del Worker (no reescribir host). Referer vacío / vimeos.
             const cleanSrc = playSrc; // p3.vimeos.zip tal cual
+            deviceTopRef.current = null;
+            const deviceCap = () => (deviceTopRef.current ? hlsRef.current?.levels.indexOf(deviceTopRef.current) ?? -1 : -1);
             const hls = new Hls({
+              capLevelController: capController(Hls.DefaultConfig.capLevelController, deviceCap),
               enableWorker: true,
               lowLatencyMode: false,
               startPosition: live ? -1 : (seekTargetRef.current ?? (resumePosRef.current || -1)),
@@ -968,21 +1028,50 @@ export default function StreamPlayer({
             let levelCount = 1;
             let busyTries = 0;
             let calmUntil = 0;
+            let linkAt = Date.now();
+            let renewing = false;
+            // El enlace caducó: se pide otro al mismo proveedor mientras suena lo ya descargado.
+            const renewExpired = async () => {
+              renewing = true;
+              linkAt = Date.now();
+              clearDeadline();
+              const fresh = await Promise.resolve(renewLink.current()).catch(() => null);
+              const src = renewedUrl(fresh?.map(row => withQuality(row, chosen.entry?.height)), chosen);
+              const swapped = Boolean(src) && canContinue() && await swapHlsLink(Hls, hls, src);
+              renewing = false;
+              if (!canContinue() || hlsRef.current !== hls) return;
+              if (fresh?.length) list.splice(0, list.length, ...fresh.map(forDevice));
+              if (fresh?.length && !swapped) {
+                unloadSource();
+                attemptRef.current = { index: 0, fallback: false };
+                tryLoad(undefined, video.paused);
+                return;
+              }
+              // Sin enlace nuevo, el siguiente fallo ya sigue el camino de siempre.
+              hls.startLoad(seekTargetRef.current ?? video.currentTime);
+            };
             hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-              levelCount = data.levels.length;
               if (!canContinue()) return;
+              levelsOver(hls.levels, chosen.entry?.max_height).forEach(level => hls.removeLevel(level));
+              levelCount = hls.levels.length || data.levels.length;
               setReady(true);
               setBuffering(false);
               recoverTriesRef.current = 0;
               const found = qualityOptions(hls.levels);
               setLevels(found);
+              // Empieza por la más baja, así que la respuesta llega antes de subir de calidad.
+              smoothTop(hls.levels).then(top => {
+                if (!top || !canContinue() || hlsRef.current !== hls) return;
+                deviceTopRef.current = top;
+                if (!calmUntil) hls.autoLevelCapping = deviceCap();
+              });
               // La calidad que se eligió en otro canal vale también en este.
               const wanted = live && preferredOption(found, savedQuality());
               if (wanted) {
                 hls.currentLevel = wanted.level;
                 setQuality(wanted.level);
               }
-              if (autoPlay || userStartedRef.current) {
+              if (wantsPlay()) {
                 if (startup) startup.start();
                 else video.play().catch(() => {});
               }
@@ -1019,13 +1108,20 @@ export default function StreamPlayer({
               networkWaitStart = null;
               if (calmUntil && performance.now() > calmUntil) {
                 calmUntil = 0;
-                hls.autoLevelCapping = -1;
+                hls.autoLevelCapping = deviceCap();
                 hls.capLevelToPlayerSize = liteRef.current;
               }
             });
             hls.on(Hls.Events.ERROR, (_, data) => {
               if (!canContinue() || !data) return;
               const missingCode = Number(data.response?.code) || 0;
+              if (renewing) return;
+              if (!live && startedSource && renewLink.current && data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR
+                  && missingCode < 500 && navigator.onLine !== false && Date.now() - linkAt > LINK_OLD_MS) {
+                if (video.readyState < 3) setBuffering(true);
+                void renewExpired();
+                return;
+              }
               if (!live && startedSource && data.fatal && data.frag && Number.isFinite(data.frag.start)
                   && data.details === Hls.ErrorDetails.FRAG_LOAD_ERROR && (missingCode === 404 || missingCode === 410)) {
                 // El origen ya no tiene este segmento: reintentarlo no sirve. Se sigue
@@ -1080,7 +1176,8 @@ export default function StreamPlayer({
                 }
                 return;
               }
-              setBuffering(true);
+              // Con video descargado por delante la imagen sigue: el aviso solo si se paró.
+              if (video.readyState < 3) setBuffering(true);
               const network = data.type === Hls.ErrorTypes.NETWORK_ERROR;
               const media = data.type === Hls.ErrorTypes.MEDIA_ERROR;
               // Sin respuesta (status 0), 5xx o el navegador sin conexión: es la red,
@@ -1168,6 +1265,11 @@ export default function StreamPlayer({
     const video = videoRef.current;
     if (!video) return undefined;
     const onTime = () => {
+      // Si la imagen avanza no se está cargando nada, diga lo que diga la descarga.
+      if (!video.paused && !video.seeking && video.readyState >= 3) {
+        bufferingRef.current = false;
+        setBuffering(false);
+      }
       // En vivo no se muestra avance; en lo demás basta con repintar cuando cambia
       // el segundo (o el cuarto de segundo si es corto), no en cada `timeupdate`.
       if (live || dragRef.current) return;
@@ -1177,7 +1279,7 @@ export default function StreamPlayer({
     };
     const onMeta = () => {
       setDuration(video.duration || 0);
-      setVideoHeight(video.videoHeight || 0);
+      setVideoHeight(standardHeight(video.videoWidth, video.videoHeight));
       if (!live) syncBufferTrack(video);
     };
     const onEmptied = () => setBufferTrack('none');
@@ -1193,7 +1295,6 @@ export default function StreamPlayer({
         try {
           resumePosRef.current = video.currentTime || 0;
           recoverTriesRef.current = 0;
-          setBuffering(true);
           hlsRef.current.startLoad();
         } catch (err) {
           console.warn('[hls] resume reload', err);
@@ -1537,10 +1638,14 @@ export default function StreamPlayer({
     };
   }, []);
 
+  const applyVariant = height => {
+    if (height !== variants.height) reloadSourceRef.current?.(height);
+  };
+
   const applyQuality = level => {
     const hls = hlsRef.current;
     if (hls) {
-      hls.autoLevelCapping = -1;
+      hls.autoLevelCapping = deviceTopRef.current ? hls.levels.indexOf(deviceTopRef.current) : -1;
       hls.currentLevel = level;
     }
     setQuality(level);
@@ -1897,8 +2002,20 @@ export default function StreamPlayer({
   const showAd = adPhase === 'ad' && !userStarted && !showError;
   const volumePct = muted ? 0 : Math.round(volume * 100 / MAX_VOLUME);
   // Con una sola calidad no hay nada que elegir: se dice cuál es, si el video ya la dio.
-  const onlyQuality = levels.length <= 1 ? levels[0]?.label || (videoHeight ? `${videoHeight}p` : '') : '';
-  const qualityLabel = onlyQuality || levels.find(entry => entry.level === quality)?.label || t('player.auto');
+  const onlyQuality = levels.length <= 1
+    ? levels[0]?.label || (videoHeight || variants.height ? `${videoHeight || variants.height}p` : '') : '';
+  // O las trae la lista del video (y se puede dejar en automático) o van en enlaces aparte.
+  const byLink = levels.length <= 1 && variants.options.length > 1;
+  const qualityChoices = byLink
+    ? variants.options.map(({ label, height }) => ({
+      label, id: height, active: height === variants.height, choose: () => applyVariant(height)
+    }))
+    : [{ label: t('player.auto'), level: -1 }, ...(levels.length > 1 ? levels : [])].map(({ label, level }) => ({
+      label, id: level, active: quality === level, choose: () => applyQuality(level)
+    }));
+  const qualityLabel = byLink
+    ? qualityChoices.find(choice => choice.active)?.label || onlyQuality
+    : onlyQuality || levels.find(entry => entry.level === quality)?.label || t('player.auto');
   const settingsOpen = Boolean(panel && panel !== 'volume' && panel !== 'providers');
   const languageOptions = (availableLangs?.length ? availableLangs : DEFAULT_AUDIO_LANGS).map(row => {
     const code = row.code || row;
@@ -2082,6 +2199,10 @@ export default function StreamPlayer({
   }, [onSwitchProvider, switchingProvider, t]);
 
   useEffect(() => () => window.clearTimeout(providerNoteTimer.current), []);
+
+  useEffect(() => {
+    if (panel === 'providers') prepareSwitch.current?.();
+  }, [panel]);
 
   const noteCastError = useCallback(error => {
     console.warn('[cast]', error?.message || error);
@@ -2675,18 +2796,18 @@ export default function StreamPlayer({
               )}
               {panel === 'resolution' && (
                 <>
-                  {[{ label: t('player.auto'), level: -1 }, ...(levels.length > 1 ? levels : [])].map(({ label, level }) => (
+                  {qualityChoices.map(({ label, id, active, choose }) => (
                     <button
-                      key={level} type="button"
-                      className={`stream-player__menu-item${quality === level ? ' is-active' : ''}`}
-                      aria-pressed={quality === level}
-                      onClick={() => applyQuality(level)}
+                      key={id} type="button"
+                      className={`stream-player__menu-item${active ? ' is-active' : ''}`}
+                      aria-pressed={active}
+                      onClick={choose}
                     >
                       <span>{label}</span>
-                      {quality === level ? <Check size={13} /> : null}
+                      {active ? <Check size={13} /> : null}
                     </button>
                   ))}
-                  {levels.length <= 1 ? <p className="stream-player__menu-hint">{t('player.qualityUnavailable')}{onlyQuality ? ` (${onlyQuality})` : ''}</p> : null}
+                  {levels.length <= 1 && !byLink ? <p className="stream-player__menu-hint">{t('player.qualityUnavailable')}{onlyQuality ? ` (${onlyQuality})` : ''}</p> : null}
                 </>
               )}
             </>

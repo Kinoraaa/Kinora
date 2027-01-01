@@ -13,8 +13,12 @@ class LookupPool:
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
         self._slots = BoundedSemaphore(workers)
 
-    def results(self, lookup, items, *, limit=3, deadline=None):
-        """Entrega resultados a medida que llegan. Cerrar el iterador cancela el resto."""
+    def results(self, lookup, items, *, limit=3, deadline=None, ticks=False):
+        """Entrega resultados a medida que llegan. Cerrar el iterador cancela el resto.
+
+        Con `ticks` entrega además None cada 0,1 s sin novedades, para que quien
+        espera pueda plantarse sin aguardar al siguiente resultado.
+        """
         parent = cancel.current()
         if parent is not None and parent.deadline is not None:
             deadline = min(deadline, parent.deadline) if deadline is not None else parent.deadline
@@ -22,12 +26,14 @@ class LookupPool:
         run = cancel.carry(lookup, token=token)
         queue = deque(items)
         pending = {}
+        delivered = False
         try:
             while queue or pending:
                 cancel.check()
                 if token.cancelled:
                     break
-                if len(queue) == 1 and not pending:
+                # Con `ticks` y algo ya entregado, el último va a otro hilo: aquí no se podría dejar.
+                if len(queue) == 1 and not pending and not (ticks and delivered):
                     yield run(queue.popleft())
                     break
                 while queue and len(pending) < limit and self._slots.acquire(blocking=False):
@@ -44,9 +50,12 @@ class LookupPool:
                     yield run(queue.popleft())
                     continue
                 done, _ = wait(pending, timeout=0.1, return_when=FIRST_COMPLETED)
+                if ticks and not done:
+                    yield None
                 for future in tuple(pending):
                     if future in done:
                         del pending[future]
+                        delivered = True
                         yield future.result()
         except cancel.ChainCancelled:
             cancel.check()

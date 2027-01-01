@@ -77,7 +77,7 @@ class FilemoonResolverTests(unittest.TestCase):
         with mock.patch.object(hosters.http_client, "get", return_value=Response(
             {"playback": playback_with_sources()},
         )):
-            streams = hosters.resolve_filemoon("https://filemoon.sx/e/z13fn0d4hsn8")
+            streams = hosters.resolve_filemoon("https://kerapoxy.cc/e/z13fn0d4hsn8")
         self.assertEqual(streams, [SOURCE_URL])
 
     def test_falls_back_to_the_html_player(self):
@@ -89,11 +89,59 @@ class FilemoonResolverTests(unittest.TestCase):
                 raise ValueError("es HTML, no JSON")
 
         with mock.patch.object(hosters.http_client, "get", return_value=Response()):
-            streams = hosters.resolve_filemoon("https://filemoon.sx/e/z13fn0d4hsn8")
+            streams = hosters.resolve_filemoon("https://kerapoxy.cc/e/z13fn0d4hsn8")
         self.assertIn("https://cdn.test/stream/aaa/bbb/master.m3u8", streams)
 
 
 class DoodResolverTests(unittest.TestCase):
+    def test_my3cloud_and_download_path_are_dood(self):
+        self.assertEqual(hosters._host_family("https://my3cloud.com/d/rk5tmsf5tzfr"), "dood")
+        self.assertEqual(hosters._file_code_from_url("https://my3cloud.com/d/rk5tmsf5tzfr"), "rk5tmsf5tzfr")
+
+    def test_download_page_follows_the_e_embed(self):
+        seen = []
+
+        class Session:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        class Download:
+            status_code = 200
+            url = "https://playmogo.com/d/rk5tmsf5tzfr"
+            text = '<iframe src="/e/rk5tmsf5tzfr"></iframe>' + "x" * 600
+
+        class Embed:
+            status_code = 200
+            url = "https://playmogo.com/e/rk5tmsf5tzfr"
+            text = (
+                '<html><script>const t="token=abc123def456"; const p="/pass_md5/hash/extra";</script>'
+                + "x" * 600 + "</html>"
+            )
+
+        class Prefix:
+            status_code = 200
+            text = "https://cdn.test/videoprefix"
+
+        def fake_get(url, **kwargs):
+            seen.append(url)
+            if "/pass_md5/" in url:
+                return Prefix()
+            if "/d/" in url:
+                return Download()
+            return Embed()
+
+        with mock.patch.object(hosters.http_client, "session", return_value=Session()), \
+                mock.patch.object(hosters.http_client, "get", side_effect=fake_get):
+            streams = hosters.resolve_dood("https://my3cloud.com/d/rk5tmsf5tzfr")
+
+        self.assertEqual(seen[0], "https://my3cloud.com/d/rk5tmsf5tzfr")
+        self.assertTrue(seen[1].endswith("/e/rk5tmsf5tzfr"))
+        self.assertEqual(seen[2], "https://playmogo.com/pass_md5/hash/extra")
+        self.assertTrue(streams[0].startswith("https://cdn.test/videoprefix"))
+
     def test_asks_pass_md5_to_the_redirected_host(self):
         seen = []
 

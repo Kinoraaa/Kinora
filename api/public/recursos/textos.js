@@ -81,7 +81,7 @@ export const TEXTOS = {
   'Política de privacidad': ['Privacy Policy', 'Politique de confidentialité', 'Política de Privacidade', 'Datenschutzerklärung'],
   'Términos y condiciones': ['Terms of Service', 'Conditions d’utilisation', 'Termos de Serviço', 'Nutzungsbedingungen'],
   'Cookies': ['Cookies', 'Cookies', 'Cookies', 'Cookies'],
-  '© 2026 Kinora. Todos los derechos reservados.': ['© 2026 Kinora. All rights reserved.', '© 2026 Kinora. Tous droits réservés.', '© 2026 Kinora. Todos os direitos reservados.', '© 2026 Kinora. Alle Rechte vorbehalten.'],
+  '© <span class="anio">2027</span> Kinora. Todos los derechos reservados.': ['© <span class="anio">2027</span> Kinora. All rights reserved.', '© <span class="anio">2027</span> Kinora. Tous droits réservés.', '© <span class="anio">2027</span> Kinora. Todos os direitos reservados.', '© <span class="anio">2027</span> Kinora. Alle Rechte vorbehalten.'],
   'Hecho para ver, no para esperar.': ['Made for watching, not waiting.', 'Fait pour regarder, pas pour attendre.', 'Feito para assistir, não para esperar.', 'Gemacht zum Schauen, nicht zum Warten.'],
   'Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.': ['This product uses the TMDB API but is not endorsed or certified by TMDB.', 'Ce produit utilise l’API de TMDB, mais n’est ni approuvé ni certifié par TMDB.', 'Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.', 'Dieses Produkt nutzt die TMDB-API, wird von TMDB aber weder unterstützt noch zertifiziert.'],
 

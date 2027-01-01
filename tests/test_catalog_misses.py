@@ -110,11 +110,37 @@ class CatalogMissesTests(TestCase):
         )
         self.assertEqual(catalog_misses.list_recent()["items"], [])
 
+    def test_counts_each_person_once_and_sorts_by_demand(self):
+        def miss(number, *people):
+            for who in people:
+                catalog_misses.record_playback("movie", str(number), "en", lambda: {"title": f"P{number}"}, who=who)
+
+        with patch.multiple(catalog_misses, MAX_ENTRIES=3, PAGE_SIZE=2):
+            miss(1, "ana", "ana", "luis", "eva")
+            miss(2, "ana")
+            miss(3, "ana", "luis")
+            miss(4, "eva")
+            page = catalog_misses.list_playback()
+            older = catalog_misses.list_playback(page["next"])
+        self.assertEqual([(row["title"], row["people"]) for row in page["items"]], [("P1", 3), ("P3", 2)])
+        # Lleno, se va lo que menos gente buscó (el más viejo de ellos), no lo más pedido.
+        self.assertEqual([(row["title"], row["people"]) for row in older["items"]], [("P4", 1)])
+        self.assertIsNone(older["next"])
+
+    def test_the_route_tells_people_apart(self):
+        missing = {"ok": False, "error": "no_stream", "tried": [{"error_class": "NoSource", "error": "no_stream"}]}
+        with patch("streams.resolve_stream", return_value=missing), \
+             patch.object(server, "tmdb", return_value={"title": "Peli"}):
+            for browser in ("uno", "uno", "dos"):
+                with patch("streams.playback_access.browser_id", return_value=browser):
+                    self.request("/api/stream?id=42&report_missing=1&lang=en")
+        self.assertEqual([row["people"] for row in catalog_misses.list_playback()["items"]], [2])
+
     def test_movies_ignore_episode_params_and_old_databases_are_migrated(self):
         catalog_misses.record_playback("movie", "7", "en", lambda: {"title": "Peli", "release_date": "2020"},
                                        season=2, episode=5)
         self.assertEqual(
-            [(r["season"], r["episode"]) for r in catalog_misses.list_recent(playback=True)["items"]], [(0, 0)]
+            [(r["season"], r["episode"]) for r in catalog_misses.list_playback()["items"]], [(0, 0)]
         )
         # Base creada con la tabla antigua (sin temporada ni episodio).
         import sqlite3
@@ -130,9 +156,10 @@ class CatalogMissesTests(TestCase):
         conn.close()
         with patch.object(comments, "_READY", False):
             catalog_misses.record_playback("tv", "9", "en", lambda: {}, season=1, episode=4)
-        rows = catalog_misses.list_recent(playback=True)["items"]
+        rows = catalog_misses.list_playback()["items"]
         self.assertEqual([(r["title"], r["season"], r["episode"]) for r in rows],
                          [("Vieja", 1, 4), ("Vieja", 0, 0)])
+        self.assertEqual([r["people"] for r in rows], [1, 1])
 
     def test_excludes_background_attempts_alternates_and_provider_outages(self):
         url = "/api/stream?id=42&lang=en"
@@ -149,4 +176,4 @@ class CatalogMissesTests(TestCase):
                 with patch("streams.resolve_stream", return_value=result):
                     self.request(url + "&report_missing=1")
             tmdb.assert_not_called()
-        self.assertEqual(catalog_misses.list_recent(playback=True)["items"], [])
+        self.assertEqual(catalog_misses.list_playback()["items"], [])

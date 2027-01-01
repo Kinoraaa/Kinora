@@ -78,9 +78,11 @@ class AssetHeaderTests(unittest.TestCase):
         for name in ("main-YW12BHO4.js", "kinora-logo.png"):
             (self.root / "assets" / name).write_bytes(b"x")
 
-    def head(self, path):
+    def head(self, path, accepts=""):
         handler = object.__new__(server.Handler)
         handler.headers = Message()
+        if accepts:
+            handler.headers["Accept-Encoding"] = accepts
         handler.path = path
         handler.command = "GET"
         handler.request_version = "HTTP/1.1"
@@ -99,6 +101,28 @@ class AssetHeaderTests(unittest.TestCase):
         logo = self.head("/assets/kinora-logo.png")
         self.assertIn("max-age=86400", logo)
         self.assertNotIn("immutable", logo)
+
+    def test_the_brotli_copy_goes_only_to_who_takes_it(self):
+        path = "/assets/main-YW12BHO4.js"
+        (self.root / "assets" / "main-YW12BHO4.js.br").write_bytes(b"packed")
+        for accepts in ("gzip, deflate, br, zstd", "br", "gzip, br;q=0.8"):
+            head = self.head(path, accepts)
+            self.assertIn("Content-Encoding: br", head, accepts)
+            self.assertIn("Content-Length: 6", head)
+            self.assertIn("javascript", head)
+            self.assertIn("immutable", head)
+            self.assertIn("Vary: Accept-Encoding", head)
+        for accepts in ("", "gzip", "gzip, br;q=0", "br;q=0.0, gzip", "brotli"):
+            head = self.head(path, accepts)
+            self.assertNotIn("Content-Encoding", head, accepts)
+            self.assertIn("Content-Length: 1\r", head)
+            self.assertIn("Vary: Accept-Encoding", head)
+        self.assertIn(" 404 ", self.head(path + ".br", "br"))
+
+    def test_without_a_brotli_copy_the_file_goes_as_is(self):
+        head = self.head("/assets/main-YW12BHO4.js", "br")
+        self.assertIn(" 200 ", head)
+        self.assertNotIn("Content-Encoding", head)
 
     def test_a_missing_file_is_not_kept(self):
         head = self.head("/assets/main-AAAAAAAA.js")

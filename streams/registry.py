@@ -27,7 +27,7 @@ import re
 import threading
 from typing import Any, Dict, Iterable, List, Optional
 
-from streams import provider_metrics
+from streams import provider_metrics, quality
 from streams.audio import ORIGINAL, family, original_language, serves
 from streams.base import BaseProvider, empty_result
 from streams.concurrent_lookup import probes
@@ -65,6 +65,13 @@ _LEGACY_BACKUPS = {"unlimplay", "playlatinsrc", "vidsrc", "ythd", "hnembed", "tw
 # TeleLatino: MPEG-TS con H.265 que solo sale por nuestro proxy y que algunos
 # navegadores no abren. Contesta muy rápido y, si fuera delante, cortaría a los demás.
 _LAST_RESORT = ("telelatino", "playlatinsrc", "vixsrc")
+# MPEG-TS progresivo: el navegador no sabe cuánto dura ni puede adelantarlo. Aunque
+# dé 1080p en un segundo, solo sirve si no hay otra cosa.
+_NO_SEEK_PROVIDERS = frozenset({"telelatino"})
+# Dan 1080p casi siempre (censo de 2027-01): son los únicos por los que se retrasa a uno
+# de menos calidad. En latino casi todo es 720p, y esperar a ciegas costaba un segundo
+# para mejorar uno de cada diez títulos.
+_FULL_HD_PROVIDERS = frozenset({"jtgflix", "cinemaos", "redecanais"})
 _VIDSRC_FAMILY = frozenset({"vidsrc", "ythd", "hnembed", "twoembed"})
 
 
@@ -117,7 +124,8 @@ def _es_chain() -> List[str]:
         "seriesgod",
         # Doramas asiáticos doblados al latino (solo series).
         "doramasyt",
-        # Cine clásico subido a OK.ru: último recurso, solo películas.
+        # Cine clásico subido a VK Video y OK.ru: último recurso, solo películas.
+        "vkvideo",
         "okru",
     ]
     ulp = (os.environ.get("ENABLE_UNLIMPLAY") or "1").lower()
@@ -174,7 +182,8 @@ def _en_chain() -> List[str]:
         # Responde desde una IP residencial pero no desde la VM (403): en
         # ejecución `_LAST_RESORT` lo deja detrás de todos.
         "vixsrc",
-        # Cine clásico subido a OK.ru: último recurso, solo películas.
+        # Cine clásico subido a VK Video y OK.ru: último recurso, solo películas.
+        "vkvideo",
         "okru",
     ]
     if (os.environ.get("CINEPRO_BASE_URL") or "").strip():
@@ -209,7 +218,8 @@ def _es_es_chain() -> List[str]:
         "videovoe",
         "fastream",
         "yapgrid",
-        # Cine clásico subido a OK.ru: último recurso, solo películas.
+        # Cine clásico subido a VK Video y OK.ru: último recurso, solo películas.
+        "vkvideo",
         "okru",
         # Solo series de origen español (lo filtra el propio provider).
         "smartpelis",
@@ -227,7 +237,7 @@ def _sub_chain() -> List[str]:
 
 def _de_chain() -> List[str]:
     """Alemán: anime de AniWorld y catálogo general de DeVideoSrc."""
-    return ["aniworld", "devideosrc", "okru"]
+    return ["aniworld", "devideosrc", "vkvideo", "okru"]
 
 
 def _fr_chain() -> List[str]:
@@ -406,6 +416,7 @@ def _load_builtin() -> Dict[str, type]:
         "videovoe": "streams.providers.videovoe:VideoVoeProvider",
         # Archivo xupload con episodios latinos (Hora de Aventura, Malcolm…).
         "fastream": "streams.providers.fastream:FastreamProvider",
+        "vkvideo": "streams.providers.vkvideo:VkVideoProvider",
         "okru": "streams.providers.okru:OkRuProvider",
         # LookMovie2: API JSON propia, audio original y HLS con CORS abierto.
         "lookmovie": "streams.providers.lookmovie:LookMovieProvider",
@@ -539,6 +550,7 @@ def normalize_source(source: str) -> str:
         "2embed": "twoembed",
         "asiaflix": "asiaflix", "asiaflix.in": "asiaflix",
         "vidmoly": "vidmoly",
+        "vkvideo": "vkvideo", "vkvideo.ru": "vkvideo", "vk.video": "vkvideo", "vk.com": "vkvideo", "vk": "vkvideo",
         "okru": "okru", "ok.ru": "okru", "ok": "okru",
         "retrotve": "retrotve", "retro": "retrotve", "retrotve.com": "retrotve",
         "brflix": "brflix", "brflix.lat": "brflix",
@@ -630,6 +642,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "telelatino",
         "fastream",
         "videovoe",
+        "vkvideo",
         "okru",
         "manual",
         "cinebetix",
@@ -880,7 +893,7 @@ def _lang_mismatch(pname: Optional[str], lang: str) -> bool:
 
 # Comprueban ellos mismos que el audio es inglés. A los demás, que dan el audio
 # original, se les pide que el master lo declare si la obra no se rodó en inglés.
-_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "okru", "cinemaos", "jtgflix", "anipm"})
+_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "vkvideo", "okru", "cinemaos", "jtgflix", "anipm"})
 
 
 def _wrong_audio(pname: str, probe, content_id: str, is_tv: bool) -> bool:
@@ -1117,7 +1130,7 @@ def _try_one_provider(
                     last["resolved_id"] = ident
                     continue
 
-            from streams.content_guard import check_stream as _content_check
+            from streams.content_guard import check_stream as _content_check, measure_mp4
 
             # Check the title once, then stop probing duplicate audio alternatives
             # as soon as one fully verified stream is available for that audio.
@@ -1125,8 +1138,10 @@ def _try_one_provider(
                 data.update(stream_url=None, candidates=[], error="title_mismatch", error_class=NO_SOURCE)
                 last = data
                 continue
+            # De mejor a peor calidad según lo que declare el proveedor en `heights`.
+            declared = data.get("heights") or {}
             audio_groups = {}
-            for url in dict.fromkeys(cands):
+            for url in quality.sort_links(dict.fromkeys(cands), declared):
                 audio = (data.get("audio_by_url") or {}).get(url)
                 audio_groups.setdefault(audio, []).append(url)
 
@@ -1154,11 +1169,15 @@ def _try_one_provider(
                 )
                 if matches:
                     tracks[url] = probe
+                    # En películas ya se midió al comprobar la duración.
+                    if is_tv and stream_type_for(url, stype) == "mp4" and not quality.expected(url, declared):
+                        measure_mp4(url, ref)
                 return url, True, matches, None
 
             checked: List[str] = []
             had_live = False
             tracks: Dict[str, Any] = {}
+            served: Dict[str, quality.LinkPick] = {}
             wrong_language = False
             transient_probe_error = None
             try:
@@ -1167,18 +1186,25 @@ def _try_one_provider(
                     first = stream_type_for(candidates[0], stype)
                     same = [url for url in candidates if stream_type_for(url, stype) == first]
                     for batch in (same, [url for url in candidates if url not in same]):
-                        found = False
-                        with closing(probes.results(probe_candidate, batch)) as results:
-                            for url, live, matches, error in results:
-                                had_live |= live
-                                wrong_language |= error == WRONG_LANGUAGE
-                                if error in (PROVIDER_DOWN, PROVIDER_BLOCKED):
-                                    transient_probe_error = error
-                                if matches:
-                                    checked.append(url)
-                                    found = True
-                                    break
-                        if found:
+                        pick = quality.LinkPick(batch, declared)
+                        try:
+                            with closing(probes.results(probe_candidate, batch, ticks=True)) as results:
+                                for result in results:
+                                    if result is not None:
+                                        url, live, matches, error = result
+                                        had_live |= live
+                                        wrong_language |= error == WRONG_LANGUAGE
+                                        if error in (PROVIDER_DOWN, PROVIDER_BLOCKED):
+                                            transient_probe_error = error
+                                        pick.seen(url, matches, tracks[url].heights if url in tracks else ())
+                                    if pick.done():
+                                        break
+                        finally:
+                            # También si la cadena se corta mientras se esperaba uno mejor.
+                            if pick.url:
+                                checked.append(pick.url)
+                                served[pick.url] = pick
+                        if pick.url:
                             break
             except _cancel.ChainCancelled:
                 if not checked:
@@ -1198,6 +1224,10 @@ def _try_one_provider(
                 data["stream_url"] = valid_cands[0]
                 data["candidates"] = valid_cands
                 data["stream_type"] = stream_type_for(valid_cands[0], stype)
+                data["height"] = served[valid_cands[0]].height
+                data["quality_by_url"] = {
+                    url: {"height": pick.height, "options": pick.options()} for url, pick in served.items()
+                }
                 data["audio_langs"] = tracks[valid_cands[0]].audio_langs if valid_cands[0] in tracks else ()
                 data["sub_langs"] = tracks[valid_cands[0]].sub_langs if valid_cands[0] in tracks else ()
                 # Marca que el probe ya se hizo: service no debe repetirlo en serie.
@@ -1379,6 +1409,7 @@ def resolve_with_chain(
     stopped=None,
     rank=None,
     accept_url=None,
+    insist: bool = True,
 ) -> Dict[str, Any]:
     """
     Providers en paralelo. En cuanto el provider de mayor prioridad con éxito
@@ -1386,6 +1417,7 @@ def resolve_with_chain(
     sin esperar a UnlimPlay/CF ni hosters lentos.
 
     is_anime habilita los proveedores de anime para el idioma solicitado.
+    insist: `prefer` gana aunque otro dé más calidad.
     """
     if deadline is None:
         deadline = time.monotonic() + provider_budget_seconds()
@@ -1436,10 +1468,32 @@ def resolve_with_chain(
     # Recalcular prioridad DESPUÉS del ranking/prefer (antes quedaba obsoleta).
     order = {name: i for i, name in enumerate(chain)}
 
-    def standing(name, res):
-        """Puesto en la cadena; el original subtitulado va detrás de todo doblaje."""
-        return order.get(name, 10**9) + (len(order) if subtitled_track(res) else 0)
+    def weak(name, res):
+        """Lo que va detrás de todo lo demás, tenga la calidad que tenga.
 
+        Audio sin verificar, original subtitulado o un video que no deja adelantar.
+        """
+        return (subtitled_track(res) or bool(hold_sec) and name in _UNVERIFIED_AUDIO_PROVIDERS
+                or name in _NO_SEEK_PROVIDERS)
+
+    def standing(name, res):
+        """Puesto: primero el idioma, luego la calidad y al final el orden de la cadena."""
+        return weak(name, res), -quality.rank(res.get("height")), order.get(name, 10**9)
+
+    def better_coming():
+        """¿Sigue buscando alguno de los que suelen dar 1080p?"""
+        return any(futs[future] in _FULL_HD_PROVIDERS for future in pending)
+
+    def best_result():
+        """El mejor (puesto, nombre, resultado) de los que ya terminaron bien."""
+        found = [
+            (standing(name, res), name, res) for name, res in results.items()
+            # Con su tipo: sin él, un MPEG-TS por http (TeleLatino) se daba por malo
+            # después de haber parado a los demás, y la búsqueda acababa sin nada.
+            if res.get("stream_url") and not res.get("error")
+            and not is_bad_stream_url(res["stream_url"], res.get("stream_type") or "")
+        ]
+        return min(found, key=lambda entry: entry[0], default=(None, None, None))
 
     pool = _PREFETCH_PROVIDER_POOL if prefetch else _PROVIDER_POOL
     workers = _PREFETCH_PROVIDER_WORKERS if prefetch else _PROVIDER_WORKERS
@@ -1471,6 +1525,8 @@ def resolve_with_chain(
     # Candidatos de proveedores sin idioma verificado, retenidos (instante, futuro).
     held: List[Any] = []
     offered_verified = False
+    # Por debajo del tope se espera un poco si aún busca uno de `_FULL_HD_PROVIDERS`.
+    shortlist = quality.Shortlist()
     best_grace = GRACE_SEC
 
     futs: Dict[Any, str] = {}
@@ -1523,7 +1579,8 @@ def resolve_with_chain(
                         results[pname] = data
                         pending.discard(f)
                 # Sin tiempo para esperar más: lo retenido es mejor que nada.
-                for _at, future in held if on_candidate is not None else ():
+                waiting = shortlist.release(more_coming=False) + [future for _at, future in held]
+                for future in waiting if on_candidate is not None else ():
                     data = results[futs[future]]
                     if on_candidate(
                         dict(data, lang=lang, lang_mismatch=_lang_mismatch(data.get("provider"), lang))
@@ -1538,6 +1595,9 @@ def resolve_with_chain(
                 continue
             can_hedge = queue and len(pending) < max_pending and first_success_ts is None
             wait_budget = min(remaining, 0.25 if on_candidate or secondary or queue or first_success_ts is not None else 2.0)
+            settling = shortlist.wait()
+            if settling is not None:
+                wait_budget = min(wait_budget, settling)
             if can_hedge:
                 wait_budget = min(wait_budget, max(0.0, WAVE_SEC - (time.monotonic() - last_launch)))
             done_set, still = wait(
@@ -1572,6 +1632,9 @@ def resolve_with_chain(
                         subtitled={f for f in ready if subtitled_track(results[futs[f]])},
                     )
                 for future in ready:
+                    name, data = futs[future], results[futs[future]]
+                    shortlist.add(order[name], data.get("height") or 0, future, weak=weak(name, data))
+                for future in shortlist.release(more_coming=better_coming()):
                     data = results[futs[future]]
                     if on_candidate(
                         dict(data, lang=lang, lang_mismatch=_lang_mismatch(data.get("provider"), lang))
@@ -1589,68 +1652,35 @@ def resolve_with_chain(
                 _launch(WAVE_SIZE)
             if on_candidate is not None:
                 continue
-            if not done_set:
-                if first_success_ts is not None and time.monotonic() - first_success_ts >= best_grace:
-                    break
+            place, winner, best = best_result()
+            if best is None:
                 continue
-            for fut in done_set:
-                pname = futs[fut]
-                data = results[pname]
-
-                # ¿Hay algún éxito entre los ya terminados?
-                best = None
-                best_i = 10**9
-                for name, res in results.items():
-                    if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res.get("stream_url") or "", res.get("stream_type") or ""):
-                        i = standing(name, res)
-                        if i < best_i:
-                            best = res
-                            best_i = i
-
-                if best is None:
-                    continue
-
-                if first_success_ts is None:
-                    first_success_ts = time.monotonic()
-                # Un ganador sin idioma verificado espera algo más a los de mayor prioridad.
-                best_grace = GRACE_SEC
-                if hold_sec and (best_i >= len(chain) or chain[best_i] in _UNVERIFIED_AUDIO_PROVIDERS):
-                    best_grace = max(GRACE_SEC, hold_sec)
-
-                # Si ya ganó el de mayor prioridad absoluta de la cadena, salida inmediata
-                if best_i == 0:
-                    exit_chain = True
-                    break
-
-                # ¿Queda algún provider MÁS prioritario aún corriendo?
-                higher_running = any(
-                    order[futs[f]] < best_i for f in pending if futs[f] in order
+            if first_success_ts is None:
+                first_success_ts = time.monotonic()
+            # El proveedor pedido o el que ya no se puede superar cierran la búsqueda.
+            if insist and winner == prefer or not pending:
+                break
+            unverified, _, position = place
+            top = quality.is_top(best.get("height")) and not unverified
+            # ¿Queda algún provider MÁS prioritario aún corriendo?
+            higher_running = any(order[futs[f]] < position for f in pending)
+            best_grace = 0.0
+            if higher_running or unverified:
+                # Un ganador sin idioma verificado espera algo más a los demás.
+                best_grace = max(GRACE_SEC, hold_sec if unverified else 0.0)
+            if not top and better_coming():
+                best_grace = max(best_grace, quality.chain_grace())
+            # Ventana de gracia: no esperar providers lentos.
+            if time.monotonic() - first_success_ts >= best_grace:
+                print(
+                    f"[providers] elegido {winner} tras {best_grace}s de gracia; "
+                    f"se cancelan {len(pending)} en marcha.",
+                    flush=True,
                 )
-                if not higher_running:
-                    exit_chain = True
-                    break
-
-                # Ventana de gracia: no esperar providers lentos de mayor prioridad
-                if (time.monotonic() - first_success_ts) >= best_grace:
-                    print(
-                        f"[providers] Ventana de gracia ({best_grace}s) agotada con stream válido de {best.get('provider')}. "
-                        f"Cancelando providers lentos restantes ({len(pending)}).",
-                        flush=True,
-                    )
-                    exit_chain = True
-                    break
+                break
 
         # Re-evaluar best tras recoger futuros tardíos al deadline
-        best = None
-        best_i = 10**9
-        for name, res in results.items():
-            # Con su tipo: sin él, un MPEG-TS por http (TeleLatino) se daba por malo
-            # después de haber parado a los demás, y la búsqueda acababa sin nada.
-            if res.get("stream_url") and not res.get("error") and not is_bad_stream_url(res["stream_url"], res.get("stream_type") or ""):
-                i = standing(name, res)
-                if i < best_i:
-                    best = res
-                    best_i = i
+        _, winner, best = best_result()
 
         if best is not None:
             # Listo: cancelar el resto y salir SIN esperar a los lentos (early exit real)
@@ -1674,12 +1704,12 @@ def resolve_with_chain(
                 )
             best["tried"] = tried
             best["lang"] = lang
-            provider_metrics.record_win(chain[best_i % len(chain)])
+            provider_metrics.record_win(winner)
             best["lang_mismatch"] = _lang_mismatch(best.get("provider"), lang)
             print(
                 f"[providers] OK lang={lang} provider={best.get('provider')} "
                 f"id={best.get('resolved_id')} type={'tv' if is_tv else 'movie'} "
-                f"(early-exit, pending={len(pending)})"
+                f"calidad={best.get('height') or '?'} (early-exit, pending={len(pending)})"
             )
             return best
     finally:

@@ -14,8 +14,8 @@ from streams.providers.hosters import looks_like_stream, resolve_hoster_url
 _BASE = "https://devideosrc.co"
 _IMDB = re.compile(r"tt[0-9]+")
 _TOKEN = re.compile(r'data-resolve-token="([^"]+)"')
-_EMBED_HOSTS = {"dr0pstream.com", "superplayer.ws", "doodstream.com", "mxdrop.to"}
-_MEDIA_DOMAINS = ("dropcdn.io", "mxcontent.net", "doodcdn.io", "supervideo.tv")
+_EMBED_HOSTS = {"dr0pstream.com", "superplayer.ws", "supervideo.cc", "doodstream.com", "mxdrop.to"}
+_MEDIA_DOMAINS = ("dropcdn.io", "supercdn.ws", "mxcontent.net", "doodcdn.io", "supervideo.tv")
 
 
 def _media_url(url):
