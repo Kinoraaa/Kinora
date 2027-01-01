@@ -33,3 +33,9 @@
 .desktop-link__form button {
   min-height: 48px;
 }
+
+.desktop-link__wide {
+  width: 100%;
+  min-height: 48px;
+  justify-content: center;
+}

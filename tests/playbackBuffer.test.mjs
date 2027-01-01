@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bufferedTrack, holeJumpTarget } from '../src/lib/playbackBuffer.js';
+import { bufferedTrack, holeJumpTarget, liveResumeTarget } from '../src/lib/playbackBuffer.js';
 
 const ranges = (...intervals) => ({
   length: intervals.length,
@@ -37,4 +37,13 @@ test('no jump while there is video at the playhead or the hole is too large', ()
 test('a media reset or an invalid duration clears the visual buffer', () => {
   assert.equal(bufferedTrack(ranges(), 150, 69), 'none');
   assert.equal(bufferedTrack(ranges([0, 20]), Infinity, 0), 'none');
+});
+
+test('un canal que estuvo en pausa vuelve cerca del directo',() => {
+  assert.equal(liveResumeTarget(ranges([835, 855]), 101.6), 843);
+  assert.equal(liveResumeTarget(ranges([835, 840]), 101.6), 835.05);
+  // Sigue habiendo video donde quedó, o solo está cargando: no se toca.
+  assert.equal(liveResumeTarget(ranges([90, 110], [835, 855]), 101.6), null);
+  assert.equal(liveResumeTarget(ranges([80, 101.6]), 101.6), null);
+  assert.equal(liveResumeTarget(ranges(), 101.6), null);
 });

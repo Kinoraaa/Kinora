@@ -190,6 +190,10 @@ _REFERER_BY_SUFFIX: Tuple[Tuple[str, str], ...] = (
     # JtgFlix: Punkflix (Cinezo/Helium) y VidBolt exigen el Referer del player.
     ("punkflix.net", "https://player.cinezo.live/"),
     ("vidbolt.cymru", "https://vidbolt.xyz/"),
+    # VidGold responde 403 a otro Referer; los segmentos van en infinix.st.
+    ("vidgold.vip", "https://player.cinezo.live/"),
+    ("infinix.st", "https://player.cinezo.live/"),
+    ("settlar.io", "https://anipm.pk/"),
 )
 
 # Allowlist de CDNs conocidos (además del chequeo anti-SSRF de IP privada).
@@ -267,6 +271,12 @@ _DEFAULT_ALLOW_SUFFIXES = (
     # JtgFlix: CDN de Cinezo/Helium (Punkflix) y VidBolt (api/img).
     "punkflix.net",
     "vidbolt.cymru",
+    "vidgold.vip",
+    "infinix.st",
+    # AnimeYT sube sus MP4 aquí y redirige a iaNNN.us.archive.org.
+    "archive.org",
+    # AniPM: anime doblado al inglés.
+    "settlar.io",
     # Vidsrc / embed family
     "brightpathsignals.com",
     "stellarconductornexus.com",

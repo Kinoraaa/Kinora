@@ -674,6 +674,8 @@ class PublicSecurityTests(TestCase):
             with patch.object(media_turnstile, "urlopen", return_value=nullcontext(BytesIO(json.dumps(result).encode()))):
                 handler.do_POST()
             handler.send_json.assert_called_once_with(200, {"ok": True})
+            # Con el motor local no se pasa por /api/stream: esta comprobación también abre los subtítulos.
+            self.assertTrue(playback_access.subtitles_allowed(handler.headers, ip=handler._client_ip()))
             del handler.headers["X-Kinora-Turnstile"]
             _, verified_bootstrap = prepare()
             self.assertNotIn("turnstile", verified_bootstrap)

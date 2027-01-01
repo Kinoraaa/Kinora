@@ -72,12 +72,15 @@ _RATE_LIMITS = {
     "/api/app-downloads": 120,
     "/api/tv/guide": 120,
     "/api/tv/favorites": 60,
+    "/api/progress": 60,
+    "/api/saved": 60,
     "/api/search": 60,
     # Cada una puede gastar cupo de la IA.
     "/api/smart-search": 12,
     "/api/browse": 60,
     "/api/genres": 60,
     "/api/detail": 120,
+    "/api/where": 60,
     "/api/engine/title": 60,
     "/api/season": 120,
     "/api/home": 60,
@@ -3274,7 +3277,7 @@ class Handler(SimpleHTTPRequestHandler):
         sensitive = path.startswith(
             ("/api/stream", "/api/tv/play", "/api/cast", "/api/prefetch", "/api/providers", "/api/subs", "/api/room", "/api/chat", "/api/social",
              "/api/site/", "/api/events", "/api/feedback", "/api/admin/", "/api/mod/")
-        ) or path in ("/_kinora/local-preview", "/api/session", _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, "/api/comments", "/api/notifications", "/api/settings", "/api/home/recommendations",
+        ) or path in ("/_kinora/local-preview", "/api/session", _MEDIA_BOOTSTRAP, _MEDIA_VERIFY, "/api/comments", "/api/notifications", "/api/settings", "/api/progress", "/api/saved", "/api/home/recommendations",
                       "/api/app-downloads", "/api/admin/app-downloads", *_DESKTOP_AUTH_LIMITS, *_REMOTE_LIMITS)
         # El catálogo cambia según la cuenta: con sesión abierta el modo
         # cristiano recorta filas, y una copia pública en caché se le servía
@@ -4062,6 +4065,11 @@ class Handler(SimpleHTTPRequestHandler):
             error = self._turnstile_error(browser, ip, origin, user)
             if error:
                 return self.send_json(503 if error.endswith("_unavailable") else 403, {"ok": False, "error": error})
+            from streams.playback_access import allow_subtitles
+
+            # Con el motor local el video no pasa por /api/stream: con cuenta y la misma
+            # comprobación que allí se pide, también puede buscar subtítulos.
+            allow_subtitles(self.headers, ip=ip)
         else:
             ticket = self.headers.get("X-Kinora-Route", "")
             played = self.headers.get("X-Kinora-Played", "")
@@ -4295,6 +4303,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/achievements/seen",
             "/api/achievements/tv",
             "/api/tv/favorites",
+            "/api/progress",
+            "/api/saved",
             "/api/events",
             "/api/events/update",
             "/api/events/moderate",
@@ -4304,7 +4314,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/admin/announcements",
             "/api/admin/users",
             "/api/admin/media/revoke",
-        ) and not re.fullmatch(r"/api/comments/\d+/(vote|report)", u.path):
+        ) and not re.fullmatch(r"/api/comments/\d+/(vote|report|react)", u.path):
             self.send_error(404)
             return
         raw = self._read_body()
@@ -4422,6 +4432,34 @@ class Handler(SimpleHTTPRequestHandler):
 
             result = save_settings(user["id"], body)
             return self.send_json(200 if result.get("ok") else 400, result)
+
+        if u.path == "/api/progress":
+            if self._scrape_reject():
+                return self.send_json(403, {"ok": False, "error": "forbidden"})
+            user = self._session_user()
+            if not user:
+                return self.send_json(401, {"ok": False, "error": "auth_required"})
+            if not _RL.allow(f"{self._client_ip()}:progress:{user['id']}", 60):
+                return self.send_rate_limited()
+            from streams import watch_progress
+
+            saved = (watch_progress.clear(user["id"], body["clear"]) if "clear" in body
+                     else watch_progress.save(user["id"], body.get("items")))
+            return self.send_json(200 if saved else 400, {"ok": saved})
+
+        if u.path == "/api/saved":
+            if self._scrape_reject():
+                return self.send_json(403, {"ok": False, "error": "forbidden"})
+            user = self._session_user()
+            if not user:
+                return self.send_json(401, {"ok": False, "error": "auth_required"})
+            if not _RL.allow(f"{self._client_ip()}:saved:{user['id']}", 60):
+                return self.send_rate_limited()
+            from streams import saved_titles
+
+            done = (saved_titles.remove(user["id"], body["remove"]) if "remove" in body
+                    else saved_titles.add(user["id"], body.get("add")))
+            return self.send_json(200 if done else 400, {"ok": done})
 
         if u.path == "/api/profile/watched":
             if self._scrape_reject():
@@ -4712,7 +4750,7 @@ class Handler(SimpleHTTPRequestHandler):
 
             return self.send_json(200, celebrate_achievements(user["id"], body.get("ids")))
 
-        comment_action = re.fullmatch(r"/api/comments/(\d+)/(vote|report)", u.path)
+        comment_action = re.fullmatch(r"/api/comments/(\d+)/(vote|report|react)", u.path)
         if comment_action:
             if self._scrape_reject():
                 return self.send_json(403, {"ok": False, "error": "forbidden"})
@@ -4721,11 +4759,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(401, {"ok": False, "error": "auth_required"})
             if not _RL.allow(f"{self._client_ip()}:{u.path}:{user['id']}", 30):
                 return self.send_rate_limited()
-            from streams.comments import report_comment, vote
+            from streams.comments import react_comment, report_comment, vote
 
             cid = comment_action.group(1)
             if comment_action.group(2) == "vote":
                 result = vote(user["id"], cid, body.get("value"))
+            elif comment_action.group(2) == "react":
+                result = react_comment(user["id"], cid, body.get("emoji"))
             else:
                 result = report_comment(user["id"], cid, body.get("reason"))
             code = 200 if result.get("ok") else 404 if result.get("error") == "not_found" else 400
@@ -5030,6 +5070,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/tv/guide",
             "/api/tv/catalog",
             "/api/tv/favorites",
+            "/api/progress",
+            "/api/saved",
             "/api/tv/play",
             "/api/app-downloads",
             "/api/admin/app-downloads",
@@ -5041,6 +5083,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/admin/play-stats",
             "/api/site/gate",
             "/api/engine/title",
+            "/api/where",
         )
         if u.path not in api_paths:
             return super().do_GET()
@@ -5173,6 +5216,22 @@ class Handler(SimpleHTTPRequestHandler):
                 if not user:
                     return self.send_json(401, {"ok": False, "error": "auth_required"})
                 return self.send_json(200, {"ok": True, "channels": _tv_favorites(user["id"])})
+
+            if u.path == "/api/progress":
+                user = self._session_user()
+                if not user:
+                    return self.send_json(401, {"ok": False, "error": "auth_required"})
+                from streams.watch_progress import listing
+
+                return self.send_json(200, listing(user["id"]))
+
+            if u.path == "/api/saved":
+                user = self._session_user()
+                if not user:
+                    return self.send_json(401, {"ok": False, "error": "auth_required"})
+                from streams import saved_titles
+
+                return self.send_json(200, {"ok": True, "items": saved_titles.listing(user["id"])})
 
             if u.path == "/api/tv/play":
                 from streams import tv_health
@@ -5880,7 +5939,7 @@ class Handler(SimpleHTTPRequestHandler):
                     # long-poll, el panel pasaria 20 s en "Conectando".
                     events = [
                         {"t": "ready", "you": client.public(), "limits": hub.limits()},
-                        hub.join(client, p.get("room") or "", p.get("code") or ""),
+                        hub.join(client, p.get("room") or "", p.get("code") or "", p.get("watch") != "0"),
                     ]
                     return self.send_json(200, {"ok": True, "events": events})
                 try:
@@ -6024,6 +6083,15 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(400, {"error": "Falta el id del titulo"})
                 media = p.get("media") or p.get("kind") or "movie"
                 return self.send_json(200, detail(mid, "tv" if media == "tv" else "movie", wanted_audio(p.get("audio")), ui_lang=p.get('ui_lang')))
+
+            if u.path == "/api/where":
+                # «Dónde verla» de la app de celular: solo servicios con licencia.
+                from web.where_to_watch import where_to_watch
+
+                mid, country = p.get("id") or "", (p.get("country") or "CO").upper()
+                if not re.fullmatch(r"[0-9]{1,12}", mid) or not re.fullmatch(r"[A-Z]{2}", country):
+                    return self.send_json(400, {"error": "Falta el id del titulo"})
+                return self.send_json(200, where_to_watch(tmdb, p.get("media"), int(mid), country, (p.get("title") or "")[:120]))
 
             if u.path == "/api/engine/title":
                 # Ficha para el motor local (engine/kinora_engine.py), que no lleva

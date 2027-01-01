@@ -83,7 +83,7 @@ def clean_position(value) -> float:
 
 
 class Client:
-    __slots__ = ("id", "uid", "name", "avatar", "badge", "font", "provider", "wfile", "lock", "room", "voice", "alive", "seen", "stamps", "muted")
+    __slots__ = ("id", "uid", "name", "avatar", "badge", "font", "provider", "wfile", "lock", "room", "voice", "alive", "seen", "stamps", "muted", "watches")
 
     def __init__(self, cid: str, session: dict, wfile):
         self.id = cid
@@ -101,6 +101,8 @@ class Client:
         self.seen = time.time()
         self.stamps: deque[float] = deque(maxlen=MSG_BURST * 2)
         self.muted = False
+        # La app de celular puede estar en la sala solo para conversar: sin video no lleva el mando.
+        self.watches = True
 
     def public(self, extra: dict | None = None) -> dict:
         data = {"id": self.id, "uid": self.uid, "name": self.name, "avatar": self.avatar, "badge": self.badge, "font": self.font}
@@ -369,7 +371,7 @@ class Hub:
 
     # ── reloj de la sala (solo lo mueve el host) ─────────────────────
     def _host_online_locked(self, room: str, uid: str) -> bool:
-        return any(c.room == room and c.alive and c.uid == uid for c in self._clients.values())
+        return any(c.room == room and c.alive and c.watches and c.uid == uid for c in self._clients.values())
 
     def _host_name_locked(self, room: str, uid: str) -> str:
         for c in self._clients.values():
@@ -397,7 +399,7 @@ class Hub:
 
         # Sin enlace: manda el más antiguo de la sala (el que la abrió).
         for candidate in self._clients.values():
-            if candidate.room == room and candidate.alive:
+            if candidate.room == room and candidate.alive and candidate.watches:
                 return candidate.uid, candidate.name
         return "", ""
 
@@ -450,19 +452,21 @@ class Hub:
             return None
         if state.get("host") and self._host_online_locked(room, state["host"]):
             return None
-        for candidate in self._clients.values():
-            if candidate.room == room and candidate.alive:
-                state["host"] = candidate.uid
-                state["hostName"] = candidate.name
-                state["updatedAt"] = int(time.time() * 1000)
-                state["serverTime"] = state["updatedAt"]
-                # Congelado hasta que el nuevo host pulse play.
-                state["playing"] = False
-                return dict(state)
-        self._playback.pop(room, None)
-        return None
+        here = [c for c in self._clients.values() if c.room == room and c.alive]
+        if not here:
+            self._playback.pop(room, None)
+            return None
+        # Si solo quedan personas conversando, el minuto espera a quien vuelva a poner el video.
+        heir = next((c for c in here if c.watches), None)
+        state["host"] = heir.uid if heir else ""
+        state["hostName"] = heir.name if heir else ""
+        state["updatedAt"] = int(time.time() * 1000)
+        state["serverTime"] = state["updatedAt"]
+        # Congelado hasta que el nuevo host pulse play.
+        state["playing"] = False
+        return dict(state)
 
-    def join(self, client: Client, room_raw: str, code: str = "") -> dict:
+    def join(self, client: Client, room_raw: str, code: str = "", watches: bool = True) -> dict:
         now = time.time()
         code = clean_label(code, 12).lower()
         share = self.resolve_share(code) if code else None
@@ -478,6 +482,7 @@ class Hub:
             if share and share.get("room"):
                 room = share["room"]
             client.room = room
+            client.watches = watches
             client.seen = now
             buf = self._prune(room, now)
             messages = [m for m in buf if now - m["ts"] <= MSG_TTL]

@@ -129,8 +129,9 @@ function playbackBootstrap(signal, { prefetch = false, onVerification, quiet = f
   return pending;
 }
 
-export async function primePlaybackVerification(signal) {
-  const headers = await playbackBootstrap(signal, { quiet: true });
+/** `quiet: false` comprueba la sesión aunque no haga falta captcha (la app de celular, para los subtítulos). */
+export async function primePlaybackVerification(signal, { quiet = true } = {}) {
+  const headers = await playbackBootstrap(signal, { quiet });
   if (!headers) return;
   await fetch('/api/session/verify', {
     method: 'POST', headers: { ...headers, ...embedRequestHeaders }, signal, credentials: 'same-origin', cache: 'no-store',

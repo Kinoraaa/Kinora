@@ -22,11 +22,13 @@ import { useRouteSeo } from './lib/seo';
 import { normalizeAudioLang, streamLangFor } from './lib/audioLangs';
 import { shelvesWithout } from './lib/catalogCache';
 import { api, audioFilter, mediaKey, metadataLocale, primePlaybackVerification } from './lib/media';
-import { listHistory, listContinueWatching, saveProgress, clearHistory, getProgress } from './lib/history';
+import { listHistory, listContinueWatching } from './lib/history';
+import { flushHistory, forgetHistory, recordProgress, useHistorySync } from './lib/historySync';
 import { clearWatched, syncWatched, waitForWatchedSync } from './lib/profile';
 import AdPanel, { ResponsiveBanner } from './components/AdPanel';
 import { AD_CREATIVES, useMediaQuery } from './lib/ads';
 import { requestLogin, useAuth } from './lib/auth';
+import { saveAfterLogin, toggleSaved as toggleSavedTitle, useSavedList } from './lib/savedList';
 import { useSettings } from './lib/settings';
 import { tmdbSize } from './lib/tmdbImage';
 import { useTvMode } from './lib/tvMode';
@@ -38,7 +40,6 @@ import { channelSlug } from './lib/tv';
 import './App.css';
 import { isUpcoming } from './lib/release';
 
-const SAVED_KEY = 'kinora:mi-lista';
 const SMART_KEY = 'kinora:modo-inteligente';
 const SagaView = lazy(() => import('./components/SagaView'));
 // Vistas pesadas (reproductor, hls.js, chat, TV): fuera del bundle inicial.
@@ -74,17 +75,6 @@ const appendResults = (current, incoming) => {
 };
 
 const EMPTY_LIST = [];
-
-const readSaved = () => {
-  try {
-    if (typeof window === 'undefined') return [];
-    const raw = window.localStorage.getItem(SAVED_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter(item => item && item.id) : [];
-  } catch {
-    return [];
-  }
-};
 
 // Fondo de la app: la imagen del titulo abierto entra y sale con un fundido
 // cruzado para que el cambio entre la portada y la ficha no sea brusco.
@@ -181,9 +171,11 @@ export default function App() {
   const activeSearchRef = useRef(null);
 
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(readSaved);
   const [historyTick, setHistoryTick] = useState(0);
   const lastWatchedTitle = useRef(null);
+  useHistorySync(user?.id, () => setHistoryTick(n => n + 1));
+  // Al salir del reproductor el minuto se manda ya, sin esperar al aviso de cada minuto.
+  useEffect(() => { void flushHistory(); }, [route.name]);
   const [personalSuggestions, setPersonalSuggestions] = useState(null);
   const [dubLang, setDubLang] = useState(() => {
     try {
@@ -244,14 +236,6 @@ export default function App() {
   useEffect(() => {
     tRef.current = t;
   }, [t]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SAVED_KEY, JSON.stringify(saved));
-    } catch {
-      // Sin almacenamiento disponible: la lista sigue viva en memoria.
-    }
-  }, [saved]);
 
   // Catalogo de TMDB: alimenta las sugerencias de la portada y "Sorprendeme".
   // Al cambiar el modo seguro se vuelve a pedir: el servidor ya filtra las
@@ -1017,29 +1001,17 @@ export default function App() {
     runSearch(route.query, { filters: route.filters, smart: route.smart }, { fromUrl: true });
   }, [route, runSearch]);
 
-  // «Mi lista» es de las cuentas: sin sesión no se muestra ni se cambia (lo que
-  // ya estaba guardado en este dispositivo vuelve a aparecer al entrar).
-  const myList = user ? saved : EMPTY_LIST;
-  const isSaved = useCallback(
-    item => Boolean(item) && myList.some(entry => mediaKey(entry) === mediaKey(item)),
-    [myList]
-  );
+  // «Mi lista» es de las cuentas: sin sesión no se muestra ni se cambia.
+  const { items: myList, has: isSaved } = useSavedList(user?.id);
 
   const signedIn = Boolean(user);
   const toggleSaved = useCallback(item => {
     if (!item?.id) return;
     if (!signedIn) {
-      requestLogin('list', () => setSaved(list =>
-        list.some(entry => mediaKey(entry) === mediaKey(item)) ? list : [item, ...list]));
+      requestLogin('list', () => saveAfterLogin(item));
       return;
     }
-    setSaved(list => {
-      const key = mediaKey(item);
-      if (list.some(entry => mediaKey(entry) === key)) {
-        return list.filter(entry => mediaKey(entry) !== key);
-      }
-      return [item, ...list];
-    });
+    void toggleSavedTitle(item);
   }, [signedIn]);
 
   const retryDetail = () => {
@@ -1304,7 +1276,7 @@ export default function App() {
           onOpen={openEntry}
           onClear={() => {
             if (user?.id) {
-              clearHistory(user.id);
+              forgetHistory(user.id);
               clearWatched(user.id);
             }
             setHistoryTick(n => n + 1);
@@ -1425,25 +1397,12 @@ export default function App() {
           parental={parentalOn}
           preferredLang={streamLangFor(dubLang)}
           room={route.room || activeRoom}
-          initialProgress={
-            user?.id && route.item
-              ? getProgress(user.id, {
-                  id: route.item.id,
-                  media:
-                    route.item.media === 'tv' || route.item.kind === 'tv' || route.item.kind === 'anime'
-                      ? 'tv'
-                      : 'movie',
-                  season: route.season || 1,
-                  episode: route.episode || 1
-                })
-              : null
-          }
           userId={user?.id || null}
           onProgress={
             user?.id
               ? (currentTime, duration, meta = {}) => {
                   if (!meta?.id) return;
-                  saveProgress(user.id, {
+                  recordProgress(user.id, {
                     ...meta,
                     currentTime,
                     duration

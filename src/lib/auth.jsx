@@ -278,7 +278,7 @@ export function AuthProvider({ children }) {
   const signInDesktop = useCallback(async provider => {
     setBusy(provider);
     try {
-      const result = await window.kinoraDesktop.signIn();
+      const result = await window.kinoraDesktop.signIn(provider);
       if (!result?.user) throw makeError(result?.error || 'session_failed');
       return commit({ provider: result.user.provider || provider, user: result.user });
     } finally {

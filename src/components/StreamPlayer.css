@@ -425,6 +425,27 @@ svg.stream-player__cloud-mark {
   display: inline-flex;
 }
 
+/* A tres metros del sofá: letra y filas más grandes, y el marco del foco por dentro,
+   que por fuera lo cortaba el borde del menú. */
+[data-tv-mode] .stream-player__panel {
+  width: min(22rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 4.2rem);
+}
+
+[data-tv-mode] .stream-player__menu-item {
+  min-height: 42px;
+  font-size: 15px;
+}
+
+[data-tv-mode] .stream-player__menu-item small,
+[data-tv-mode] .stream-player__menu-hint {
+  font-size: 13px;
+}
+
+html[data-tv-mode]:not([data-tv-pointer]) body .stream-player__panel :focus {
+  outline-offset: -3px;
+}
+
 .stream-player__panel {
   position: absolute;
   inset-inline-end: 0.75rem;

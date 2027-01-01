@@ -230,7 +230,32 @@ class VidBoltLookupTests(unittest.TestCase):
         self.assertEqual((rows, error), ([], "vidbolt_no_token"))
 
 
+class VidGoldTests(unittest.TestCase):
+    PLAYLIST = "#EXTM3U\n#EXTINF:4,\nhttps://v3.infinix.st/api?d=x&seg=seg0001.png\n"
+
+    def lookup(self, response, original="en"):
+        with patch.object(jtgflix.http_client, "get", return_value=response) as get, \
+                patch.object(jtgflix, "original_language", return_value=original):
+            return jtgflix._vidgold_lookup("1396", True, 2, 5), get
+
+    def test_unlabelled_audio_needs_an_english_original(self):
+        (rows, error), get = self.lookup(_Response(200, self.PLAYLIST))
+        self.assertIsNone(error)
+        self.assertEqual(rows[0]["url"], "https://q.vidgold.vip/pk/tv/1396/2/5/index.m3u8")
+        self.assertEqual(get.call_args.kwargs["headers"]["Referer"], "https://player.cinezo.live/")
+        self.assertEqual(self.lookup(_Response(200, self.PLAYLIST), "ko")[0], ([], "vidgold_unknown_audio"))
+
+    def test_missing_or_empty(self):
+        self.assertEqual(self.lookup(_Response(404, ""))[0], ([], "vidgold_http_404"))
+        self.assertEqual(self.lookup(_Response(200, "#EXTM3U\n#EXT-X-ENDLIST"))[0], ([], "vidgold_empty"))
+
+
 class ResolveTests(unittest.TestCase):
+    def setUp(self):
+        fake = patch.object(jtgflix, "_vidgold_lookup", return_value=([], "vidgold_http_404"))
+        fake.start()
+        self.addCleanup(fake.stop)
+
     def test_combines_sorts_and_contract(self):
         cinezo_rows = [{"url": PUNK_HLS, "height": 1080, "backend": "cinezo"}]
         vidbolt_rows = [

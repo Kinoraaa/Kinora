@@ -42,6 +42,23 @@ class DesktopAuthTests(TestCase):
         handler = Mock(headers={"Cookie": f"{auth_session.COOKIE_NAME}={tokens[0]}"})
         self.assertEqual(auth_session.read_cookie(handler)["id"], self.user["id"])
 
+    def test_the_phone_app_needs_the_pass_its_own_browser_received(self):
+        approval, redemption = self.begin()
+        status, answer = desktop_auth.approve({"id": approval["id"], "app": True}, self.user)
+        self.assertEqual(status, 200)
+        # Quien mandó el enlace a otra persona tiene la prueba, pero no el pase: sigue esperando.
+        self.assertEqual(desktop_auth.redeem(redemption)[0], 202)
+        self.assertEqual(desktop_auth.redeem({**redemption, "grant": "0" * 64})[0], 202)
+        self.assertEqual(desktop_auth.redeem({**redemption, "proof": "b" * 64, "grant": answer["grant"]})[0], 404)
+        self.assertEqual(desktop_auth.approve(approval, self.user)[0], 410)
+        status, _, token = desktop_auth.redeem({**redemption, "grant": answer["grant"]})
+        self.assertEqual(status, 200)
+        handler = Mock(headers={"Cookie": f"{auth_session.COOKIE_NAME}={token}"})
+        self.assertEqual(auth_session.read_cookie(handler)["id"], self.user["id"])
+        # Solo un «sí» explícito evita el código.
+        approval, _ = self.begin()
+        self.assertEqual(desktop_auth.approve({"id": approval["id"], "app": "true"}, self.user)[0], 400)
+
     def test_expired_codes_cannot_authorize_a_session(self):
         with patch.object(desktop_auth.time, "time", return_value=100):
             approval, redemption = self.begin()

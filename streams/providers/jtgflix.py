@@ -2,7 +2,7 @@
 
 JtgFlix es una ficha Next.js que solo encadena iframes de terceros; su
 `/api/playback-source` exige Turnstile y no se usa aquí. Se consultan por TMDB
-los dos backends de su lista que responden sin navegador y sirven HLS inglés:
+los backends de su lista que responden sin navegador y sirven HLS inglés:
 
   - Cinezo / Punkflix (`punkflix.net/movie|tv/...json`, Referer
     https://player.cinezo.live/). Es el mismo backend que usan Cinezo Live y
@@ -14,13 +14,16 @@ los dos backends de su lista que responden sin navegador y sirven HLS inglés:
     `en`; se descartan las fuentes `separate` (4K sin audio). Su CDN exige
     Referer https://vidbolt.xyz/ y rechaza `Sec-Fetch-Dest: document`, así que
     el resultado lleva `stream_headers={"Sec-Fetch-Dest": "empty"}`.
+  - VidGold (`q.vidgold.vip/pk/...`): playlist directa por TMDB, de la familia de
+    Cinezo. No etiqueta el audio, así que solo vale si la obra se rodó en
+    inglés; va de último y no cubre todo el catálogo (404).
 
 Del scrape de jtgflix (dic-2026) quedan fuera: vidlink (solo DASH),
 streamingnow / multiembed (Turnstile en el reproductor), vidcore (su sitio
 prohíbe el acceso automático) y los providers que Kinora ya tiene en la
 cadena EN (vidup, vidfast, vidnest, vidsrc, cinemaos).
 
-Los hosts de ambos CDN están en la allowlist de `hls_local` y en las tablas
+Los hosts de sus CDN están en la allowlist de `hls_local` y en las tablas
 de Referer (`hls_local._REFERER_BY_SUFFIX` y `referers._BY_HOST`); el provider
 devuelve `ref_url=""` para que cada CDN reciba su propio Referer.
 """
@@ -41,13 +44,14 @@ _CINEZO_REF = "https://player.cinezo.live/"
 _PUNK_API = "https://punkflix.net"
 _VIDBOLT = "https://vidbolt.xyz"
 _VIDBOLT_REF = _VIDBOLT + "/"
+_VIDGOLD = "https://q.vidgold.vip"
 
 _TOKEN_RE = re.compile(r"""window\.__vbTok=["']([^"']+)["']""")
 _TIMEOUT = 10.0
 _API_TIMEOUT = 14.0
 _MASTER_TIMEOUT = 5.0
 _MAX_CANDIDATES = 8
-_BACKEND_ORDER = {"vidbolt": 0, "cinezo": 1}
+_BACKEND_ORDER = {"vidbolt": 0, "cinezo": 1, "vidgold": 2}
 _RES_RE = re.compile(r"(\d{3,4})\s*[xX×]\s*(\d{3,4})")
 
 
@@ -162,6 +166,26 @@ def _cinezo_lookup(
         elif not _original_is_english(tmdb, is_tv):
             return [], "cinezo_unknown_audio"
     return [{"url": master_url, "height": _resolution_height(data), "backend": "cinezo"}], None
+
+
+def _vidgold_lookup(
+    tmdb: str, is_tv: bool, season: int = 1, episode: int = 1
+) -> Tuple[List[Dict[str, Any]], Optional[str]]:
+    """VidGold: índice HLS directo, sin idioma declarado."""
+    path = f"tv/{tmdb}/{int(season or 1)}/{int(episode or 1)}" if is_tv else f"movie/{tmdb}"
+    url = f"{_VIDGOLD}/pk/{path}/index.m3u8"
+    response = http_client.get(url, headers=_headers(_CINEZO_REF), timeout=_MASTER_TIMEOUT)
+    status = int(getattr(response, "status_code", 0) or 0)
+    if status != 200:
+        return [], f"vidgold_http_{status}"
+    playlist = getattr(response, "text", "") or ""
+    # A veces responde 200 con una lista sin segmentos.
+    if "#EXTINF" not in playlist and "#EXT-X-STREAM-INF" not in playlist:
+        return [], "vidgold_empty"
+    english = _master_english(playlist)
+    if english is False or (english is None and not _original_is_english(tmdb, is_tv)):
+        return [], "vidgold_unknown_audio"
+    return [{"url": url, "height": 0, "backend": "vidgold"}], None
 
 
 def _vidbolt_lookup(
@@ -298,6 +322,8 @@ def _resolve(
         try:
             if backend == "cinezo":
                 rows, error = _cinezo_lookup(tmdb, is_tv, season, episode)
+            elif backend == "vidgold":
+                rows, error = _vidgold_lookup(tmdb, is_tv, season, episode)
             else:
                 rows, error = _vidbolt_lookup(tmdb, is_tv, season, episode)
         except Exception as exc:  # noqa: BLE001
@@ -309,7 +335,7 @@ def _resolve(
     errors: List[str] = []
     seen = set()
     order = 0
-    backends = ("vidbolt", "cinezo")
+    backends = ("vidbolt", "cinezo", "vidgold")
     with closing(discovery.results(lookup, backends, limit=len(backends))) as results:
         for name, found, error in results:
             if found:
@@ -345,6 +371,7 @@ def _resolve(
             "https://media.punkflix.net/",
             "https://api.vidbolt.cymru/",
             "https://img.vidbolt.cymru/",
+            _VIDGOLD + "/",
         ]:
             trust_host(value)
     except Exception:  # noqa: BLE001 - sin proxy se sigue sirviendo igual

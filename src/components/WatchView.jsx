@@ -12,7 +12,7 @@ import SagaQueue from './SagaQueue';
 import { api, audioFilter, isPlaybackVerificationError, reportPlaybackStarted } from '../lib/media';
 import { requestLogin } from '../lib/auth';
 import { trackPlaybackBackup } from '../lib/playbackBackup';
-import { getProgress } from '../lib/history';
+import { getProgress, lastAudioLang, resumePoint } from '../lib/history';
 import { AD_CREATIVES } from '../lib/ads';
 import { normalizeAudioLang, labelForLang, AUDIO_LANGS, STREAM_LANG_CODES } from '../lib/audioLangs';
 import { pathFor } from '../lib/routes';
@@ -26,6 +26,8 @@ import './WatchView.css';
 
 const EMPTY = [];
 const STREAM_REQUEST_TIMEOUT = 55_000;
+// Desde aquí un corte se toma por enlace caducado y no por fuente rota.
+const LINK_AGE = 10 * 60_000;
 
 function lookupMessage(t, failure, audioLang, isSeries, timedOut = false) {
   const code = failure?.error || failure?.message;
@@ -83,7 +85,6 @@ export default function WatchView({
   preferredLang = 'es-MX',
   onRoom,
   room = null,
-  initialProgress = null,
   onProgress = null,
   userId = null
 }) {
@@ -96,7 +97,10 @@ export default function WatchView({
     [detail?.seasons]
   );
 
-  const [season, setSeason] = useState(initialSeason ?? null);
+  // Sin episodio pedido («Reproducir» o recargar la página) se abre por el que va la persona.
+  const [start] = useState(() => (initialSeason === null && !room && isSeries && userId ? resumePoint(userId, item?.id) : null)
+    ?? { season: initialSeason, episode: initialEpisode });
+  const [season, setSeason] = useState(start.season);
   const [seasonData, setSeasonData] = useState(null);
   const [seasonRetry, setSeasonRetry] = useState(0);
   const [pickedEpisode, setEpisode] = useState(null);
@@ -129,15 +133,20 @@ export default function WatchView({
   const [providerSlots, setProviderSlots] = useState([]);
   const [activeSlot, setActiveSlot] = useState(null);
   const providerSeq = useRef(0);
+  // Solo al abrir: lo que se va guardando mientras se ve no debe volver a buscar el video.
+  const resumeLang = useMemo(
+    () => (userId && item?.id ? lastAudioLang(userId, { id: item.id, media: isSeries ? 'tv' : 'movie' }) : undefined),
+    [userId, item?.id, isSeries]
+  );
   const startingAudioLang = room
     ? normalizeAudioLang(preferredLang)
-    : defaultAudioLang(item, preferredLang, initialProgress?.audioLang);
+    : defaultAudioLang(item, preferredLang, resumeLang);
   const [audioLang, setAudioLang] = useState(startingAudioLang);
   const [expanded, setExpanded] = useState(false);
   const [listVersion, setListVersion] = useState(0);
   const [seasonMenu, setSeasonMenu] = useState(false);
 
-  const pendingEpisode = useRef(initialEpisode ?? null);
+  const pendingEpisode = useRef(start.episode);
   const listClick = useRef(false);
   const pickerRef = useRef(null);
   const playerRef = useRef(null);
@@ -154,30 +163,23 @@ export default function WatchView({
   }, []);
   const itemAudio = audioFilter(item);
 
-  const resumeTime = (() => {
-    const initialTime = initialProgress?.currentTime || 0;
-    if (initialTime > 0) return initialTime;
-    if (!userId || !detail?.id) return 0;
-    const isTv = isSeries;
-    const hit = getProgress(userId, {
-      id: detail.id,
-      media: isTv ? 'tv' : 'movie',
-      season: season || 1,
-      episode: episode?.number || 1,
-    });
-    return hit?.currentTime || 0;
-  })();
-
+  // Cada episodio tiene su minuto: el del que se abrió no vale para los siguientes.
+  const resumeTime = !isSeries || episode ? getProgress(userId, {
+    id: detail?.id ?? item?.id,
+    media: isSeries ? 'tv' : 'movie',
+    season,
+    episode: episode?.number,
+  })?.currentTime || 0 : 0;
 
   // Con la ficha cargada: temporada pedida o la primera.
   useEffect(() => {
     if (!isSeries || !seasons.length) return;
     setSeason(current => {
       if (current !== null && seasons.some(entry => entry.number === current)) return current;
-      const wanted = initialSeason && seasons.some(entry => entry.number === initialSeason) ? initialSeason : seasons[0].number;
+      const wanted = seasons.some(entry => entry.number === start.season) ? start.season : seasons[0].number;
       return wanted;
     });
-  }, [isSeries, seasons, initialSeason]);
+  }, [isSeries, seasons, start]);
 
   // Si el episodio cambia desde "anterior/siguiente", la lista se remonta para
   // que el resaltado coincida con el episodio que se esta reproduciendo.
@@ -449,6 +451,42 @@ export default function WatchView({
     return true;
   };
 
+  /** Enlaces nuevos del mismo proveedor, sin buscar otra vez en todos. null si ya no los da. */
+  const renewSource = async data => {
+    if (!data?.alt_token || providerRenewal.current) return null;
+    const token = streamToken.current;
+    const controller = new AbortController();
+    providerRenewal.current = controller;
+    let timer;
+    const startDeadline = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => controller.abort(), STREAM_REQUEST_TIMEOUT);
+    };
+    startDeadline();
+    try {
+      const result = await api('/api/stream', {
+        id: streamId,
+        media: isSeries ? 'tv' : 'movie',
+        lang: audioLang,
+        trace: getPlaybackTrace(),
+        imdb: imdbId,
+        season: isSeries ? season : undefined,
+        episode: isSeries ? episodeNumber : undefined,
+        renew: data.alt_token,
+      }, controller.signal, {
+        onRequest: startDeadline,
+        onVerification: () => clearTimeout(timer),
+      });
+      if (controller.signal.aborted || token !== streamToken.current || !result?.ok || !result.streams?.length) return null;
+      return { ...data, ...result };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+      if (providerRenewal.current === controller) providerRenewal.current = null;
+    }
+  };
+
   const retrySource = async ({ reason } = {}) => {
     if (isSeries && !episodeNumber) {
       if (activeSeasonData?.error) setSeasonRetry(value => value + 1);
@@ -459,6 +497,19 @@ export default function WatchView({
     if (!recoveringPlayback) {
       setRetryLookup(value => value + 1);
       return true;
+    }
+    // Tras una pausa larga lo que caduca es el enlace, no la fuente: se renueva y se sigue
+    // donde iba, sin volver a la pantalla de búsqueda.
+    const slot = providerSlots.find(entry => entry.id === activeSlot);
+    if (reason === 'mid_play_exhaust' && slot && Date.now() - slot.at > LINK_AGE) {
+      const token = streamToken.current;
+      const renewed = await renewSource(streamData);
+      if (token !== streamToken.current) return false;
+      if (renewed) {
+        setProviderSlots(slots => slots.map(entry => (entry.id === slot.id ? { ...entry, data: renewed, at: Date.now() } : entry)));
+        setStreamData(renewed);
+        return true;
+      }
     }
     const race = playbackRace.current;
     if (race?.managed) {
@@ -584,43 +635,13 @@ export default function WatchView({
 
     let data = slot.data;
     if (stale || isBackup) {
-      if (!data.alt_token) return false;
-      const token = streamToken.current;
-      const controller = new AbortController();
-      providerRenewal.current = controller;
-      let timer;
-      const startDeadline = () => {
-        clearTimeout(timer);
-        timer = setTimeout(() => controller.abort(), STREAM_REQUEST_TIMEOUT);
-      };
-      startDeadline();
-      try {
-        const result = await api('/api/stream', {
-          id: streamId,
-          media: isSeries ? 'tv' : 'movie',
-          lang: audioLang,
-          trace: getPlaybackTrace(),
-          imdb: imdbId,
-          season: isSeries ? season : undefined,
-          episode: isSeries ? episodeNumber : undefined,
-          renew: data.alt_token,
-        }, controller.signal, {
-          onRequest: startDeadline,
-          onVerification: () => clearTimeout(timer),
-        });
-        if (controller.signal.aborted || token !== streamToken.current || !result?.ok || !result.streams?.length) return false;
-        data = { ...data, ...result };
-        setProviderSlots(slots => slots.map(entry => entry.id === slotId ? { id: slotId, data, at: Date.now() } : entry));
-        if (isBackup) {
-          race.usedBackup = true;
-          race.backup = data;
-          race.backupLink.set(data);
-        }
-      } catch {
-        return false;
-      } finally {
-        clearTimeout(timer);
-        if (providerRenewal.current === controller) providerRenewal.current = null;
+      data = await renewSource(data);
+      if (!data) return false;
+      setProviderSlots(slots => slots.map(entry => entry.id === slotId ? { id: slotId, data, at: Date.now() } : entry));
+      if (isBackup) {
+        race.usedBackup = true;
+        race.backup = data;
+        race.backupLink.set(data);
       }
     }
     setStreamError('');
@@ -707,6 +728,12 @@ export default function WatchView({
       playerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  // El que toca después, para «Seguir viendo»: null si ya no hay más.
+  const nextSeason = season > 0 && episodeIndex === episodes.length - 1 ? seasons.find(entry => entry.number > season) : null;
+  const following = episodes[episodeIndex + 1]
+    ? { season, episode: episodes[episodeIndex + 1].number, name: episodes[episodeIndex + 1].name || '' }
+    : nextSeason ? { season: nextSeason.number, episode: 1, name: '' } : null;
 
   const listItems = listEpisodes.map(entry => ({
     id: entry.number,
@@ -860,6 +887,7 @@ export default function WatchView({
                         season: isSeries ? season : null,
                         episode: isSeries ? episode?.number : null,
                         episodeName: isSeries ? episode?.name : '',
+                        next: isSeries && episode ? following : undefined,
                         title: detail?.title || item?.title,
                         poster: detail?.poster || item?.poster,
                         backdrop: detail?.backdrop || item?.backdrop,

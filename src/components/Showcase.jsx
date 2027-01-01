@@ -102,7 +102,7 @@ export function Ticket({ entry, t, onResume }) {
         </span>
         <span className="mv-ticket__stub mv-glass">
           <Play size={26} fill="currentColor" aria-hidden />
-          <span>{t('movies.left', { n: minutes })}</span>
+          <span>{Number(entry.currentTime) > 0 ? t('movies.left', { n: minutes }) : t('watch.next')}</span>
         </span>
       </span>
     </button>

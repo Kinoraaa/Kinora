@@ -117,6 +117,36 @@ CREATE TABLE IF NOT EXISTS tv_favorites (
     created_at INTEGER NOT NULL,
     PRIMARY KEY (user_id, channel_id)
 );
+CREATE TABLE IF NOT EXISTS comment_reactions (
+    comment_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    PRIMARY KEY (comment_id, user_id, emoji)
+);
+CREATE TABLE IF NOT EXISTS watch_progress (
+    user_id TEXT NOT NULL,
+    media TEXT NOT NULL,
+    tid INTEGER NOT NULL,
+    season INTEGER NOT NULL,
+    episode INTEGER NOT NULL,
+    position REAL NOT NULL,
+    duration REAL NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, media, tid, season, episode)
+);
+CREATE TABLE IF NOT EXISTS watch_cleared (
+    user_id TEXT PRIMARY KEY,
+    cleared_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS saved_titles (
+    user_id TEXT NOT NULL,
+    media TEXT NOT NULL,
+    tid INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, media, tid)
+);
 CREATE TABLE IF NOT EXISTS watched_achievements (
     user_id TEXT NOT NULL,
     achievement TEXT NOT NULL,
@@ -762,6 +792,7 @@ def _public_comment(
     likes: int,
     viewer_id: str,
     known: Optional[Dict[str, Dict[str, str]]] = None,
+    reactions: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     mine = row["user_id"] == viewer_id
     body = "" if row["status"] == "deleted" else row["body"]
@@ -773,6 +804,7 @@ def _public_comment(
         "likes": int(likes or 0),
         "liked": my_vote == 1,
         "disliked": my_vote == -1,
+        "reactions": [] if row["status"] == "deleted" else reactions or [],
         "created_at": int(row["created_at"] or 0),
         "status": row["status"],
         "edited": bool(row["edited_at"]) if "edited_at" in row.keys() else False,
@@ -790,6 +822,19 @@ def _public_comment(
             if handle in (known or {})
         },
     }
+
+
+def _reactions(conn: sqlite3.Connection, ids: List[int], viewer: str) -> Dict[int, List[Dict[str, Any]]]:
+    """Emojis de cada comentario, en el orden en que llegaron: {e, n, me}, igual que en los chats."""
+    out: Dict[int, Dict[str, Dict[str, Any]]] = {}
+    marks = ",".join("?" for _ in ids)
+    for row in conn.execute(
+        f"SELECT comment_id, emoji, user_id FROM comment_reactions WHERE comment_id IN ({marks}) ORDER BY rowid", ids
+    ):
+        entry = out.setdefault(row["comment_id"], {}).setdefault(row["emoji"], {"e": row["emoji"], "n": 0, "me": False})
+        entry["n"] += 1
+        entry["me"] = entry["me"] or row["user_id"] == viewer
+    return {cid: list(found.values()) for cid, found in out.items()}
 
 
 def list_comments(
@@ -854,17 +899,20 @@ def list_comments(
                     votes[row["comment_id"]] = int(row["value"] or 0)
 
         known = _resolve_mentions(conn, _mention_handles([r["body"] for r in all_rows]))
+        reactions = _reactions(conn, all_ids, viewer) if all_ids else {}
         items: List[Dict[str, Any]] = []
         by_parent: Dict[int, List[Dict[str, Any]]] = {}
         for row in replies:
             by_parent.setdefault(row["parent_id"], []).append(
                 _public_comment(
-                    row, authors.get(row["user_id"]), votes.get(row["id"], 0), likes.get(row["id"], 0), viewer, known
+                    row, authors.get(row["user_id"]), votes.get(row["id"], 0), likes.get(row["id"], 0), viewer, known,
+                    reactions.get(row["id"]),
                 )
             )
         for row in rows:
             item = _public_comment(
-                row, authors.get(row["user_id"]), votes.get(row["id"], 0), likes.get(row["id"], 0), viewer, known
+                row, authors.get(row["user_id"]), votes.get(row["id"], 0), likes.get(row["id"], 0), viewer, known,
+                reactions.get(row["id"]),
             )
             item["replies"] = by_parent.get(row["id"], [])
             items.append(item)
@@ -1029,6 +1077,40 @@ def vote(user_id: str, comment_id: Any, value: Any) -> Dict[str, Any]:
             "SELECT COALESCE(SUM(value), 0) FROM votes WHERE comment_id = ?", (cid,)
         ).fetchone()[0]
         return {"ok": True, "likes": int(total or 0), "liked": val == 1, "disliked": val == -1}
+    finally:
+        conn.close()
+
+
+def react_comment(user_id: str, comment_id: Any, emoji: Any) -> Dict[str, Any]:
+    """Pone o quita un emoji. Mismos límites que las reacciones de los chats."""
+    from streams.social import MAX_REACTIONS, _clean_emoji
+
+    try:
+        cid = int(comment_id)
+    except (TypeError, ValueError):
+        return {"ok": False, "error": "bad_request"}
+    value = _clean_emoji(emoji)
+    if not value:
+        return {"ok": False, "error": "bad_emoji"}
+    uid = str(user_id or "")
+    conn = _connect()
+    try:
+        person = conn.execute("SELECT banned_until FROM users WHERE id = ?", (uid,)).fetchone()
+        if not person:
+            return {"ok": False, "error": "auth_required"}
+        if int(person["banned_until"] or 0) > int(time.time()):
+            return {"ok": False, "error": "banned"}
+        row = conn.execute("SELECT status FROM comments WHERE id = ?", (cid,)).fetchone()
+        if not row or row["status"] != "visible":
+            return {"ok": False, "error": "not_found"}
+        key = (cid, uid, value)
+        if not conn.execute("DELETE FROM comment_reactions WHERE comment_id = ? AND user_id = ? AND emoji = ?", key).rowcount:
+            now = _reactions(conn, [cid], uid).get(cid, [])
+            if sum(r["me"] for r in now) >= 6 or (len(now) >= MAX_REACTIONS and value not in {r["e"] for r in now}):
+                return {"ok": False, "error": "reaction_limit"}
+            conn.execute("INSERT OR IGNORE INTO comment_reactions (comment_id, user_id, emoji) VALUES (?, ?, ?)", key)
+        conn.commit()
+        return {"ok": True, "reactions": _reactions(conn, [cid], uid).get(cid, [])}
     finally:
         conn.close()
 

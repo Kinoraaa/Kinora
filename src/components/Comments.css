@@ -250,6 +250,29 @@
   font-weight: 600;
 }
 
+.cmt__reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(120, 175, 255, 0.12);
+  color: #cfe0f8;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.cmt__reaction b {
+  font-size: 11px;
+}
+
+.cmt__reaction[aria-pressed='true'] {
+  border-color: #8eb6f0;
+  background: rgba(120, 175, 255, 0.24);
+}
+
 .cmt__actions {
   display: flex;
   align-items: center;

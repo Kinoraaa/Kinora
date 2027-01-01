@@ -317,10 +317,13 @@ def chain_for_lang(lang: str, *, is_anime: bool = False) -> List[str]:
             chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:]
         elif key == "es-ES":
             chain = ["latanime"] + chain[:3] + ["animeflv"] + chain[3:]
-        elif key in ("en", ORIGINAL):
+        elif key == "en":
+            chain = ["hianime", "anipm"] + chain
+        elif key == ORIGINAL:
+            # Sin anipm: su master arranca en inglés y aquí se pide el japonés.
             chain = ["hianime"] + chain
         elif key == "sub":
-            chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:] + ["monoschinos"]
+            chain = ["animeav1", "latanime", "henaojara"] + chain[:3] + ["animeflv"] + chain[3:] + ["animeyt", "monoschinos"]
         elif key == "fr":
             chain = ["franime"] + chain
     # Bettix Full FHD sigue apagado hasta validarlo con una cookie bx_web fresca.
@@ -352,6 +355,7 @@ def _load_builtin() -> Dict[str, type]:
         "cinebel": "streams.providers.cinebel:CineBelProvider",
         "animeav1": "streams.providers.animeav1:AnimeAv1Provider",
         "monoschinos": "streams.providers.monoschinos:MonosChinosProvider",
+        "animeyt": "streams.providers.animeyt:AnimeYTProvider",
         "latanime": "streams.providers.latanime:LatanimeProvider",
         "henaojara": "streams.providers.henaojara:HenaoJaraProvider",
         "doramasyt": "streams.providers.doramasyt:DoramasYtProvider",
@@ -369,6 +373,7 @@ def _load_builtin() -> Dict[str, type]:
         "vidnest": "streams.providers.vidnest:VidNestProvider",
         "meowtv": "streams.providers.meowtv:MeowTvProvider",
         "megaplay": "streams.providers.megaplay:MegaPlayProvider",
+        "anipm": "streams.providers.anipm:AniPMProvider",
         "telelatino": "streams.providers.telelatino:TeleLatinoProvider",
         "videasy": "streams.providers.videasy:VideasyProvider",
         "stremio": "streams.providers.stremio:StremioProvider",
@@ -504,7 +509,7 @@ def normalize_source(source: str) -> str:
         "vidnest": "vidnest", "vidnest.fun": "vidnest", "promox": "vidnest",
         "vidfast": "vidfast",
         "vpn84": "vpn84", "player.vpn84.xyz": "vpn84",
-        "sololatino": "sololatino", "seriesmetro": "sololatino", "seriesgod": "seriesgod", "cinecalidad": "cinecalidad", "cinebel": "cinebel", "animeav1": "animeav1", "animeav": "animeav1", "monoschinos": "monoschinos", "monos": "monoschinos", "latanime": "latanime", "lata": "latanime", "henaojara": "henaojara", "henao": "henaojara", "doramasyt": "doramasyt", "doramas": "doramasyt",
+        "sololatino": "sololatino", "seriesmetro": "sololatino", "seriesgod": "seriesgod", "cinecalidad": "cinecalidad", "cinebel": "cinebel", "animeav1": "animeav1", "animeav": "animeav1", "monoschinos": "monoschinos", "monos": "monoschinos", "animeyt": "animeyt", "latanime": "latanime", "lata": "latanime", "henaojara": "henaojara", "henao": "henaojara", "doramasyt": "doramasyt", "doramas": "doramasyt",
         "pelisser": "pelisserieshoy", "pelismart": "smartpelis",
         "pelisplus": "pelisplus", "pelisplushd": "pelisplus", "pelis+": "pelisplus",
         "lamovie": "lamovie", "moviedays": "moviedays", "md": "moviedays",
@@ -526,7 +531,7 @@ def normalize_source(source: str) -> str:
         "voiranime": "voiranime", "voiranime.rip": "voiranime", "vn": "voiranime",
         "ansembed": "voiranime", "ansembed.net": "voiranime", "voembed": "voiranime",
         "meowtv": "meowtv", "meowtv.ru": "meowtv",
-        "megaplay": "megaplay", "megaplay.buzz": "megaplay",
+        "megaplay": "megaplay", "megaplay.buzz": "megaplay", "anipm": "anipm", "anipm.pk": "anipm",
         "telelatino": "telelatino", "tltv": "telelatino", "latinotvod": "telelatino",
         "dcs.xifhzu.com": "telelatino",
         "fastream": "fastream", "fastream.to": "fastream",
@@ -586,6 +591,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "animeflv",
         "animeav1",
         "monoschinos",
+        "animeyt",
         "hianime",
         "aether",
         "vidlink",
@@ -638,6 +644,7 @@ def _ids_for_provider(pname: str, content_id: str, alt_id: Optional[str]) -> Lis
         "vidnest",
         "meowtv",
         "megaplay",
+        "anipm",
         "brflix",
         "pobreflix",
         "redecanais",
@@ -872,7 +879,7 @@ def _lang_mismatch(pname: Optional[str], lang: str) -> bool:
 
 # Comprueban ellos mismos que el audio es inglés. A los demás, que dan el audio
 # original, se les pide que el master lo declare si la obra no se rodó en inglés.
-_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "okru", "cinemaos", "jtgflix"})
+_ENGLISH_VERIFIED = frozenset({"manual", "castletv", "meowtv", "megaplay", "okru", "cinemaos", "jtgflix", "anipm"})
 
 
 def _wrong_audio(pname: str, probe, content_id: str, is_tv: bool) -> bool:
@@ -935,6 +942,10 @@ _ID_BASED_PROVIDERS = frozenset(
         # el guardia la rechazaba aunque fuera la buena).
         "cuevana",
         "cuevana3",
+        # animeyt valida el romaji («Sousou no Frieren»), que la guardia no conoce,
+        # y anipm la fecha de estreno de la temporada.
+        "animeyt",
+        "anipm",
         "videoapi",
         "vidsrc",
         "vidmoly",

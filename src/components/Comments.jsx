@@ -308,6 +308,21 @@ export default function Comments({ titleKey = '' }) {
     );
   };
 
+  const reactOn = async (comment, emoji) => {
+    if (!user) {
+      openLogin();
+      return;
+    }
+    const data = await apiJson(`/api/comments/${comment.id}/react`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ emoji }),
+    });
+    if (!data?.ok) return;
+    const patch = entry => (entry.id === comment.id ? { ...entry, reactions: data.reactions } : entry);
+    setItems(current => current.map(entry => ({ ...patch(entry), replies: entry.replies.map(patch) })));
+  };
+
   const remove = async comment => {
     if (!user) return;
     const data = await apiJson(`/api/comments/${comment.id}`, { method: 'DELETE' });
@@ -419,6 +434,16 @@ export default function Comments({ titleKey = '' }) {
                 <span key={tag} className="cmt__chip">
                   {t(`comments.tag.${tag}`)}
                 </span>
+              ))}
+            </div>
+          ) : null}
+
+          {comment.reactions?.length && !deleted ? (
+            <div className="cmt__chips">
+              {comment.reactions.map(({ e, n, me }) => (
+                <button key={e} type="button" className="cmt__reaction" aria-pressed={me} aria-label={`${e} ${n}`} onClick={() => reactOn(comment, e)}>
+                  {e}{n > 1 ? <b>{n}</b> : null}
+                </button>
               ))}
             </div>
           ) : null}

@@ -323,12 +323,13 @@ export async function listMics() {
  * hay "glare" y no hace falta negociación perfecta.
  */
 export class VoiceMesh {
-  constructor({ send, onPeers, onLevel, onSelfLevel, onError }) {
+  constructor({ send, onPeers, onLevel, onSelfLevel, onError, onMic }) {
     this.send = send || (() => {});
     this.onPeers = onPeers || (() => {});
     this.onLevel = onLevel || (() => {});
     this.onSelfLevel = onSelfLevel || (() => {});
     this.onError = onError || (() => {});
+    this.onMic = onMic || (() => {}); // el micrófono se abrió después de entrar
     this.selfAnalyser = null;
     this.micError = '';
     this.deviceId = '';
@@ -446,6 +447,7 @@ export class VoiceMesh {
       const used = await Promise.race([request, timeout]);
       if (used) {
         this.local = used;
+        this.setMuted(this.muted); // quien vuelve a entrar en silencio sigue en silencio
         this.listenOnly = false;
         this.setSelfAnalyser(used);
       } else {
@@ -454,7 +456,9 @@ export class VoiceMesh {
         this.onError?.(this.micError || 'mic_failed');
         request.then(late => {
           // Llegó fuera de plazo: si seguimos en la sala, se usa.
-          if (late && this.active) this.adoptStream(late);
+          if (late && this.active) {
+            if (this.adoptStream(late)) this.onMic();
+          }
           else late?.getTracks().forEach(track => track.stop());
         });
       }
@@ -729,6 +733,12 @@ export class VoiceMesh {
     });
   }
 
+  /** Cierra las conexiones de quien ya salió, sin esperar a que la red lo note. */
+  keep(members) {
+    const inside = new Set(members.map(member => member.id));
+    for (const id of [...this.peers.keys()]) if (!inside.has(id)) this.dropPeer(id);
+  }
+
   dropPeer(id) {
     const pc = this.peers.get(id);
     if (pc) {
@@ -783,8 +793,9 @@ const sleep = ms => new Promise(resolve => window.setTimeout(resolve, ms));
  * cuanto ocurren, así que la latencia sigue siendo baja y no hay sondeo loco.
  */
 export class ChatPoll {
-  constructor({ token, room = '', code = '', onEvent, onStatus }) {
+  constructor({ token, room = '', code = '', watch = true, onEvent, onStatus }) {
     this.token = token;
+    this.watch = watch;
     this.onEvent = onEvent || (() => {});
     this.onStatus = onStatus || (() => {});
     this.closed = false;
@@ -845,6 +856,7 @@ export class ChatPoll {
         first: this.joined ? '0' : '1',
         wait: '20'
       });
+      if (!this.watch) params.set('watch', '0');
       let events = [];
       try {
         const controller = new AbortController();
@@ -942,10 +954,12 @@ export class ChatPoll {
  * long-polling para el resto de la sesión de la pestaña.
  */
 export class ChatClient {
-  constructor({ token, room = '', code = '', onEvent, onStatus }) {
+  /** `watch: false` es quien entra solo a conversar: nunca recibe el mando del video. */
+  constructor({ token, room = '', code = '', watch = true, onEvent, onStatus }) {
     this.token = token;
     this.room = room;
     this.code = code;
+    this.watch = watch;
     this.onEvent = onEvent || (() => {});
     this.onStatus = onStatus || (() => {});
     this.mode = 'ws';
@@ -982,6 +996,7 @@ export class ChatClient {
       token: this.token,
       room: this.room,
       code: this.code,
+      watch: this.watch,
       onEvent: this.onEvent,
       onStatus: this.onStatus
     });
@@ -989,6 +1004,7 @@ export class ChatClient {
   }
 
   send(payload) {
+    if (payload.t === 'join' && !this.watch) payload = { ...payload, watch: false };
     return this.transport ? this.transport.send(payload) : false;
   }
 

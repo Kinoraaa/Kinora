@@ -123,6 +123,14 @@ export default {
   },
   auth: {
     desktop: {
+      app: {
+        title: 'Sign in to the Kinora app',
+        hint: 'Choose your account and you will return to the app already signed in.',
+        enter: 'Use this account in the app',
+        complete: 'Done. You can continue in the app.',
+        back: 'Return to the app',
+        other: 'Use {provider}'
+      },
       title: 'Link Kinora Desktop',
       hint: 'Sign in and enter the code shown in your own Kinora app.',
       account: 'Account: {name}',

@@ -104,8 +104,23 @@ html[data-lite] :is(.titleview__block--synopsis > p, .titleview__seasons) {
 /* Sin su máscara este resplandor cortaría en seco contra el contenido. */
 html[data-lite] .foot::after { display: none; }
 
+/* Aviso de logro: entra y sale con un fundido. Su brillo, las chispas, el recorte del
+   texto y los halos se repintaban en cada cuadro y frenaban la página entera. */
+html[data-lite] .ach-toast { box-shadow: inset 0 0 0 1px var(--metal-highlight, #dbe7ff); animation: ach-lite-in 200ms ease-out both; }
+html[data-lite] .ach-toast.is-leaving { animation: ach-lite-out 200ms ease-in both; }
+html[data-lite] :is(.ach-plate__shine, .ach-plate__burst) { display: none; }
+html[data-lite] .ach-toast :is(.ach-toast__eyebrow, .ach-plate__text, .ach-plate__rank, .ach-plate__medal img, .ach-plate__medal .ach-svg) {
+  animation: none;
+}
+@keyframes ach-lite-in {
+  from { opacity: 0; transform: translateY(-12px); }
+}
+@keyframes ach-lite-out {
+  to { opacity: 0; transform: translateY(-12px); }
+}
+
 /* Animaciones de entrada y de adorno. Siguen vivas las que informan: los
-   indicadores de carga, el aviso de logro y el icono del reproductor. */
+   indicadores de carga y el icono del reproductor. */
 html[data-lite] :is(
   .app__art, .view, .account__menu, .auth, .auth__dialog, .account-confirm, .account-confirm__dialog,
   .ach-tip, .browse__head, .browse__filters-row, .browse__grid, .browse__skeleton span, .browse__select-menu,

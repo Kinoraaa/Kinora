@@ -41,8 +41,10 @@ import {
 import { createWatchParty, formatClock, targetPosition, withSkew } from '../lib/watchParty';
 import GifPicker, { GifImage, useGifsEnabled } from './GifPicker';
 import { nameClass, nameStyle } from '../lib/profile';
+import { reactionBody, readReaction, withReactions } from '../lib/roomReactions';
 import './ChatPanel.css';
 
+const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '🍿'];
 const EMOJIS = [
   '😀', '😂', '🥲', '😍', '😎', '🤔', '😴', '🥳', '😭', '😡', '👍', '👎',
   '👏', '🙌', '🔥', '💙', '💀', '🎉', '⚽', '🏀', '🍿', '🎬', '📺', '🎧',
@@ -104,6 +106,7 @@ const COPY = {
     micSystem: 'Predeterminado del sistema',
     micHint: 'Pulsa «Activar micrófono» y acepta el permiso del navegador.',
     hideIp: 'Ocultar mi IP',
+    react: 'Reaccionar',
     gifSearch: 'Buscar GIFs',
     gifEmpty: 'No hay GIFs para esa búsqueda.',
     gifError: 'No se pudieron cargar los GIFs.',
@@ -188,6 +191,7 @@ const COPY = {
     micSystem: 'System default',
     micHint: 'Tap “Turn on microphone” and accept the browser prompt.',
     hideIp: 'Hide my IP',
+    react: 'React',
     gifSearch: 'Search GIFs',
     gifEmpty: 'No GIFs for that search.',
     gifError: "Couldn't load GIFs.",
@@ -280,6 +284,7 @@ export default function ChatPanel({
 
   const [status, setStatus] = useState('idle');
   const [messages, setMessages] = useState([]);
+  const [reactingTo, setReactingTo] = useState(0);
   const [voices, setVoices] = useState([]);
   const [online, setOnline] = useState(0);
   const [limits, setLimits] = useState({ voiceRooms: 2, voiceMembers: 7, textTtl: 3600, maxText: 400 });
@@ -372,7 +377,7 @@ export default function ChatPanel({
     if (!inner || typeof inner.t !== 'string' || (inner.u && inner.u !== message.uid)) {
       return { ...message, text: '', locked: true };
     }
-    return { ...message, text: inner.t.slice(0, 1000), gif: typeof inner.g === 'string' ? inner.g : '' };
+    return { ...message, text: inner.t.slice(0, 1000), gif: typeof inner.g === 'string' ? inner.g : '', reaction: readReaction(inner) };
   };
 
   /* ── Conexión ───────────────────────────────────────────────────── */
@@ -404,6 +409,10 @@ export default function ChatPanel({
       onPeers: () => {},
       onLevel: next => setLevels(current => ({ ...current, ...next })),
       onSelfLevel: level => setSelfLevel(level),
+      onMic: () => {
+        setListenOnly(false);
+        setError('');
+      },
       onError: code => setError(tError(code))
     });
     meshRef.current = mesh;
@@ -459,7 +468,7 @@ export default function ChatPanel({
             }
             if (data.t === 'msg' && data.m) {
               openMessage(data.m).then(m => {
-                if (!disposed) setMessages(current => [...current.filter(x => x.id !== m.id), m].slice(-80));
+                if (!disposed) setMessages(current => [...current.filter(x => x.id !== m.id), m].slice(-200));
               });
               return;
             }
@@ -468,6 +477,7 @@ export default function ChatPanel({
               return;
             }
             if (data.t === 'voice' && data.channel) {
+              if (data.channel.id === voiceIdRef.current) mesh.keep(data.channel.members);
               setVoices(current => {
                 const rest = current.filter(v => v.id !== data.channel.id);
                 return [...rest, data.channel];
@@ -573,11 +583,14 @@ export default function ChatPanel({
     return () => window.clearInterval(timer);
   }, [party]);
 
+  // Las reacciones llegan como mensajes sellados: se juntan con el suyo.
+  const shown = useMemo(() => withReactions(messages, you?.uid).slice(-80), [messages, you?.uid]);
+
   /* ── Autoscroll ──────────────────────────────────────────────────── */
   useEffect(() => {
     const node = logRef.current;
     if (node) node.scrollTop = node.scrollHeight;
-  }, [messages.length]);
+  }, [shown.length]);
 
   const send = useCallback(() => {
     const text = draft.trim();
@@ -613,6 +626,14 @@ export default function ChatPanel({
     },
     []
   );
+
+  const react = (message, emoji) => {
+    const key = keyRef.current;
+    setReactingTo(0);
+    if (!key) return;
+    const on = !message.reactions?.some(item => item.e === emoji && item.me);
+    seal(key, { t: '', u: youRef.current?.uid || '', r: reactionBody(message.id, emoji, on) }).then(body => socketRef.current?.send({ t: 'say', text: body }));
+  };
 
   const addEmoji = emoji => {
     setDraft(current => `${current}${emoji}`);
@@ -1136,10 +1157,10 @@ export default function ChatPanel({
       </div>
 
       <div className="chatpanel__log" ref={logRef} role="log" aria-live="polite">
-        {messages.length === 0 ? (
+        {shown.length === 0 ? (
           <p className="chatpanel__empty">{copy.expire}</p>
         ) : (
-          messages.map(message => {
+          shown.map(message => {
             const remaining = Math.max(0, message.exp - Date.now() / 1000);
             const fading = remaining < 15;
             return (
@@ -1153,6 +1174,12 @@ export default function ChatPanel({
                   <div className="chatpanel__msg-head">
                     <strong className={nameClass(message.badge)} style={nameStyle(message.font)}>{message.name}</strong>
                     <span>{clockOf(message.ts)}</span>
+                    {e2e === 'on' && !message.locked ? (
+                      <button type="button" className="chatpanel__react" aria-expanded={reactingTo === message.id} aria-label={copy.react} title={copy.react}
+                        onClick={() => setReactingTo(current => (current === message.id ? 0 : message.id))}>
+                        <Smile size={13} />
+                      </button>
+                    ) : null}
                   </div>
                   {message.locked ? (
                     <p className="chatpanel__locked">{copy.locked}</p>
@@ -1162,6 +1189,20 @@ export default function ChatPanel({
                       {message.gif ? <GifImage id={message.gif} className="chatpanel__gif" /> : null}
                     </>
                   )}
+                  {message.reactions || reactingTo === message.id ? (
+                    <div className="chatpanel__reactions">
+                      {(message.reactions || []).map(({ e, n, me }) => (
+                        <button key={e} type="button" className={me ? 'is-mine' : undefined} aria-pressed={me} onClick={() => react(message, e)}>
+                          {e}{n > 1 ? <b>{n}</b> : null}
+                        </button>
+                      ))}
+                      {reactingTo === message.id
+                        ? QUICK_REACTIONS.filter(e => !message.reactions?.some(item => item.e === e)).map(e => (
+                            <button key={e} type="button" className="is-option" onClick={() => react(message, e)}>{e}</button>
+                          ))
+                        : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             );

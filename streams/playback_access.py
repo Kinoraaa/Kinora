@@ -26,6 +26,8 @@ _COOKIE_KEY = secrets.token_bytes(32)
 # comparte con nadie.
 START_SECONDS = 300
 _IDLE_SECONDS = 15 * 60
+# Una película en pausa no pide nada: con 15 minutos, al volver había que buscarla de nuevo.
+_PAUSED_SECONDS = 3 * 60 * 60
 MAX_AGE_SECONDS = 8 * 60 * 60
 # Una película pausada en la TV no tiene un reproductor que renueve el permiso.
 _CAST_IDLE_SECONDS = 60 * 60
@@ -343,7 +345,9 @@ def cast_subtitle(grant, *, ip):
 
 
 def _idle_seconds(entry):
-    return _CAST_IDLE_SECONDS if entry.cast else _IDLE_SECONDS
+    if entry.cast:
+        return _CAST_IDLE_SECONDS
+    return _PAUSED_SECONDS if entry.kind == "vod" else _IDLE_SECONDS
 
 
 def root_url(grant, index):

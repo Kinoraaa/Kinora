@@ -53,6 +53,17 @@ export function holeJumpTarget(ranges, position, maxGap = HOLE_MAX) {
   return null;
 }
 
+// Un canal que estuvo en pausa: el minuto donde quedó ya no existe y lo único que se
+// descarga es lo de ahora. Devuelve un punto cercano al directo, o null si aún hay video.
+export function liveResumeTarget(ranges, position) {
+  const last = ranges.length - 1;
+  if (last < 0 || bufferedAhead(ranges, position, HOLE_EDGE) > HOLE_EDGE) return null;
+  const start = ranges.start(last);
+  const end = ranges.end(last);
+  if (start <= position + HOLE_EDGE || end - start < 1) return null;
+  return Math.max(start + 0.05, end - 12);
+}
+
 // El cabezal está en un hueco y justo detrás ya hay video suficiente para arrancar.
 export function landsAfterGap(ranges, position) {
   for (let i = 0; i < ranges.length; i += 1) {

@@ -123,6 +123,14 @@ export default {
   },
   auth: {
     desktop: {
+      app: {
+        title: 'Entra a la app de Kinora',
+        hint: 'Elige tu cuenta y vuelves a la app con la sesión abierta.',
+        enter: 'Entrar a la app con esta cuenta',
+        complete: 'Listo. Ya puedes seguir en la app.',
+        back: 'Volver a la app',
+        other: 'Usar {provider}'
+      },
       title: 'Vincular Kinora de escritorio',
       hint: 'Inicia sesión y escribe el código que ves en tu propia app de Kinora.',
       account: 'Cuenta: {name}',

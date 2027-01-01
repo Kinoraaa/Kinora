@@ -35,6 +35,7 @@ import Psalm91 from './Psalm91';
 import CastPanel from './CastPanel';
 import { castControls, castSupported, connectCast, loadOnCast, useCast } from '../lib/cast';
 import { getCachedSub, setCachedSub } from '../lib/subCache';
+import { preferredOption, qualityOptions, savedQuality, saveQuality } from '../lib/qualityLevels';
 import { canShowPersonalizedAds } from '../lib/cookies.js';
 import { PREROLL_VAST, fireAdPixel, loadVastPreroll } from '../lib/ads';
 import { useT } from '../i18n';
@@ -44,7 +45,7 @@ import { useTvMode } from '../lib/tvMode';
 import { prepareHlsPlayback } from '../lib/hlsStartup';
 import { continuityLoader } from '../lib/fmp4Continuity';
 import {
-  bufferedAhead, bufferedTrack, holeJumpTarget, needsVodBufferReserve, VOD_BUFFER_IDLE, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
+  bufferedAhead, bufferedTrack, holeJumpTarget, liveResumeTarget, needsVodBufferReserve, VOD_BUFFER_IDLE, VOD_BUFFER_NORMAL, VOD_BUFFER_RESERVE,
 } from '../lib/playbackBuffer';
 
 // Etiqueta corta junto a «idioma» cuando el enlace no trae el doblaje de siempre.
@@ -66,6 +67,8 @@ const HOLE_STALL_MS = 1_500;
 const NETWORK_WAIT_MS = 60_000;
 const NETWORK_RETRY_MS = 3_000;
 const LIVE_BUSY_TRIES = 10;
+// Un canal que se cortó en automático no vuelve a probar más calidad hasta pasado este tiempo.
+const LIVE_CALM_MS = 180_000;
 const MAX_VOLUME = 2;
 // Pre-carga hls.js inmediatamente al importar el módulo (sin esperar al click de play)
 let hlsPromise = null;
@@ -252,6 +255,7 @@ export default function StreamPlayer({
   const cloudRef = useRef(null);
   const mobileVolumeRef = useRef(null);
   const panelRef = useRef(null);
+  const lastPanelRef = useRef('');
   const lockRef = useRef(null);
   const unlockRef = useRef(null);
   const [full, setFull] = useState(false);
@@ -317,6 +321,7 @@ export default function StreamPlayer({
   // Calidad adaptativa (niveles de hls.js)
   const [levels, setLevels] = useState([]);
   const [quality, setQuality] = useState(-1);
+  const [videoHeight, setVideoHeight] = useState(0);
 
   // Doble toque para saltar ±10 s
   const tapRef = useRef({ time: 0, x: 0 });
@@ -346,7 +351,9 @@ export default function StreamPlayer({
   // Historial: retomar posición + guardar progreso (throttle ~5 s)
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return undefined;
+    // Sin fuentes no hay nada que guardar: al cambiar de episodio, el video que se va
+    // todavía avisa y su minuto acababa en el episodio nuevo.
+    if (!video || !key) return undefined;
 
     const report = (force = false) => {
       // El video se prepara antes de pulsar «Reproducir»: eso no es haberlo visto.
@@ -389,13 +396,16 @@ export default function StreamPlayer({
     const onMeta = () => applyInitial();
     const onPause = () => report(true);
     const onEnded = () => report(true);
+    // En el celular la página se cierra sin más aviso que este.
+    const onHide = () => { if (document.visibilityState === 'hidden') report(true); };
 
     video.addEventListener('timeupdate', onTime);
     video.addEventListener('loadedmetadata', onMeta);
     video.addEventListener('durationchange', onMeta);
     video.addEventListener('pause', onPause);
     video.addEventListener('ended', onEnded);
-    window.addEventListener('beforeunload', onPause);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onPause);
 
     return () => {
       report(true);
@@ -404,7 +414,8 @@ export default function StreamPlayer({
       video.removeEventListener('durationchange', onMeta);
       video.removeEventListener('pause', onPause);
       video.removeEventListener('ended', onEnded);
-      window.removeEventListener('beforeunload', onPause);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onPause);
     };
   }, [streams, key, mediaRevision, syncBufferTrack]);
 
@@ -639,7 +650,9 @@ export default function StreamPlayer({
           updateVodBuffer?.();
           if (video.seeking || video.readyState < 2) return;
           lastMediaTime = video.currentTime;
-          if (seekTargetRef.current !== null && Math.abs(lastMediaTime - seekTargetRef.current) < 2) {
+          // Un salto puede quedar más adelante de lo pedido (huecos del video): también terminó.
+          // Exigir la posición exacta dejaba el minuto sin guardarse hasta salir.
+          if (seekTargetRef.current !== null && lastMediaTime > seekTargetRef.current - 2) {
             seekTargetRef.current = null;
           }
           if (seekTargetRef.current === null) resumePosRef.current = lastMediaTime;
@@ -954,22 +967,21 @@ export default function StreamPlayer({
             const deadLevels = new Set();
             let levelCount = 1;
             let busyTries = 0;
+            let calmUntil = 0;
             hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
               levelCount = data.levels.length;
               if (!canContinue()) return;
               setReady(true);
               setBuffering(false);
               recoverTriesRef.current = 0;
-              const byLabel = new Map();
-              (hls.levels || []).forEach((level, index) => {
-                const label = level.height ? `${level.height}p` : `${Math.round((level.bitrate || 0) / 1000)}k`;
-                const prev = byLabel.get(label);
-                if (!prev || (level.bitrate || 0) > (prev.bitrate || 0)) byLabel.set(label, { label, level: index, bitrate: level.bitrate });
-              });
-              const found = Array.from(byLabel.values())
-                .sort((a, b) => parseInt(b.label.replace(/\D/g, ''), 10) - parseInt(a.label.replace(/\D/g, ''), 10))
-                .map(({ label, level }) => ({ label, level }));
+              const found = qualityOptions(hls.levels);
               setLevels(found);
+              // La calidad que se eligió en otro canal vale también en este.
+              const wanted = live && preferredOption(found, savedQuality());
+              if (wanted) {
+                hls.currentLevel = wanted.level;
+                setQuality(wanted.level);
+              }
               if (autoPlay || userStartedRef.current) {
                 if (startup) startup.start();
                 else video.play().catch(() => {});
@@ -1005,6 +1017,11 @@ export default function StreamPlayer({
             // Volvió a llegar vídeo: termina la espera de red.
             hls.on(Hls.Events.FRAG_LOADED, () => {
               networkWaitStart = null;
+              if (calmUntil && performance.now() > calmUntil) {
+                calmUntil = 0;
+                hls.autoLevelCapping = -1;
+                hls.capLevelToPlayerSize = liteRef.current;
+              }
             });
             hls.on(Hls.Events.ERROR, (_, data) => {
               if (!canContinue() || !data) return;
@@ -1049,6 +1066,15 @@ export default function StreamPlayer({
               }
               if (!data.fatal) {
                 if (data.details === 'bufferStalledError') {
+                  // En automático, un canal que se corta baja un escalón y se queda ahí un rato:
+                  // si vuelve a subir enseguida, se corta otra vez.
+                  if (live && startedSource && hls.autoLevelEnabled && hls.loadLevel > 0) {
+                    const calmer = hls.loadLevel - 1;
+                    // El tope por tamaño del modo optimizado se recalcula cada segundo y borraría este.
+                    hls.capLevelToPlayerSize = false;
+                    hls.autoLevelCapping = calmer;
+                    calmUntil = performance.now() + LIVE_CALM_MS;
+                  }
                   onWaiting();
                   setBuffering(true);
                 }
@@ -1151,6 +1177,7 @@ export default function StreamPlayer({
     };
     const onMeta = () => {
       setDuration(video.duration || 0);
+      setVideoHeight(video.videoHeight || 0);
       if (!live) syncBufferTrack(video);
     };
     const onEmptied = () => setBufferTrack('none');
@@ -1228,6 +1255,7 @@ export default function StreamPlayer({
     video.addEventListener('timeupdate', onTime);
     video.addEventListener('loadedmetadata', onMeta);
     video.addEventListener('durationchange', onMeta);
+    video.addEventListener('resize', onMeta);
     video.addEventListener('play', onPlay);
     video.addEventListener('pause', onPause);
     video.addEventListener('ended', onEnded);
@@ -1245,6 +1273,7 @@ export default function StreamPlayer({
       video.removeEventListener('timeupdate', onTime);
       video.removeEventListener('loadedmetadata', onMeta);
       video.removeEventListener('durationchange', onMeta);
+      video.removeEventListener('resize', onMeta);
       video.removeEventListener('play', onPlay);
       video.removeEventListener('pause', onPause);
       video.removeEventListener('ended', onEnded);
@@ -1260,6 +1289,29 @@ export default function StreamPlayer({
       video.removeEventListener('error', onErr);
     };
   }, [live, mediaRevision, syncBufferTrack]);
+
+  // Al volver de una pausa larga, un canal se quedaba quieto en un minuto que ya no existe.
+  useEffect(() => {
+    if (!live) return undefined;
+    let lastPosition = -1;
+    let stuckSince = 0;
+    const timer = window.setInterval(() => {
+      const video = videoRef.current;
+      if (!video || video.paused || video.seeking || video.ended || Math.abs(video.currentTime - lastPosition) > 0.01) {
+        lastPosition = video && !video.paused ? video.currentTime : -1;
+        stuckSince = 0;
+        return;
+      }
+      const now = performance.now();
+      if (!stuckSince) stuckSince = now;
+      if (now - stuckSince < HOLE_STALL_MS) return;
+      const target = liveResumeTarget(video.buffered, video.currentTime);
+      if (target === null) return;
+      stuckSince = 0;
+      video.currentTime = target;
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [live]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -1487,8 +1539,12 @@ export default function StreamPlayer({
 
   const applyQuality = level => {
     const hls = hlsRef.current;
-    if (hls) hls.currentLevel = level;
+    if (hls) {
+      hls.autoLevelCapping = -1;
+      hls.currentLevel = level;
+    }
     setQuality(level);
+    if (live) saveQuality(levels.find(entry => entry.level === level)?.height || 0);
   };
 
   const closePanel = useCallback((restoreFocus = false) => {
@@ -1808,7 +1864,12 @@ export default function StreamPlayer({
 
   useEffect(() => {
     if (!panel) return undefined;
-    panelRef.current?.querySelector('button:not(:disabled), input')?.focus({ preventScroll: true });
+    const root = panelRef.current;
+    // Se entra por la opción activa y, al volver a los ajustes, por la fila de la que se venía.
+    (root?.querySelector(`[data-panel-item="${lastPanelRef.current}"]:not(:disabled)`)
+      || root?.querySelector('[aria-pressed="true"]')
+      || root?.querySelector('button:not(:disabled), input'))?.focus();
+    lastPanelRef.current = panel;
     const onDown = event => {
       if (event.target !== videoRef.current && !panelRef.current?.contains(event.target) && !settingsRef.current?.contains(event.target) &&
           !cloudRef.current?.contains(event.target) && !mobileVolumeRef.current?.contains(event.target)) closePanel();
@@ -1835,7 +1896,9 @@ export default function StreamPlayer({
   const showGate = !userStarted && !showError && !loadingText && adPhase !== 'ad';
   const showAd = adPhase === 'ad' && !userStarted && !showError;
   const volumePct = muted ? 0 : Math.round(volume * 100 / MAX_VOLUME);
-  const qualityLabel = quality < 0 ? t('player.auto') : levels.find(entry => entry.level === quality)?.label || t('player.auto');
+  // Con una sola calidad no hay nada que elegir: se dice cuál es, si el video ya la dio.
+  const onlyQuality = levels.length <= 1 ? levels[0]?.label || (videoHeight ? `${videoHeight}p` : '') : '';
+  const qualityLabel = onlyQuality || levels.find(entry => entry.level === quality)?.label || t('player.auto');
   const settingsOpen = Boolean(panel && panel !== 'volume' && panel !== 'providers');
   const languageOptions = (availableLangs?.length ? availableLangs : DEFAULT_AUDIO_LANGS).map(row => {
     const code = row.code || row;
@@ -2484,6 +2547,7 @@ export default function StreamPlayer({
           data-panel={panel}
           role="group"
           aria-label={panelTitle}
+          data-tv-trap=""
         >
           {panel === 'volume' ? (
             <div className="stream-player__panel-volume">
@@ -2501,6 +2565,7 @@ export default function StreamPlayer({
                 type="button"
                 key={id}
                 className="stream-player__menu-item"
+                data-panel-item={id}
                 disabled={!available}
                 onClick={() => setPanel(id)}
               >
@@ -2521,6 +2586,7 @@ export default function StreamPlayer({
                   type="button"
                   className="stream-player__menu-item stream-player__panel-back"
                   aria-label={t('player.backToSettings')}
+                  data-tv-up=""
                   onClick={() => setPanel('settings')}
                 >
                   <ChevronLeft size={16} aria-hidden="true" />
@@ -2562,8 +2628,8 @@ export default function StreamPlayer({
                     <button
                       type="button"
                       className="stream-player__menu-item is-accent"
-                      disabled={switchingProvider}
-                      onClick={switchProvider}
+                      aria-busy={switchingProvider}
+                      onClick={() => { if (!switchingProvider) void switchProvider(); }}
                     >
                       <RefreshCw size={15} className={switchingProvider ? 'spin' : undefined} />
                       <span>{t(switchingProvider ? 'player.searchingSources' : 'player.findProvider')}</span>
@@ -2589,8 +2655,8 @@ export default function StreamPlayer({
                       type="button" key={`${sub.file_id}-${sub.language}`}
                       className={`stream-player__menu-item${activeSub?.file_id === sub.file_id ? ' is-active' : ''}`}
                       aria-pressed={activeSub?.file_id === sub.file_id}
-                      disabled={subLoading}
-                      onClick={() => applySub(sub)}
+                      aria-busy={subLoading}
+                      onClick={() => { if (!subLoading) applySub(sub); }}
                     >
                       <span>{sub.label || sub.language}</span>
                       <small>
@@ -2609,7 +2675,7 @@ export default function StreamPlayer({
               )}
               {panel === 'resolution' && (
                 <>
-                  {[{ label: t('player.auto'), level: -1 }, ...levels].map(({ label, level }) => (
+                  {[{ label: t('player.auto'), level: -1 }, ...(levels.length > 1 ? levels : [])].map(({ label, level }) => (
                     <button
                       key={level} type="button"
                       className={`stream-player__menu-item${quality === level ? ' is-active' : ''}`}
@@ -2620,7 +2686,7 @@ export default function StreamPlayer({
                       {quality === level ? <Check size={13} /> : null}
                     </button>
                   ))}
-                  {levels.length <= 1 ? <p className="stream-player__menu-hint">{t('player.qualityUnavailable')}</p> : null}
+                  {levels.length <= 1 ? <p className="stream-player__menu-hint">{t('player.qualityUnavailable')}{onlyQuality ? ` (${onlyQuality})` : ''}</p> : null}
                 </>
               )}
             </>

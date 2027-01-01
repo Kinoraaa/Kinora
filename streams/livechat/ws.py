@@ -38,7 +38,7 @@ def _dispatch(hub, client: Client, msg: dict) -> None:
     kind = str(msg.get("t") or "").strip().lower()
 
     if kind == "join":
-        hub._send(client, hub.join(client, msg.get("room"), str(msg.get("code") or "")))
+        hub._send(client, hub.join(client, msg.get("room"), str(msg.get("code") or ""), msg.get("watch") is not False))
         return
 
     if kind == "say":

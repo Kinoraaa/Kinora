@@ -1005,3 +1005,58 @@
   max-width: min(200px, 100%);
   max-height: 180px;
 }
+
+/* Reacciones a un mensaje de la sala. */
+.chatpanel__react {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -5px 0 -5px auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #8fb0dc;
+  cursor: pointer;
+}
+
+.chatpanel__react:hover,
+.chatpanel__react[aria-expanded='true'] {
+  background: rgba(120, 175, 255, 0.16);
+  color: #eaf2ff;
+}
+
+.chatpanel__reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.chatpanel__reactions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: rgba(120, 175, 255, 0.12);
+  color: #cfe0f8;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.chatpanel__reactions b {
+  font-size: 11px;
+}
+
+.chatpanel__reactions .is-mine {
+  border-color: #8eb6f0;
+  background: rgba(120, 175, 255, 0.24);
+}
+
+.chatpanel__reactions .is-option {
+  background: none;
+}

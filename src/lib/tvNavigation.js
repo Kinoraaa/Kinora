@@ -146,6 +146,17 @@ function activeModal() {
     .find(node => node.getClientRects().length && !node.closest(UNAVAILABLE));
 }
 
+// Un menú abierto se recorre por dentro: las flechas se iban a los botones de atrás y
+// la opción nunca llegaba a elegirse.
+const openMenu = scope => Array.from(scope.querySelectorAll('[data-tv-trap]')).reverse()
+  .find(node => node.getClientRects().length && !node.closest(UNAVAILABLE));
+
+/** «Atrás» dentro de un menú: primero sube un nivel. */
+const menuUp = scope => {
+  const up = openMenu(scope)?.querySelector('[data-tv-up]');
+  return canFocus(up) ? up : null;
+};
+
 export function useTvNavigation({ active, currentRoute, ready, onBack }) {
   const saved = useRef(new Map());
   const route = useRef(null);
@@ -178,7 +189,7 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
         const start = document.activeElement === target && !pointerMode() &&
           focusables(document.querySelector('main') || document).find(node => node.hasAttribute('data-tv-start'));
         if (start) focus(start);
-        if (start || ++tries >= 12 || document.activeElement !== target) window.clearInterval(retry);
+        if (start || ++tries >= 50 || document.activeElement !== target) window.clearInterval(retry);
       }, 150);
     });
     return () => {
@@ -233,6 +244,13 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
       if (!isBackKey(event)) return;
       // Algunos desplegables procesan Escape en document antes de que llegue a window.
       const scope = activeModal() || fullscreenElement() || document;
+      const up = menuUp(scope);
+      if (up) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) up.click();
+        return;
+      }
       const expanded = Array.from(scope.querySelectorAll('[data-tv-back][aria-expanded="true"]')).find(canFocus);
       if (!expanded) return;
       event.preventDefault();
@@ -253,7 +271,8 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
       const current = document.activeElement;
       const modal = activeModal();
       const fullscreen = fullscreenElement();
-      const scope = modal || fullscreen || document;
+      const around = modal || fullscreen || document;
+      const scope = (!isBack && openMenu(around)) || around;
       if (isBack) {
         if (event.repeat) {
           event.preventDefault();
@@ -300,7 +319,11 @@ export function useTvNavigation({ active, currentRoute, ready, onBack }) {
       }
       if (!direction || current.matches('[role="slider"]') || rangeTakes(current, direction[0])) return;
       const next = nextTarget(scope, current, direction);
-      if (!next) return;
+      if (!next) {
+        // Sin nada hacia ese lado, WebView movía el foco por su cuenta y se salía del menú.
+        if (scope !== around) event.preventDefault();
+        return;
+      }
       event.preventDefault();
       focus(next);
     }

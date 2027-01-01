@@ -24,6 +24,10 @@ def _text(body, key):
     return value if isinstance(value, str) else ""
 
 
+def _digest(value):
+    return hashlib.sha256(value.encode("utf-8", "replace")).hexdigest()
+
+
 def start(body):
     proof_hash = _text(body, "proof_hash")
     if not _PROOF.fullmatch(proof_hash):
@@ -43,10 +47,17 @@ def start(body):
 
 
 def approve(body, user):
+    """Autoriza una petición con el código que enseña la app o, si la app está en este mismo celular, sin él.
+
+    Sin código, el permiso solo sirve junto con un pase que este navegador le entrega a la app. Así nadie
+    entra a una cuenta ajena mandándole a su dueño el enlace de su propia petición.
+    """
     request_id, code = _text(body, "id"), _text(body, "code")
-    if not _ID.fullmatch(request_id) or not _CODE.fullmatch(code):
+    returns = body.get("app") is True
+    if not _ID.fullmatch(request_id) or not (returns or _CODE.fullmatch(code)):
         return 400, {"ok": False, "error": "invalid_request"}
-    approval = json.dumps(user)
+    grant = secrets.token_hex(32) if returns else ""
+    approval = json.dumps({**user, "grant_hash": _digest(grant)} if returns else user)
     now = int(time.time())
     with closing(_connect()) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -56,18 +67,18 @@ def approve(body, user):
         ).fetchone()
         if not row or row["approval"] or row["attempts"] >= MAX_ATTEMPTS:
             return 410, {"ok": False, "error": "expired"}
-        if not hmac.compare_digest(row["code"], code):
+        if not returns and not hmac.compare_digest(row["code"], code):
             conn.execute("UPDATE desktop_signins SET attempts = attempts + 1 WHERE id = ?", (request_id,))
             return 400, {"ok": False, "error": "invalid_code"}
         conn.execute("UPDATE desktop_signins SET approval = ? WHERE id = ?", (approval, request_id))
-    return 200, {"ok": True}
+    return 200, {"ok": True, **({"grant": grant} if returns else {})}
 
 
 def redeem(body):
     request_id, proof = _text(body, "id"), _text(body, "proof")
     if not _ID.fullmatch(request_id) or not _PROOF.fullmatch(proof):
         return 400, {"ok": False, "error": "invalid_request"}, None
-    proof_hash = hashlib.sha256(proof.encode("ascii")).hexdigest()
+    proof_hash = _digest(proof)
     now = int(time.time())
     # El sondeo pendiente es de solo lectura. Solo el canje confirmado bloquea la fila.
     with closing(_connect()) as conn:
@@ -81,6 +92,11 @@ def redeem(body):
             return 410, {"ok": False, "error": "expired"}, None
         if not row["approval"]:
             return 202, {"ok": True, "pending": True}, None
+        user = json.loads(row["approval"])
+        # Aprobada sin código: mientras no llegue el pase, para quien pregunta sigue pendiente.
+        wanted = user.pop("grant_hash", "")
+        if wanted and not hmac.compare_digest(wanted, _digest(_text(body, "grant"))):
+            return 202, {"ok": True, "pending": True}, None
         with conn:
             removed = conn.execute(
                 "DELETE FROM desktop_signins WHERE id = ? AND expires_at > ?",
@@ -88,7 +104,6 @@ def redeem(body):
             ).rowcount
         if not removed:
             return 410, {"ok": False, "error": "expired"}, None
-    user = json.loads(row["approval"])
     epoch = user["session_epoch"]
     if session_epoch(user["id"]) != epoch:
         return 410, {"ok": False, "error": "expired"}, None
